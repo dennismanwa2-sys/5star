@@ -44,9 +44,13 @@ can watch. Without it, it runs as fast as the laptop allows.
   and the first lightning fire.
 - **Viewer**: map in Chrome. Click a bot to see its needs and life story.
 
+- **Bad dreams**: when Adam's body fails, he doesn't know he died. He wakes up
+  where that life began, with the same brain, a fuzzy memory of the dream and a feeling
+  of fear. Lives are unlimited. The viewer shows his fear and a chart of how long each life lasted.
+
 **Not yet:** the learning brain. Adam currently has a placeholder brain that
-presses random buttons. It usually dies of thirst within a few days. That is the
-baseline the learning brain has to beat. Also still to come: animals, other
+presses random buttons. Its body usually fails from thirst within a few days. That is the
+baseline the learning brain has to beat: the lives chart should grow longer. Also still to come: animals, other
 bots, digging, the canon event, and the moderator queue.
 
 ## Night schedule (Windows Task Scheduler)

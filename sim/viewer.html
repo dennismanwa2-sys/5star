@@ -95,15 +95,26 @@ cv.addEventListener("click", (ev) => {
 
 async function showBot(id) {
   const b = await (await fetch("/bot?id=" + id)).json();
-  const bars = Object.entries(b.needs).map(([k, v]) =>
+  const bars = Object.entries({...b.needs, fear: b.fear}).map(([k, v]) =>
     `<div>${k} <span class="muted">${Math.round(v * 100)}%</span></div><div class="bar"><div style="width:${v * 100}%"></div></div>`).join("");
   const story = b.story.map(e => `<li><span class="muted">day ${Math.floor(e.tick / 96)}</span> ${e.text}</li>`).join("");
   document.getElementById("panel").innerHTML =
-    `<h3 style="margin:0 0 4px">${b.name}${b.alive ? "" : " †"}</h3>` +
+    `<h3 style="margin:0 0 4px">${b.name}${b.alive ? "" : " †"} <span class="muted">· life ${b.life}</span></h3>` +
     `<div class="muted">age ${b.age_days} days · brain: ${b.brain} · ${b.sick ? "sick · " : ""}` +
     `curiosity ${b.traits.curiosity}, bravery ${b.traits.bravery}</div>` +
     `<div class="muted" style="margin-bottom:8px">hands: ${b.hands.map(h => h || "empty").join(", ")} · skills: ${b.skills.length || "none"}</div>` +
-    bars + `<h4 style="margin:10px 0 4px">Life story</h4><ol class="story">${story}</ol>`;
+    bars + livesChart(b.lives) +
+    `<h4 style="margin:10px 0 4px">Life story</h4><ol class="story">${story}</ol>`;
+}
+
+function livesChart(lives) {
+  if (!lives.length) return "";
+  const max = Math.max(...lives.map(l => l.ticks), 1);
+  const cols = lives.map(l =>
+    `<div title="life ${l.life}: ${l.days} days, ${l.cause}" style="flex:1;align-self:flex-end;` +
+    `height:${Math.max(4, 60 * l.ticks / max)}px;background:var(--accent);border-radius:2px"></div>`).join("");
+  return `<h4 style="margin:10px 0 4px">How long each life lasted <span class="muted">(last ${lives.length})</span></h4>` +
+    `<div style="display:flex;gap:2px;height:60px">${cols}</div>`;
 }
 
 init();

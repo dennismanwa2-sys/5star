@@ -3,7 +3,8 @@ import gzip
 import json
 import os
 
-from .bots import apply_action, observe, update_body, spawn_founder
+from .bots import apply_action, observe, reach, update_body, spawn_founder
+from .dreams import have_dream, update_fear
 from .brains import make_brain
 from .world import World
 
@@ -23,12 +24,20 @@ def step(world):
         if bot.brain is None:
             bot.brain = make_brain(bot)
         obs = observe(world, bot)
-        before = sum(obs["needs"])
+        before = sum(obs["needs"]) - bot.fear
+        health_before = bot.health
         action = bot.brain.decide(obs, world.rng)
         apply_action(world, bot, action)
         update_body(world, bot, action[0])
+        if not bot.alive and bot.is_main:
+            # He doesn't know he died: it was a bad dream. It feels terrible.
+            have_dream(world, bot)
+            bot.brain.feedback(-10.0, observe(world, bot))
+            continue
+        if bot.alive:
+            update_fear(world, bot, reach(world, bot), bot.health < health_before)
         after_obs = observe(world, bot) if bot.alive else obs
-        reward = (sum(bot.needs()) - before) * 10
+        reward = (sum(bot.needs()) - bot.fear - before) * 10
         bot.brain.feedback(reward, after_obs)
 
 

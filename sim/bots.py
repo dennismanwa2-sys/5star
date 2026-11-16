@@ -8,6 +8,7 @@ Targets: 0 and 1 are the bot's two hands. 2 and up are things in reach
 (its own tile and the 8 tiles around it), in the order given by `reach()`.
 """
 from . import items as it
+from .dreams import dream_senses
 from .world import (DIRS8, FRESH, GROUND_LOOK, PLANT_SIZE, TICKS_PER_DAY,
                     WATER, BUSH, GRASS, TREE, NO_PLANT, RIVER, clamp)
 
@@ -40,6 +41,12 @@ class Bot:
         self.cause_of_death = None
         self.born_tick = 0
         self.parents = []
+        self.life = 1          # which life the main bot is on
+        self.lives = []        # past lives: how long each lasted and how it ended
+        self.life_start = [x, y]   # where this life began (he wakes here after a bad dream)
+        self.dreams = []       # fuzzy memories of bad dreams (see dreams.py)
+        self.fear = 0.0        # 0 calm .. 1 terrified
+        self.last_ate_hue = None
         self.brain = None  # attached at run time, not saved directly
 
     def to_dict(self):
@@ -69,6 +76,7 @@ def spawn_founder(world, name="Adam"):
     adam.lifespan = int((50 + 30 * r.random()) * YEAR_TICKS)
     adam.traits = {"curiosity": round(r.random(), 2), "bravery": round(r.random(), 2)}
     adam.born_tick = world.tick
+    adam.life_start = [x, y]
     world.bots.append(adam)
     world.log(f"{name} appeared at ({x},{y}). He knows nothing.", who=adam.id, kind="birth")
     return adam
@@ -101,8 +109,11 @@ def _thing_features(world, kind, i, thing):
     if kind == "water":
         return [1.0 if world.ground[i] == RIVER else 0.0]   # flowing or still
     if kind == "plant":
+        fruit_hue = 0.0
+        if world.fruit[i] > 0:
+            fruit_hue = world.poison_hue if world.poison[i] else world.safe_hue
         return [PLANT_SIZE[world.plant[i]], world.growth[i], 1 - world.dry[i],
-                world.fruit[i] / 5.0]
+                world.fruit[i] / 5.0, fruit_hue]
     if kind == "fire":
         return [world.fires[i]]
     if kind == "item":
@@ -135,6 +146,8 @@ def observe(world, bot, view_radius=4):
     return {
         "needs": bot.needs(),
         "sick": 1.0 if bot.sick > 0 else 0.0,
+        "fear": bot.fear,
+        "dreams": dream_senses(bot),
         "felt_temp": felt_temperature(world, bot),
         "light": world.light(),
         "hands": [it.visible(h) if h else None for h in bot.hands],
@@ -356,6 +369,7 @@ def _eat(world, bot, things, t):
 
 def _consume(world, bot, item):
     bot.hunger += item["food"]
+    bot.last_ate_hue = item["hue"]
     if item["food"] >= 0.2:
         first(world, bot, "ate_fruit", "ate fruit.")
     if item["poison"] > 0:
@@ -410,7 +424,7 @@ def update_body(world, bot, action_name):
     elif bot.age >= bot.lifespan:
         bot.alive = False
         bot.cause_of_death = "old age"
-    if not bot.alive:
+    if not bot.alive and not bot.is_main:   # the main bot has a bad dream instead
         days = bot.age // TICKS_PER_DAY
         world.log(f"{bot.name} died of {bot.cause_of_death} after {days} days.",
                   who=bot.id, kind="death")

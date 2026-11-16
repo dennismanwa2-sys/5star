@@ -167,3 +167,18 @@ Each entry: what Dennis asked → what was answered and why.
     Adam with needs and basic actions, history log, save/resume, bedtime (--until),
     and a Chrome viewer. Adam has a placeholder random brain (dies of thirst within
     days), which is the baseline for the learning brain. Next: the learning brain.
+
+31. Who is dying?
+    → Only Adam (the only bot). His placeholder random brain doesn't connect drinking
+    with feeling better, so he dies of thirst in 3–4 days. Options for what happens
+    when he dies: fresh Adam with the same brain, fresh Adam with a fresh brain,
+    or practice worlds.
+    Dennis chose: fresh Adam, same brain, unlimited lives ("like Jumanji").
+
+32. Let him not know he died: he wakes like from a bad dream or a vision, and chooses to be
+    scared or face his fear. What else can happen?
+    → Built it without scripting the reaction: a fuzzy dream memory + a fear feeling;
+    his brain and bravery decide. Possible outcomes: avoiding, going back, learning,
+    superstition, cursed/sacred places, later a prophet figure.
+    Dennis chose: he wakes where that life began; the log shows key fear moments.
+

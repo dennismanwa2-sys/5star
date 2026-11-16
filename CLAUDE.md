@@ -107,6 +107,22 @@ The laptop is the limit, not the idea. Ways it could happen:
   bot could teach others or pass a copy to a kid or follower. This ties to the
   keep-vs-share choice.
 
+## Bad dreams (unlimited lives for the main bot)
+- When the main bot's body fails, it does NOT know it died. To it, it was a bad
+  dream or a vision. It wakes up where that life began, with a new body and the
+  SAME brain (like Jumanji, but unlimited lives). The world keeps going.
+- Only the history log shows Dennis the truth ("body failed from thirst, life 3").
+- It keeps a fuzzy memory of the dream in its own senses (place, what it held,
+  colour of the last thing it ate, which need was worst), and it feels fear.
+- Its reaction is NOT scripted (same rule as conflict: the ability, not the reason). Fear
+  rises near the dream place or dream fruit, fades with time, and fades faster
+  when it faces those things without getting hurt. The bravery trait changes how strong.
+  Avoiding, going back, superstition, or "cursed/sacred places" can all come out of this.
+- Log moments: the dream, waking, going back to a dream place, facing a fear,
+  avoiding a place for 30 days, 3 dreams in the same area.
+- Later: when other bots exist, decide what they see when his body collapses
+  (could become myth: "he can't die").
+
 ## Canon event
 - Core is fixed: at some point, the main bot gets access to outside knowledge.
 - Where/when: picked randomly when the world is created, stored encrypted, and hidden
@@ -133,6 +149,9 @@ The laptop is the limit, not the idea. Ways it could happen:
 
 ## Open decisions
 - Main bot lifespan: never ages, or its brain passes into a chosen kid when its body dies?
+  (Partly decided: body failure is a bad dream and it wakes with the same brain.
+  Old age is still open.)
+- What other bots see when the main bot's body fails and it wakes up elsewhere.
 - Canon event: does it wait for the main bot, or can a regular bot find it and the main
   bot has to notice and take it?
 - Keep vs share: Dennis leans toward the main bot keeping the knowledge and ruling.
@@ -145,4 +164,4 @@ The laptop is the limit, not the idea. Ways it could happen:
 ## Terms (use these consistently)
 rule-based brain, learning brain, AI-powered brain, world rules, tick, time loop,
 history log, skill library, basic actions, founder, main bot, canon event,
-moderator queue, curriculum learning, grounding, sim-to-real.
+moderator queue, curriculum learning, grounding, sim-to-real, bad dream, life.

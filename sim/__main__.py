@@ -19,7 +19,8 @@ AUTOSAVE_EVERY = 1000
 
 
 def _clock_line(world):
-    alive = [b.name for b in world.bots if b.alive]
+    alive = [f"{b.name} (life {b.life})" if b.is_main else b.name
+             for b in world.bots if b.alive]
     return (f"tick {world.tick} | year {world.year} {SEASONS[world.season]} day "
             f"{world.day % 30 + 1} {int(world.hour):02d}:00 | {world.weather} | "
             f"fires {len(world.fires)} | alive: {', '.join(alive) or 'nobody'}")

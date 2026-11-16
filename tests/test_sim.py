@@ -17,14 +17,33 @@ class WorldTests(unittest.TestCase):
         self.assertTrue(w.walkable(w.idx(adam.x, adam.y)))
         self.assertEqual(adam.skill_library, {})   # knows nothing
 
-    def test_runs_and_adam_eventually_dies_with_random_brain(self):
+    def test_body_failure_is_a_bad_dream_and_he_wakes_where_life_began(self):
         w = engine.new_world(2)
+        adam = w.bots[0]
+        start = list(adam.life_start)
         for _ in range(5000):
-            if not engine.anyone_alive(w):
-                break
             engine.step(w)
-        self.assertFalse(w.bots[0].alive)
-        self.assertEqual(w.history[-1]["kind"], "death")
+            if adam.life > 1:
+                break
+        self.assertEqual(adam.life, 2)
+        self.assertTrue(adam.alive)
+        self.assertEqual([adam.x, adam.y], start)
+        self.assertEqual(len(adam.dreams), 1)
+        self.assertGreater(adam.fear, 0.4)
+        self.assertEqual(adam.health, 1.0)
+        kinds = [e["kind"] for e in w.history]
+        self.assertIn("dream", kinds)
+        self.assertIn("wake", kinds)
+        self.assertNotIn("death", kinds)
+
+    def test_brain_survives_the_dream(self):
+        w = engine.new_world(4)
+        adam = w.bots[0]
+        engine.step(w)
+        brain = adam.brain
+        while adam.life == 1:
+            engine.step(w)
+        self.assertIs(adam.brain, brain)
 
     def test_save_load_continues_identically(self):
         a = engine.new_world(3)
