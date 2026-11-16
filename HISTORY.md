@@ -1,0 +1,166 @@
+# AI Civilization Sim — Conversation History (Nov 15–16, 2026)
+Each entry: what Dennis asked → what was answered and why.
+
+1. Dennis asked about a "Vision Quest" movie with AI bots running a real-world-like
+   world (police, workers, people choosing where they start).
+   → Couldn't identify that movie (Vision Quest 1985 is a wrestling film; Marvel's
+   VisionQuest is about Vision). The idea itself is real: Stanford Smallville (25
+   ChatGPT bots threw a party), Project Sid (about 1,000 bots in Minecraft with jobs, taxes and
+   religion), Harvard's 8-billion-bot sim (bots don't fully act like humans). Called
+   a multi-agent simulation.
+
+2. Start small: a stone age family that reproduces and evolves to a city, so bots
+   act like real humans.
+   → Possible, but AI models already know the modern world, so they'd act out
+   knowledge instead of discovering it. Humans act from hunger, fear and death, so
+   bots need survival needs, locked knowledge, reproduction with mixed traits, and
+   self-organized roles. Cost problem: each AI decision is a paid call.
+
+3. Is it running here, or does it need an API key?
+   → Nothing was running. Rule-based = free, no key. AI-powered = API key, paid.
+   Local AI model = free, but needs a good GPU.
+
+4. What is hardware, and can we build it?
+   → Hardware = physical parts (CPU, RAM, storage, GPU). Rule-based runs on any PC;
+   local AI needs GPU memory (VRAM).
+
+5. Build the hardware ourselves with Claude as designer?
+   → Yes, as a PC built from parts (Claude picks, Dennis assembles). Custom chips are
+   not realistic. Asked for a budget.
+
+6. Dennis doesn't have that; has a Zenbook. Could it run on Roblox servers instead?
+   → The Zenbook handles rule-based fine but is weak for local AI. Roblox works (map in
+   Studio, NPC bots, evolution, discovery, HttpService for AI later), but servers close
+   when empty (DataStore + fast-forward), there's a limit of a few hundred NPCs, and time
+   would need speeding up.
+
+7. A keep-alive bot opening Roblox (like the Canvas bot), a movie-watching bot later,
+   and the bot writing its own code as it discovers (e.g. fire), with Dennis moderating.
+   → NVIDIA Voyager wrote its own skill code into a skill library. Split into world
+   rules (hidden physics, no "fire button") and bot-written skill code, with a
+   moderator queue. Keep-alive problems: 20-minute idle kick, possible Roblox rule
+   issues, laptop stays on anyway. Netflix blocks screen capture. Suggested
+   Minecraft plus a cloud server.
+
+8. Run overnight with a daytime "bedtime"; Minecraft is blocks, not the real world.
+   → The night schedule works. A bot only knows its own world. Any game tree is fake.
+   Bots read data, not pictures, so what matters is realistic rules, not graphics.
+   Suggested running it as a laptop program instead of Roblox.
+
+9. Bring it to real life later (a camera); evolve to investing, governments,
+   airplanes; kids copy what it learned; "only Adam."
+   → Sim-to-real: ideas carry over, objects don't (a vision AI could recognize objects).
+   Tribes, leaders and laws are realistic; airplanes from real discovery have never been done.
+   Kids: full copy vs teaching (teaching gives variety). A single founder works,
+   with kids as copies with small random changes.
+
+10. What has actually been done? Could it reach education and an Einstein?
+    → OpenAI hide-and-seek (tool use discovered), AlphaZero (new chess strategies),
+    Smallville, Project Sid. Education is realistic. A smart outlier is realistic.
+    Real chemistry needs simulated atoms (supercomputer). Humans took about 300,000 years.
+
+11. A "canon event": once smart, one bot gets the internet, keeps it (leads) or shares
+    it; the world becomes its own different world (Marvel-style freedom).
+    → Buildable: learning brains before, the event, the bot's choice. Keep it different
+    by filtering to science only and making the world rules differ from Earth.
+
+12. Don't design the event; it should happen at random, like striking gold or oil.
+    → Only the core is fixed. Where/when are random and encrypted (hidden from
+    Dennis too), what it looks like is invented at trigger time, it's gated behind
+    growth, it may never happen, and it's revealed in the history log.
+
+13. How does running it as its own laptop program work?
+    → Python: world, bots, time loop/ticks, saving, viewer, and the night schedule with
+    Task Scheduler.
+
+14. What does the environment start with?
+    → Ground, water, air/weather (lightning starts fires), sun, plants, animals, the
+    founder knowing nothing, and the hidden canon event. Layout randomly generated.
+
+15. Is a better GPU needed?
+    → No. The Zenbook is enough for the world plus rule-based brains plus a 2D view. A GPU
+    is only needed for local AI-powered brains or realistic 3D. Keep the laptop on a hard surface overnight.
+
+16. Are bots after Adam AI or code? Parent and kids should be the same type.
+    → Everyone is code; only the brain differs. Three brains: rule-based (can't
+    discover), learning (discovers, free, its own), AI-powered (smart, already
+    knows our world, paid). Chose learning brains for the whole family line.
+    (Later replaced by entry 21: only the main bot has a learning brain.)
+
+17. How does it rewrite its own code with a learning brain?
+    → The learning brain rewrites its internal numbers. Skills are saved sequences of
+    basic actions (makeFire example) = its own code in a tiny action language.
+    Real code comes after the canon event, through the moderator queue.
+
+18. Limits of AI-powered brains; Dennis wants "just a bot," with its own code making it what it is.
+    → An AI-powered brain is rented, frozen, already knows our world, and costs money. A learning
+    brain is its own, free and inheritable, but less smart. The real line is borrowed brain
+    vs its own brain. A learning brain can't read the internet.
+
+19. Why can't it use the internet on the computer like the Canvas bot? Use a separate
+    Windows user, no access to Dennis's files, maybe its own email.
+    → Access is easy; understanding is the hard part (the Canvas bot summary uses an
+    AI-powered brain that already knows English). A separate standard user is a good
+    idea; never an admin; a VM gives stronger walls. Email: Dennis creates it.
+    Online actions come from Dennis's Wi-Fi.
+
+20. Sim time is fast, so doesn't it have time to learn to read?
+    → The sim slows as it grows, the internet runs at real-world speed, and brain size matters
+    more than time (an insect-sized brain won't learn to read). Realistic: bots invent
+    their own language in the sim.
+
+21. Then only the main bot gets a smart brain; it keeps the knowledge and rules
+    (like the Loki timekeeper ruler).
+    → Main bot = the only learning brain; others are rule-based. Open: lifespan, who
+    triggers the event, keep vs share. Trade-off: no surprise Einstein; more one ruler's
+    story than a civilization's.
+
+22. Like a baby learning a phone: give it a starter kit for using the internet and a learning schedule.
+    → Built-in computer skills: yes. Curriculum learning: yes. "Outline of ___"
+    pages and Simple English Wikipedia are good starting points. A prompt can't teach reading.
+    Option: a small language model as "eyes."
+
+23. How can it learn English first? Give it a whole encyclopedia?
+    → Guess-the-next-word training. Curriculum: kids' stories (TinyStories) →
+    Simple English Wikipedia → Wikipedia. Then it's the bot's own brain, not
+    borrowed. Takes days to weeks overnight; full Wikipedia needs a stronger GPU.
+    Grounding links words to sim things.
+
+24. Did those past projects start from scratch?
+    → From scratch: hide-and-seek, AlphaZero (huge compute). Already knew everything:
+    Smallville, Project Sid, Voyager. This project combines both approaches.
+
+25. Is this Claude Code? How to transfer it?
+    → It's regular Claude chat. Handoffs don't reliably carry context. Fix: CLAUDE.md
+    + HISTORY.md, the same idea as Dennis's COORD.md/NOTES.md system (files carry
+    over, chat doesn't).
+
+26. Why hasn't Anthropic done this?
+    → Partly has ("Keep going in Claude Code" button, Teleport between Code
+    sessions), but chat → Code isn't finished. Likely reasons: Code is tied to a
+    repo/folder, chats are messy, and long chats use up room.
+
+27. Will the other bots ever be as smart as the main bot?
+    → Yes, the laptop is the limit, not the idea: better hardware/cloud, taking
+    turns, smart only when it matters, or the main bot passing a copy of its
+    brain (ties to keep vs share). Whether others get smart could become the
+    world's decision.
+
+28. After the canon event, can rule-based bots learn the master's skills? If the master
+    takes land for a data center, will they rebel?
+    → They copy skills (steps only, no understanding). Rebellion only through general
+    rules, never scripted: mood from needs → unhappy bots find each other → group up /
+    follow someone new / push back. Sugarscape (1996) mentioned as a real example.
+    Limit: simple rebellions only; a rebellion leader could get a learning brain.
+
+29. How did Sugarscape get conflict if the rules had no conflict in them?
+    → Correction: the basic rules (move to sugar, eat, die) only produced
+    competition, inequality and migration, not fighting. Fighting needed an added
+    combat rule that allowed attacks but never said who/when/where. Lesson: the
+    action has to exist, the reason doesn't. In this sim, "hit" is already a
+    basic action, so conflict can come from needs, mood and limited resources.
+
+## Claude Code sessions
+30. (Nov 16) Chat moved to Claude Code. Notes saved as CLAUDE.md + HISTORY.md in the
+    new private repo `5star`. Next step: first code version (world map + Adam with
+    needs and basic actions, no learning brain yet).

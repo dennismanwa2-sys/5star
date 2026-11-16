@@ -1,0 +1,148 @@
+# AI Civilization Sim — Project Plan
+
+## What this is
+A simulation that runs on Dennis's laptop. It starts with one founder bot ("Adam")
+in a stone age world. The main bot discovers everything itself (fire, tools,
+language) and gets smarter over time. Nobody adds discoveries for it.
+Long-term goal: the main bot's knowledge can later move into a real-world body
+(sim-to-real).
+
+## Core principles
+- Discovery, not given: the world has rules, but no ready-made inventions. Fire only
+  happens if a bot does the right steps under the world rules.
+- Its own brain: the main bot runs on a learning brain that it grows itself, not a
+  borrowed AI-powered brain.
+- A different world, not a copy of ours: the world rules can differ from Earth so the
+  world becomes its own place, like another planet.
+- Dennis is the moderator: any real code a bot writes goes into a moderator queue and
+  Dennis approves it before it goes live.
+
+## Where it runs
+- Hardware: ASUS Zenbook, no separate GPU. This is enough for the first version.
+  World, rules and rule-based brains run on the CPU.
+- It's a Python program on the laptop (not Roblox, not Minecraft).
+  - Roblox was dropped because servers close when empty, idle players get kicked
+    after about 20 minutes, and automated accounts may break Roblox rules.
+  - Minecraft was dropped because it's a block world, and Dennis wants real-world-like rules.
+- Night schedule (Windows Task Scheduler):
+  - Night, while plugged in: the sim runs.
+  - Morning: it saves, then sleeps ("bedtime").
+  - Rest tasks after shutdown: back up the save, encrypt files, clean up logs.
+- Separate Windows user: the sim runs under its own standard (NOT administrator)
+  Windows user, never Dennis's user, and it never gets access to his files. A virtual
+  machine is a later option for stronger walls.
+- If the bot ever gets an email, Dennis creates it (bots can't make accounts themselves).
+
+## How the program works
+1. World: a 2D top-down map, stored as data. The world rules live here.
+2. Bots: data plus a brain (name, age, needs, traits, memories, skill library).
+3. Time loop: each loop is one tick. Every tick, bots act, the world rules decide
+   what happens, needs/age/birth/death update, and important things go in the
+   history log.
+4. Saving: the whole world saves to a file regularly, and a run resumes where it left off.
+5. Viewer: a simple window or Chrome page that draws the map. Click a bot to see
+   its life story.
+
+## Starting world (ingredients only; the layout is randomly generated)
+- Ground: soil, rock (hard, sharp, some give sparks), sand, clay; hidden metals underground.
+- Water: ocean at the edges, rivers, lakes. Fresh water is drinkable, salt water makes bots
+  sick. Water flows downhill, floods and dries up.
+- Air/weather: temperature (time of day, season, height), wind, clouds, rain,
+  storms, lightning (which can start fires on its own).
+- Sun: day/night and seasons.
+- Plants: grass, bushes, trees. They grow, spread and die. Some fruit is safe and some is
+  poisonous, and fruit rots. Dry plants burn.
+- Animals: small prey, bigger animals that fight back, fish, predators. They breed and move
+  around with the seasons.
+- Founder (Adam): spawns at a random spot and knows nothing (no words, tools or fire). Has
+  needs (hunger, thirst, warmth, energy), a lifespan, random traits (curiosity,
+  bravery) and an empty skill library.
+- Hidden: the canon event file (encrypted).
+
+## Bots and brains
+- Main bot (the founder): the ONLY bot with a learning brain. It gets most of the
+  laptop's power, so its brain can be big.
+- Everyone else: rule-based brains. They eat, sleep, work, have kids, copy skills
+  they see the main bot use, and follow whoever is strongest. They're cheap, so the world stays fast.
+- Reason: running a learning brain for every bot slows the sim down as it grows.
+  Dennis only wants the main bot to be smart (a ruler, like the timekeeper figure in Loki).
+
+## Skills (how the bot "rewrites its own code")
+- Learning brain: rewrites itself by adjusting its internal numbers as it learns.
+- Basic actions given to every bot: move, grab, hit, drop, combine, eat.
+- When a set of steps works, the bot saves it as a skill in its skill library, e.g.
+  makeFire = grab rock → grab rock → hit together near dry grass
+- Skills can be built from other skills. Kids learn skills from their parents.
+- Real code (new skills, new things in the world) only after the bot can read and
+  write. Every piece of code goes to the moderator queue first.
+
+## Mood and conflict (rule-based bots)
+- Rule-based bots copy skills they see the main bot use. They copy the steps
+  only; they don't understand why it works or improve on it.
+- Every bot has a mood based on its needs: food, land, safety, fairness.
+  - Needs not met for a long time → mood drops.
+  - Unhappy bots pay attention to other unhappy bots nearby.
+  - Enough unhappy bots together → they group up, follow someone new, or push back.
+- Never script events like "rebel when X happens." Give bots the ABILITY (e.g. the
+  basic action hit, grouping up), never the REASON. Conflict should come from needs,
+  mood, limited resources and what the main bot does.
+  Example: main bot takes land for a data center → farmers lose food → mood
+  drops → they group up → rebellion. Nobody scripted it.
+- Reference: Sugarscape (1996). The basic rules (move to the most sugar, eat, die when out)
+  produced competition, inequality and migration with no fighting rule. Fighting only
+  happened after a combat rule was added that allowed attacks but never said who,
+  when or where. Wars and borders came out of that.
+- Limit: rule-based rebellions stay simple (refusing to work, crowding, following a new
+  leader). Real strategy needs a learning brain. Option: switch on a learning
+  brain for a rebellion leader ("smart only when it matters"), which would make it the
+  main bot's first real challenger.
+
+## Can other bots become as smart as the main bot later?
+The laptop is the limit, not the idea. Ways it could happen:
+- Better hardware or a rented cloud server can run more learning brains.
+- Taking turns: many bots have learning brains, but only a few are awake and thinking at a time.
+- Smart only when it matters: rule-based brains for everyday stuff, with the learning
+  brain switched on for big moments (discovery, fights, choices).
+- Through the main bot: copying a learning brain is just saving a file, so the main
+  bot could teach others or pass a copy to a kid or follower. This ties to the
+  keep-vs-share choice.
+
+## Canon event
+- Core is fixed: at some point, the main bot gets access to outside knowledge.
+- Where/when: picked randomly when the world is created, stored encrypted, and hidden
+  from Dennis too. Found only by chance (like a farmer striking gold).
+- What it looks like: invented on the spot at trigger time, based on the moment.
+- Gated: it sits somewhere bots can only reach after growing (deep digging, boats).
+- It may never be found. That's allowed.
+- Dennis finds out when it shows up in the history log.
+
+## Language (needed before the bot can use the internet)
+- A prompt can't teach reading, because a prompt is made of words.
+- Plan: train the main bot's own brain on English from scratch (guess-the-next-word),
+  using curriculum learning:
+  1. Kids' stories (like Microsoft's TinyStories study)
+  2. Simple English Wikipedia
+  3. Regular Wikipedia (likely needs a stronger GPU)
+- Grounding: link words to things it already knows from the sim ("fire" ↔ the fire
+  it discovered).
+- Bots may also invent their own language inside the sim first.
+- Once it can read: give it built-in computer skills (mouse, click, scroll, search)
+  and let it schedule its own learning. Good starting pages: "Outline of ___" and
+  Simple English Wikipedia.
+- Fallback option: plug in a small language model as "eyes" (a borrowed part).
+
+## Open decisions
+- Main bot lifespan: never ages, or its brain passes into a chosen kid when its body dies?
+- Canon event: does it wait for the main bot, or can a regular bot find it and the main
+  bot has to notice and take it?
+- Keep vs share: Dennis leans toward the main bot keeping the knowledge and ruling.
+  Undecided whether that's set by Dennis or left for the bot to choose.
+- What the internet filter allows (science/how things work vs history/politics/culture).
+- Do other bots ever get learning brains, and how (better hardware, taking turns,
+  smart only when it matters, or the main bot sharing its brain)?
+- Should a rebellion leader get a learning brain switched on?
+
+## Terms (use these consistently)
+rule-based brain, learning brain, AI-powered brain, world rules, tick, time loop,
+history log, skill library, basic actions, founder, main bot, canon event,
+moderator queue, curriculum learning, grounding, sim-to-real.
