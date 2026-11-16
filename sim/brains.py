@@ -6,28 +6,12 @@ acts, a reward (how much better or worse its body feels). Nothing else.
 - RandomBrain: a placeholder. It presses random buttons. It is here so the
   world can run before the learning brain exists, and as the baseline the
   learning brain must beat.
-- LearningBrain: not written yet. It will plug in here with the same
-  decide/feedback methods.
+- LearningBrain (learning.py): the main bot's own brain. It learns from the reward.
 """
 
 from .bots import ACTIONS
-
-
-class Brain:
-    kind = "base"
-
-    def decide(self, obs, rng):
-        raise NotImplementedError
-
-    def feedback(self, reward, obs):
-        pass
-
-    def to_dict(self):
-        return {}
-
-    @classmethod
-    def from_dict(cls, d):
-        return cls()
+from .brain_base import Brain
+from .learning import LearningBrain
 
 
 class RandomBrain(Brain):
@@ -54,7 +38,7 @@ class RandomBrain(Brain):
         return (name,)
 
 
-BRAINS = {"random": RandomBrain}
+BRAINS = {"random": RandomBrain, "learning": LearningBrain}
 assert set(RandomBrain.WEIGHTS) == set(ACTIONS)
 
 

@@ -153,8 +153,8 @@ class World:
                 else:
                     g = SOIL
                 world.ground[i] = g
-        world._make_rivers(4)
-        for _ in range(2):
+        world._make_rivers(8)
+        for _ in range(6):
             land = [i for i in range(w * h) if world.ground[i] in (SOIL, CLAY)]
             if land:
                 world._make_lake(r.choice(land), 2)

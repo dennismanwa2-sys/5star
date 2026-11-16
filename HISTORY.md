@@ -182,3 +182,18 @@ Each entry: what Dennis asked → what was answered and why.
     superstition, cursed/sacred places, later a prophet figure.
     Dennis chose: he wakes where that life began; the log shows key fear moments.
 
+33. "Shaken"? Does Adam have feelings, grief, pain from fire?
+    → No human feelings. "Shaken" was narration. Fire does hurt his health; his
+    brain gets a better/worse score per tick (closest thing to pain/pleasure); fear is a number.
+    No grief (nothing to lose yet). With learning, these work like feelings.
+    Dennis chose: honest log wording (numbers), and plan a "bond" ability for later grief.
+
+34. Start the learning brain.
+    → Built reinforcement learning with one head per feeling (hunger, thirst, warmth,
+    energy, health, calm, curiosity), place memory, curiosity, eligibility traces.
+    Problems found and fixed along the way: water too far for a 4-tile view (more water,
+    7-tile view), resting/hitting loops, guesses inflating (switched to on-policy updates),
+    and combined items with huge length swamping the brain (senses now saturate).
+    Result: half as many bad dreams as random, lives up to ~95 days. He survives
+    spring/summer; winter cold kills him. Fire/warmth is the next wall.
+

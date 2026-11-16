@@ -9,10 +9,10 @@ from .brains import make_brain
 from .world import World
 
 
-def new_world(seed, size=96):
+def new_world(seed, size=96, brain="learning"):
     world = World.generate(seed, size, size)
     world.log(f"World created (seed {seed}).", kind="world")
-    spawn_founder(world)
+    spawn_founder(world, brain_kind=brain)
     return world
 
 
@@ -32,7 +32,7 @@ def step(world):
         if not bot.alive and bot.is_main:
             # He doesn't know he died: it was a bad dream. It feels terrible.
             have_dream(world, bot)
-            bot.brain.feedback(-10.0, observe(world, bot))
+            bot.brain.feedback(-3.0, observe(world, bot), terminal=True)
             continue
         if bot.alive:
             update_fear(world, bot, reach(world, bot), bot.health < health_before)

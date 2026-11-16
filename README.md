@@ -48,10 +48,13 @@ can watch. Without it, it runs as fast as the laptop allows.
   where that life began, with the same brain, a fuzzy memory of the dream and a feeling
   of fear. Lives are unlimited. The viewer shows his fear and a chart of how long each life lasted.
 
-**Not yet:** the learning brain. Adam currently has a placeholder brain that
-presses random buttons. Its body usually fails from thirst within a few days. That is the
-baseline the learning brain has to beat: the lives chart should grow longer. Also still to come: animals, other
-bots, digging, the canon event, and the moderator queue.
+- **Learning brain** (`sim/learning.py`): Adam learns from how his body feels,
+  with one part per feeling (thirst, hunger, warmth, energy, health, calm, curiosity),
+  plus place memory and curiosity. Nothing tells him what water or fruit is.
+  Compared with random button-pressing (`python -m sim new --brain random`):
+  about half as many bad dreams, and the longest life goes from 5–10 days to about 95.
+  He gets through spring and summer; **winter cold still kills him**. Fire or warmth is the next wall. **Still to come:** saving working step-chains as skills, animals, other bots,
+digging, the canon event, and the moderator queue.
 
 ## Night schedule (Windows Task Scheduler)
 

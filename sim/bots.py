@@ -66,13 +66,13 @@ class Bot:
         return [self.hunger, self.thirst, self.warmth, self.energy, self.health]
 
 
-def spawn_founder(world, name="Adam"):
+def spawn_founder(world, name="Adam", brain_kind="learning"):
     r = world.rng
     land = [i for i in range(world.w * world.h)
             if world.walkable(i) and world.ground[i] not in WATER]
     i = r.choice(land)
     x, y = world.xy(i)
-    adam = Bot(world.new_id(), name, x, y, brain_kind="random", is_main=True)
+    adam = Bot(world.new_id(), name, x, y, brain_kind=brain_kind, is_main=True)
     adam.lifespan = int((50 + 30 * r.random()) * YEAR_TICKS)
     adam.traits = {"curiosity": round(r.random(), 2), "bravery": round(r.random(), 2)}
     adam.born_tick = world.tick
@@ -123,7 +123,7 @@ def _thing_features(world, kind, i, thing):
     return []
 
 
-def observe(world, bot, view_radius=4):
+def observe(world, bot, view_radius=7):
     """What the bot senses this tick. Numbers only, no names."""
     things = reach(world, bot)
     rx = []
@@ -153,6 +153,8 @@ def observe(world, bot, view_radius=4):
         "hands": [it.visible(h) if h else None for h in bot.hands],
         "reach": rx,
         "view": view,
+        "pos": [bot.x, bot.y],          # its sense of where it is
+        "curiosity": bot.traits.get("curiosity", 0.5),
     }
 
 
@@ -239,6 +241,7 @@ def apply_action(world, bot, action):
             world.add_item(world.idx(bot.x, bot.y), item)
 
     elif name == "hit":
+        bot.energy -= 0.003      # hitting is hard work
         _hit(world, bot, things, action[1] % 2, action[2])
 
     elif name == "combine":
@@ -383,7 +386,7 @@ def _consume(world, bot, item):
 # ---------------- body ----------------
 def update_body(world, bot, action_name):
     night = world.light() < 0.2
-    bot.hunger -= 1.0 / (4 * TICKS_PER_DAY)
+    bot.hunger -= 1.0 / (10 * TICKS_PER_DAY)   # starving takes much longer than thirst
     bot.thirst -= 1.0 / (2 * TICKS_PER_DAY)
     if action_name == "rest":
         bot.energy += (1.5 if night else 1.0) / (0.4 * TICKS_PER_DAY)

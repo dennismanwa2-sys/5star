@@ -42,7 +42,7 @@ def cmd_new(args):
         print(f"A save already exists at {args.save}. Use --force to replace it.")
         return 1
     seed = args.seed if args.seed is not None else random.randrange(1_000_000)
-    world = engine.new_world(seed, args.size)
+    world = engine.new_world(seed, args.size, args.brain)
     engine.save(world, args.save)
     print(f"New world, seed {seed}. Saved to {args.save}.")
     for e in world.history:
@@ -115,6 +115,8 @@ def main(argv=None):
     n.add_argument("--seed", type=int)
     n.add_argument("--size", type=int, default=96)
     n.add_argument("--force", action="store_true")
+    n.add_argument("--brain", default="learning", choices=["learning", "random"],
+                   help="Adam's brain (random = the old button-presser, for comparison)")
     r = sub.add_parser("run")
     r.add_argument("--ticks", type=int, default=0, help="stop after this many ticks")
     r.add_argument("--until", help="stop at this clock time, e.g. 07:00 (bedtime)")

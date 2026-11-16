@@ -82,7 +82,7 @@ def have_dream(world, bot):
     bot.life += 1
     bravery = bot.traits.get("bravery", 0.5)
     bot.fear = max(bot.fear, 0.5 + 0.5 * (1 - bravery))
-    world.log(f"{bot.name} woke up at ({sx},{sy}), shaken, as if from a bad dream.",
+    world.log(f"{bot.name} woke up at ({sx},{sy}) after a bad dream (fear {bot.fear:.1f}).",
               who=bot.id, kind="wake")
 
     _check_cursed_place(world, bot, memory)

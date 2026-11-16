@@ -67,6 +67,28 @@ Long-term goal: the main bot's knowledge can later move into a real-world body
 - Reason: running a learning brain for every bot slows the sim down as it grows.
   Dennis only wants the main bot to be smart (a ruler, like the timekeeper figure in Loki).
 
+## The learning brain (version 1, sim/learning.py)
+- Reinforcement learning, pure Python, no borrowed AI. Under 1,000 numbers for now;
+  a bigger neural network can replace it later with the same decide/feedback methods.
+- One "head" per feeling: hunger, thirst, warmth, energy, health, calm, curiosity.
+  Each head learns from experience which actions make its feeling better. To choose,
+  the heads vote, weighted by how urgent each feeling is (Hybrid Reward Architecture).
+- Senses are numbers only (colours, sizes, hardness). Senses saturate (0..1).
+- Built-in abilities, not knowledge: place memory (where a need got better) and
+  curiosity (new outcomes and new places feel a little good, scaled by the curiosity trait).
+- Results (Nov 16): vs the random brain, about half as many bad dreams, longest life
+  about 95 days vs 5–10. He learned to drink and lives through spring/summer.
+  Winter cold now kills him every year: fire or warmth is the next wall to beat.
+- About 380 ticks/sec on CPU, roughly 900 sim years per 8-hour night.
+
+## Feelings are numbers (be honest about it)
+- Adam doesn't have human feelings. Pain/pleasure = his body's needs going up or down;
+  fear = a number. They work like feelings (they change what he does), but the log
+  uses numbers, not human words he hasn't earned ("after a bad dream (fear 0.8)").
+- Grief later: give bots the ABILITY to form a bond (a number that grows with time
+  spent near someone and feels good). Losing that someone then hurts by itself. Add it
+  when other bots exist. Never script grief.
+
 ## Skills (how the bot "rewrites its own code")
 - Learning brain: rewrites itself by adjusting its internal numbers as it learns.
 - Basic actions given to every bot: move, grab, hit, drop, combine, eat.
