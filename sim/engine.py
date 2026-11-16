@@ -1,0 +1,49 @@
+"""The time loop: one call to step() is one tick."""
+import gzip
+import json
+import os
+
+from .bots import apply_action, observe, update_body, spawn_founder
+from .brains import make_brain
+from .world import World
+
+
+def new_world(seed, size=96):
+    world = World.generate(seed, size, size)
+    world.log(f"World created (seed {seed}).", kind="world")
+    spawn_founder(world)
+    return world
+
+
+def step(world):
+    world.step_world()
+    for bot in world.bots:
+        if not bot.alive:
+            continue
+        if bot.brain is None:
+            bot.brain = make_brain(bot)
+        obs = observe(world, bot)
+        before = sum(obs["needs"])
+        action = bot.brain.decide(obs, world.rng)
+        apply_action(world, bot, action)
+        update_body(world, bot, action[0])
+        after_obs = observe(world, bot) if bot.alive else obs
+        reward = (sum(bot.needs()) - before) * 10
+        bot.brain.feedback(reward, after_obs)
+
+
+def anyone_alive(world):
+    return any(b.alive for b in world.bots)
+
+
+def save(world, path):
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    tmp = path + ".tmp"
+    with gzip.open(tmp, "wt", encoding="utf-8") as f:
+        json.dump(world.to_dict(), f)
+    os.replace(tmp, path)   # never leaves a half-written save behind
+
+
+def load(path):
+    with gzip.open(path, "rt", encoding="utf-8") as f:
+        return World.from_dict(json.load(f))

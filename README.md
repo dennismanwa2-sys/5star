@@ -4,7 +4,64 @@ A Python simulation that starts with one founder bot, Adam, in a stone age world
 The main bot discovers everything itself (fire, tools, language). Nobody hands it
 inventions; the world only has rules.
 
-- **CLAUDE.md** — the project plan, principles, terms and open decisions.
-- **HISTORY.md** — the conversation that led to the plan, entry by entry.
+- **CLAUDE.md**: the project plan, principles, terms and open decisions.
+- **HISTORY.md**: the conversation that led to the plan, entry by entry.
 
-Code is coming next: a randomly generated 2D world and Adam with needs and basic actions.
+## Run it (Windows, Python 3.10+, nothing to install)
+
+```
+python -m sim new                 # make a new random world (saved in saves/)
+python -m sim run --view          # run it; open http://localhost:8765 in Chrome
+python -m sim run --until 07:00   # run until 7am, then save and stop (bedtime)
+python -m sim story               # print the history log
+```
+
+`run` saves every 1000 ticks and when it stops (Ctrl+C included), and the next
+`run` resumes from there. `--speed 20` slows it to 20 ticks per second so you
+can watch. Without it, it runs as fast as the laptop allows.
+
+## What's in version 0.1
+
+- **World**: random island with ocean (salt), rivers and lakes (fresh), sand, soil,
+  clay and rock. Hidden flint (stones that spark) and hidden metals underground.
+  Day/night, four seasons, temperature, rain, summer storms with lightning that
+  can start fires. Grass, bushes and trees grow, dry out, spread and burn. Bush fruit
+  can be safe or poisonous, with different colours in every world, and it rots. Trees drop sticks.
+- **Adam**: hunger, thirst, warmth, energy, health, sickness, lifespan, random
+  traits (curiosity, bravery), two hands, an empty skill library.
+- **Basic actions**: move, grab, hit, drop, combine, eat (plus rest). The world rules
+  decide the results. Some examples:
+  - Two spark stones hit together can make a spark.
+  - A spark on dry grass starts a fire.
+  - A dry stick held into a fire catches fire.
+  - Hard stones hit together can chip a sharp edge.
+  - Ocean water makes you sick.
+
+  None of these is a button; they happen only if the bot does the right things.
+- **Senses**: bots see numbers only (colours, sizes, hardness), never names. Poison and
+  sparks can't be seen; they have to be found out.
+- **History log**: firsts (first drink, first spark, first fire...), births, deaths,
+  and the first lightning fire.
+- **Viewer**: map in Chrome. Click a bot to see its needs and life story.
+
+**Not yet:** the learning brain. Adam currently has a placeholder brain that
+presses random buttons. It usually dies of thirst within a few days. That is the
+baseline the learning brain has to beat. Also still to come: animals, other
+bots, digging, the canon event, and the moderator queue.
+
+## Night schedule (Windows Task Scheduler)
+
+Run it under the separate standard Windows user (see CLAUDE.md). Example: start at
+23:00 every night, stop itself at 07:00:
+
+```
+schtasks /Create /TN "5star sim" /SC DAILY /ST 23:00 /TR "cmd /c cd /d C:\path\to\5star && python -m sim run --until 07:00 >> saves\night.log 2>&1"
+```
+
+In the task's settings, tick "Start the task only if the computer is on AC power".
+
+## Tests
+
+```
+python -m unittest
+```

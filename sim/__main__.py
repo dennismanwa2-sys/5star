@@ -1,0 +1,129 @@
+"""Command line.
+
+  python -m sim new [--seed N] [--size 96]     start a new world (overwrites the save)
+  python -m sim run [--ticks N] [--until 07:00] [--view] [--speed TPS]
+  python -m sim story                         print the history log
+"""
+import argparse
+import datetime
+import os
+import random
+import sys
+import time
+
+from . import engine
+from .world import SEASONS, TICKS_PER_DAY
+
+SAVE = os.path.join("saves", "world.json.gz")
+AUTOSAVE_EVERY = 1000
+
+
+def _clock_line(world):
+    alive = [b.name for b in world.bots if b.alive]
+    return (f"tick {world.tick} | year {world.year} {SEASONS[world.season]} day "
+            f"{world.day % 30 + 1} {int(world.hour):02d}:00 | {world.weather} | "
+            f"fires {len(world.fires)} | alive: {', '.join(alive) or 'nobody'}")
+
+
+def _deadline(until):
+    if not until:
+        return None
+    hh, mm = (int(v) for v in until.split(":"))
+    now = datetime.datetime.now()
+    end = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
+    if end <= now:
+        end += datetime.timedelta(days=1)
+    return end
+
+
+def cmd_new(args):
+    if os.path.exists(args.save) and not args.force:
+        print(f"A save already exists at {args.save}. Use --force to replace it.")
+        return 1
+    seed = args.seed if args.seed is not None else random.randrange(1_000_000)
+    world = engine.new_world(seed, args.size)
+    engine.save(world, args.save)
+    print(f"New world, seed {seed}. Saved to {args.save}.")
+    for e in world.history:
+        print(" ", e["text"])
+    return 0
+
+
+def cmd_run(args):
+    if not os.path.exists(args.save):
+        print("No save yet. Run:  python -m sim new")
+        return 1
+    world = engine.load(args.save)
+    print("Loaded.", _clock_line(world))
+    viewer = None
+    if args.view:
+        from .viewer import Viewer
+        viewer = Viewer(world, port=args.port)
+        viewer.start()
+        print(f"Viewer: open http://localhost:{args.port} in Chrome")
+    deadline = _deadline(args.until)
+    start_tick = world.tick
+    seen = len(world.history)
+    delay = 1.0 / args.speed if args.speed else 0.0
+    try:
+        while True:
+            if args.ticks and world.tick - start_tick >= args.ticks:
+                break
+            if deadline and datetime.datetime.now() >= deadline:
+                print("Bedtime.")
+                break
+            if not engine.anyone_alive(world) and not args.view:
+                print("Nobody is alive. The world stops here.")
+                break
+            if viewer:
+                with viewer.lock:
+                    engine.step(world)
+            else:
+                engine.step(world)
+            for e in world.history[seen:]:
+                print(f"  [{e['tick']}] {e['text']}")
+            seen = len(world.history)
+            if world.tick % AUTOSAVE_EVERY == 0:
+                engine.save(world, args.save)
+            if world.tick % TICKS_PER_DAY == 0:
+                print(_clock_line(world))
+            if delay:
+                time.sleep(delay)
+            elif viewer and not engine.anyone_alive(world):
+                time.sleep(0.2)
+    except KeyboardInterrupt:
+        print("\nStopped.")
+    engine.save(world, args.save)
+    print("Saved.", _clock_line(world))
+    return 0
+
+
+def cmd_story(args):
+    world = engine.load(args.save)
+    for e in world.history:
+        d = e["tick"] // TICKS_PER_DAY
+        print(f"day {d:>5}  {e['text']}")
+    return 0
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="python -m sim")
+    p.add_argument("--save", default=SAVE)
+    sub = p.add_subparsers(dest="cmd", required=True)
+    n = sub.add_parser("new")
+    n.add_argument("--seed", type=int)
+    n.add_argument("--size", type=int, default=96)
+    n.add_argument("--force", action="store_true")
+    r = sub.add_parser("run")
+    r.add_argument("--ticks", type=int, default=0, help="stop after this many ticks")
+    r.add_argument("--until", help="stop at this clock time, e.g. 07:00 (bedtime)")
+    r.add_argument("--view", action="store_true", help="open the map viewer")
+    r.add_argument("--port", type=int, default=8765)
+    r.add_argument("--speed", type=float, default=0, help="ticks per second (0 = as fast as possible)")
+    sub.add_parser("story")
+    args = p.parse_args(argv)
+    return {"new": cmd_new, "run": cmd_run, "story": cmd_story}[args.cmd](args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -162,5 +162,8 @@ Each entry: what Dennis asked → what was answered and why.
 
 ## Claude Code sessions
 30. (Nov 16) Chat moved to Claude Code. Notes saved as CLAUDE.md + HISTORY.md in the
-    new private repo `5star`. Next step: first code version (world map + Adam with
-    needs and basic actions, no learning brain yet).
+    new private repo `5star`. Built version 0.1: world rules (terrain, water, weather,
+    lightning, plants, fruit/poison/rot, sparks/fire/burning sticks, chipping stones),
+    Adam with needs and basic actions, history log, save/resume, bedtime (--until),
+    and a Chrome viewer. Adam has a placeholder random brain (dies of thirst within
+    days), which is the baseline for the learning brain. Next: the learning brain.
