@@ -53,7 +53,9 @@ can watch. Without it, it runs as fast as the laptop allows.
   plus place memory and curiosity. Nothing tells him what water or fruit is.
   Compared with random button-pressing (`python -m sim new --brain random`):
   about half as many bad dreams, and the longest life goes from 5–10 days to about 95.
-  He gets through spring and summer; **winter cold still kills him**. Fire or warmth is the next wall. **Still to come:** saving working step-chains as skills, animals, other bots,
+  He gets through spring and summer; **winter cold still kills him**. Fire or warmth is the next wall.
+
+**Still to come:** saving working step-chains as skills, animals, other bots,
 digging, the canon event, and the moderator queue.
 
 ## Night schedule (Windows Task Scheduler)
