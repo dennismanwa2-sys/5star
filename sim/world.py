@@ -3,6 +3,7 @@ import random
 
 from . import items as it
 from .noise import fbm
+from .water import run_water
 
 TICKS_PER_DAY = 96            # one tick = 15 minutes
 DAYS_PER_SEASON = 30
@@ -76,6 +77,9 @@ class World:
 
     def inside(self, x, y):
         return 0 <= x < self.w and 0 <= y < self.h
+
+    def is_sea(self, i):
+        return self.ground[i] == OCEAN
 
     def walkable(self, i):
         return self.ground[i] not in (OCEAN, LAKE)
@@ -153,11 +157,12 @@ class World:
                 else:
                     g = SOIL
                 world.ground[i] = g
-        world._make_rivers(8)
-        for _ in range(6):
-            land = [i for i in range(w * h) if world.ground[i] in (SOIL, CLAY)]
-            if land:
-                world._make_lake(r.choice(land), 2)
+        # Rivers and lakes are not placed: rain runs downhill and makes them.
+        rivers, lakes = run_water(world, seed)
+        for i in rivers:
+            world.ground[i] = RIVER
+        for i in lakes:
+            world.ground[i] = LAKE
 
         # Hidden properties: flint and metals underground
         for i in range(w * h):
@@ -192,42 +197,6 @@ class World:
             elif g == SAND and r.random() < 0.1:
                 world.set_plant(i, GRASS)
         return world
-
-    def _make_rivers(self, count):
-        r = self.rng
-        sources = [i for i in range(self.w * self.h)
-                   if self.height[i] > 0.6 and self.ground[i] != OCEAN]
-        for _ in range(count):
-            if not sources:
-                return
-            cur = r.choice(sources)
-            seen = set()
-            for _ in range(400):
-                if self.ground[cur] in (OCEAN, LAKE):
-                    break
-                self.ground[cur] = RIVER
-                seen.add(cur)
-                x, y = self.xy(cur)
-                options = [self.idx(x + dx, y + dy) for dx, dy in DIRS4
-                           if self.inside(x + dx, y + dy) and self.idx(x + dx, y + dy) not in seen]
-                if not options:
-                    break
-                nxt = min(options, key=lambda j: self.height[j])
-                if self.height[nxt] > self.height[cur] + 0.01:
-                    self._make_lake(cur, 2)   # water pools in a dip
-                    break
-                cur = nxt
-
-    def _make_lake(self, center, radius):
-        cx, cy = self.xy(center)
-        for dy in range(-radius, radius + 1):
-            for dx in range(-radius, radius + 1):
-                x, y = cx + dx, cy + dy
-                if self.inside(x, y) and dx * dx + dy * dy <= radius * radius + 1:
-                    i = self.idx(x, y)
-                    if self.ground[i] != OCEAN:
-                        self.ground[i] = LAKE
-                        self.plant[i] = NO_PLANT
 
     # ---------- things on tiles ----------
     def set_plant(self, i, kind):

@@ -45,6 +45,19 @@ class WorldTests(unittest.TestCase):
             engine.step(w)
         self.assertIs(adam.brain, brain)
 
+    def test_rivers_come_from_rain_and_connect(self):
+        from sim.world import RIVER, LAKE, OCEAN, DIRS8
+        for seed in (1, 2, 3):
+            w = engine.new_world(seed)
+            rivers = [i for i, g in enumerate(w.ground) if g == RIVER]
+            self.assertTrue(rivers, "rain should carve at least one river")
+            for i in rivers:
+                x, y = w.xy(i)
+                near = [w.ground[w.idx(x + dx, y + dy)] for dx, dy in DIRS8
+                        if w.inside(x + dx, y + dy)]
+                self.assertTrue(any(g in (RIVER, LAKE, OCEAN) for g in near),
+                                "every river tile joins other water")
+
     def test_save_load_continues_identically(self):
         a = engine.new_world(3)
         for _ in range(100):

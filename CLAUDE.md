@@ -12,6 +12,9 @@ Long-term goal: the main bot's knowledge can later move into a real-world body
   happens if a bot does the right steps under the world rules.
 - Its own brain: the main bot runs on a learning brain that it grows itself, not a
   borrowed AI-powered brain.
+- Nothing hand-placed: features come from processes, not from Claude placing them.
+  Rivers and lakes come from rain running downhill (sim/water.py); the same goes for
+  anything added later (soil from erosion, forests from seeds spreading, etc.).
 - A different world, not a copy of ours: the world rules can differ from Earth so the
   world becomes its own place, like another planet.
 - Dennis is the moderator: any real code a bot writes goes into a moderator queue and

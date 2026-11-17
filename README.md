@@ -22,8 +22,9 @@ can watch. Without it, it runs as fast as the laptop allows.
 
 ## What's in version 0.1
 
-- **World**: random island with ocean (salt), rivers and lakes (fresh), sand, soil,
-  clay and rock. Hidden flint (stones that spark) and hidden metals underground.
+- **World**: random island with ocean (salt), sand, soil, clay and rock. Rivers
+  and lakes (fresh) aren't placed: rain runs downhill, fills dips into lakes, and
+  carves rivers that join and find their own way to the sea. Hidden flint (stones that spark) and hidden metals underground.
   Day/night, four seasons, temperature, rain, summer storms with lightning that
   can start fires. Grass, bushes and trees grow, dry out, spread and burn. Bush fruit
   can be safe or poisonous, with different colours in every world, and it rots. Trees drop sticks.

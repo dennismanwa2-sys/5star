@@ -197,3 +197,11 @@ Each entry: what Dennis asked → what was answered and why.
     Result: half as many bad dreams as random, lives up to ~95 days. He survives
     spring/summer; winter cold kills him. Fire/warmth is the next wall.
 
+35. Don't add rivers and lakes; let them form naturally from rain, with the river
+    mouth somewhere random.
+    → Replaced hand-placed rivers/lakes with a water process (sim/water.py): rain falls
+    (more on high ground), runs downhill to the sea, fills dips into lakes when enough
+    water flows in, and carves rivers where enough water gathers. Streams join; the
+    mouth is wherever the land leads. Added as a core principle: nothing hand-placed.
+    Adam still learns on these worlds (lives up to 90–95 days).
+
