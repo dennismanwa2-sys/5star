@@ -22,9 +22,13 @@ Dennis: "hit hard orange thing with hard orange thing -> a flash (40%, tried 52x
 import math
 
 ACTS = ("move", "rest", "drop", "combine", "grab", "eat", "hit")
-OUTCOMES = ("held", "appeared", "vanished", "flash", "fire", "sharper", "lit", "sick",
+OUTCOMES = ("held", "appeared", "vanished", "flash", "fire", "sharper", "lit", "sick", "changed",
             "hunger", "thirst", "warmth", "energy", "health")
-BINARY = 8                       # the first 8 outcomes are yes/no, the rest are amounts
+BINARY = 9                       # the first 9 outcomes are yes/no, the rest are amounts
+# What things look like to him (shared with learning.py)
+TYPES = ("none", "hand", "water", "plant", "item", "bot", "fire", "ground")
+DESC = len(TYPES) + 10           # a target: its type + up to 10 numbers about its looks
+ITEM = 10                        # a held/lying thing: hard, sharp, burn, dry, length, weight, hue(2), glow, warmth
 LEARN_RATE = 0.1
 SALIENCE = 5.0          # a surprising thing that DID happen sticks this much harder
 MEMORY_SIZE = 300       # how many surprising experiences it keeps to replay
@@ -33,13 +37,13 @@ COLOURS = ("red", "orange", "yellow", "green", "teal", "blue", "purple", "pink")
 YES_WORDS = {"held": "it ends up in or out of his hand", "appeared": "something new appears",
              "vanished": "something disappears", "flash": "a flash", "fire": "a fire starts",
              "sharper": "an edge gets sharper", "lit": "the thing he holds starts glowing",
-             "sick": "he feels sick"}
+             "sick": "he feels sick", "changed": "the thing he holds changes"}
 BETTER = {"hunger": "less hungry", "thirst": "less thirsty", "warmth": "warmer",
           "energy": "more rested", "health": "healthier"}
 WORSE = {"hunger": "hungrier", "thirst": "thirstier", "warmth": "colder",
          "energy": "more tired", "health": "hurt"}
 # Discoveries worth a line in the history log when he becomes fairly sure of them.
-NEWSWORTHY = ("flash", "fire", "sharper", "lit", "sick")
+NEWSWORTHY = ("flash", "fire", "sharper", "lit", "sick", "changed")
 
 
 def _sig(z):
@@ -53,12 +57,12 @@ def _sig(z):
 def inputs(target_desc, tool_desc):
     """What he notices about an action: the target, the tool, and how they pair up."""
     x = [1.0] + list(target_desc) + list(tool_desc)
-    feats = target_desc[7:]                        # the target's looks (not its type)
+    feats = target_desc[len(TYPES):]               # the target's looks (not its type)
     x += [a * b for a in feats for b in tool_desc]
     return [(i, max(-1.0, min(1.0, v))) for i, v in enumerate(x) if v]
 
 
-N_IN = 1 + 17 + 9 + 10 * 9
+N_IN = 1 + DESC + ITEM + 10 * ITEM
 
 
 def outcome(before, after):
@@ -77,6 +81,18 @@ def outcome(before, after):
                 return True
         return False
 
+    def transformed():
+        # Something he was holding (still in the same hand) looks or weighs different now.
+        # If what's in his hands changed (grab, drop, combine), that's not a change in a thing.
+        if held(before) != held(after):
+            return False
+        for hb, ha in zip(before["hands"], after["hands"]):
+            if hb is not None and ha is not None:
+                if (abs(ha[0] - hb[0]) > 0.05 or abs(ha[5] - hb[5]) > 0.1 * max(hb[5], 0.01)
+                        or min(abs(ha[6] - hb[6]), 1 - abs(ha[6] - hb[6])) > 0.03):
+                    return True
+        return False
+
     y = [float(held(before) != held(after)),
          float(len(after["reach"]) > len(before["reach"])),
          float(len(after["reach"]) < len(before["reach"])),
@@ -84,7 +100,8 @@ def outcome(before, after):
          float(fires(after) > fires(before)),
          float(changed(1)),
          float(changed(7)),
-         float(after["sick"] > before["sick"])]
+         float(after["sick"] > before["sick"]),
+         float(transformed())]
     for k in range(5):
         d = (after["needs"][k] - before["needs"][k]) * 10
         y.append(max(-1.0, min(1.0, d)))
@@ -99,7 +116,10 @@ def describe(kind, f):
         if f is None:
             return None
         hard, sharp, burn, dry, length, weight, hue, glow = f[:8]
+        warm = f[8] if len(f) > 8 else 15.0
         words = ["hard" if hard > 0.5 else "soft"]
+        if warm > 60:
+            words.append("hot")
         if sharp > 0.5:
             words.append("sharp")
         if burn > 0.5:
@@ -122,6 +142,8 @@ def describe(kind, f):
         return "flowing water" if f and f[0] else "still water"
     if kind == "fire":
         return "fire"
+    if kind == "ground":
+        return "the ground underfoot"
     if kind == "bot":
         return "someone"
     return kind

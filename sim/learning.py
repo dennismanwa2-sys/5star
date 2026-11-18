@@ -35,9 +35,7 @@ import math
 from . import worldmodel as wm
 from .brain_base import Brain
 
-TYPES = ("none", "hand", "water", "plant", "item", "bot", "fire")
-DESC = len(TYPES) + 10          # what a target looks like
-ITEM = 9                        # what a held/lying thing looks like
+TYPES, DESC, ITEM = wm.TYPES, wm.DESC, wm.ITEM   # what targets and things look like
 MOVE = 16                       # what a direction looks like
 STATE = 5                       # a little about its situation: bias, dark, sick, cold, fear
 BLOCKS = {"move": MOVE, "rest": 1, "drop": DESC, "combine": 2 * ITEM,
@@ -65,13 +63,14 @@ def _hue(h):
 
 
 def _item_desc(f):
-    # visible props: hard, sharp, burn, dry, length, weight, hue, lit
+    # visible props: hard, sharp, burn, dry, length, weight, hue, lit, heat
     if f is None:
         return [0.0] * ITEM
     hard, sharp, burn, dry, length, weight = f[:6]
-    # Senses saturate: a very long or heavy thing just feels "long"/"heavy".
+    warm = f[8] if len(f) > 8 else 15.0
+    # Senses saturate: a very long, heavy or hot thing just feels "long"/"heavy"/"hot".
     return ([hard, sharp, burn, dry, length / (1 + length), weight / (1 + weight)]
-            + _hue(f[6]) + [min(1.0, f[7] / 30.0)])
+            + _hue(f[6]) + [min(1.0, f[7] / 30.0), max(0.0, min(1.0, (warm - 15.0) / 300.0))])
 
 
 def _thing_desc(kind, f):

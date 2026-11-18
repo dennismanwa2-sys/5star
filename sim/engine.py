@@ -41,12 +41,52 @@ def step(world):
         after_obs = observe(world, bot) if bot.alive else obs
         reward = (sum(bot.needs()) - bot.fear - before) * 10
         bot.brain.feedback(reward, after_obs)
+        _ai_events(world, bot)
         for belief in getattr(bot.brain, "news", ()):
             world.log(f"{bot.name} now expects: {belief}", who=bot.id, kind="belief")
         if getattr(bot.brain, "news", None):
             bot.brain.news.clear()
         books.read(world, bot)
     exams.maybe_exam(world)
+
+
+def _ai_events(world, bot):
+    """What an AI-powered bot planned or said goes in the history log;
+    what it says is heard by others nearby."""
+    events = getattr(bot.brain, "events", None)
+    if not events:
+        return
+    for kind, text in events:
+        if kind == "say":
+            world.log(f'{bot.name} said: "{text}"', who=bot.id, kind="say")
+            for other in world.bots:
+                if other is not bot and other.alive and max(abs(other.x - bot.x), abs(other.y - bot.y)) <= 7:
+                    if hasattr(other.brain, "hear"):
+                        other.brain.hear(bot.name, text)
+        else:
+            world.log(f"{bot.name} ({kind.replace('_', ' ')}): {text}", who=bot.id, kind=kind)
+    events.clear()
+
+
+def add_ai_bot(world, name="Nova"):
+    """Put an AI-powered bot in the world, a few steps from where Adam wakes up."""
+    from .bots import Bot
+    from .world import WATER
+    adam = next(b for b in world.bots if b.is_main)
+    ax, ay = adam.life_start
+    r = world.rng
+    spots = [world.idx(x, y) for y in range(ay - 10, ay + 11) for x in range(ax - 10, ax + 11)
+             if world.inside(x, y) and 5 <= max(abs(x - ax), abs(y - ay))
+             and world.walkable(world.idx(x, y)) and world.ground[world.idx(x, y)] not in WATER]
+    x, y = world.xy(r.choice(spots))
+    bot = Bot(world.new_id(), name, x, y, brain_kind="ai")
+    bot.traits = {"curiosity": 0.5, "bravery": 0.5}
+    bot.life_start = [x, y]
+    bot.born_tick = world.tick
+    world.bots.append(bot)
+    world.log(f"{name}, a creature with a borrowed (AI-powered) brain, appeared at ({x},{y}).",
+              who=bot.id, kind="birth")
+    return bot
 
 
 def anyone_alive(world):

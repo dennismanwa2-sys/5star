@@ -67,7 +67,14 @@ can watch. Without it, it runs as fast as the laptop allows.
   can't read yet, so they show pictures of experiments while he holds them. Get the
   text with `python -m sim fetch-books`.
 
-**Still to come:** chemistry, saving working step-chains as skills, animals, other bots,
+- **Chemistry**: everything is made of hidden elements and has a temperature. Heat
+  turns sticks into charcoal or ash, clay into pottery, ore + charcoal into metal,
+  and makes poison fruit safe, by general rules, no recipes.
+- **AI-powered bot (optional)**: `python -m sim add-ai` adds a creature that thinks with
+  Claude (needs `pip install anthropic` and `ANTHROPIC_API_KEY`). Limit its calls per
+  night with `run --ai-calls 50`.
+
+**Still to come:** saving working step-chains as skills, animals, other bots,
 digging, the canon event, and the moderator queue.
 
 ## Night schedule (Windows Task Scheduler)

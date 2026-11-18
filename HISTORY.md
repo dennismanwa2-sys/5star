@@ -244,3 +244,17 @@ Each entry: what Dennis asked → what was answered and why.
     newborn. Memories: yes, everything is in the save file and survives bad dreams.
     AI bot: possible (explained), added to open decisions.
 
+40. Start chemistry; build the AI bot too, to use Claude API credits (available until Nov 25).
+    → Chemistry: this world's own 7 hidden elements (flare, ember, mist, grit, rust, metal,
+    brine), temperature on every thing, general heat rules → charcoal, ash, pottery,
+    metal, cooked (safe) fruit, warm stones. Adam can scoop clay/sand/soil and feel heat.
+    Tests prove each reaction is reachable. In 3 worlds × 625 days he made his own fires on
+    2 worlds, which produced the first ash and cooked grass; no pottery or metal yet.
+    Exam scores 64–75 vs ~50 newborn. Fixed a false "discovery" (combining counted as
+    a change) that made him combine until exhausted. Note: world layouts changed (ore
+    stones), so "world 42" is now a harder island (sea next to his wake spot).
+    AI bot: sim/aibot.py, `add-ai`, call budget per run, logs all plans and speech, told
+    to stay inside the world. Default model claude-opus-5-5 (SIM_AI_MODEL to change).
+    Couldn't test live from the cloud session: Anthropic keys can't be stored as network
+    secrets there. Offline tests pass (no key → habits). Run it on the laptop with a key.
+

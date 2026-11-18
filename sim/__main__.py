@@ -65,6 +65,10 @@ def cmd_run(args):
         viewer = Viewer(world, port=args.port)
         viewer.start()
         print(f"Viewer: open http://localhost:{args.port} in Chrome")
+    from . import aibot
+    aibot.set_budget(args.ai_calls)
+    if any(b.brain_kind == "ai" and b.alive for b in world.bots):
+        print(f"AI bot present: model {aibot.MODEL}, at most {args.ai_calls} AI calls this run.")
     deadline = _deadline(args.until)
     start_tick = world.tick
     seen = len(world.history)
@@ -99,6 +103,9 @@ def cmd_run(args):
         print("\nStopped.")
     engine.save(world, args.save)
     print("Saved.", _clock_line(world))
+    from . import aibot as _ai
+    if _ai.calls_used():
+        print(f"AI calls used this run: {_ai.calls_used()}")
     return 0
 
 
@@ -161,6 +168,15 @@ def cmd_fetch_books(args):
     return 0
 
 
+def cmd_add_ai(args):
+    world = engine.load(args.save)
+    bot = engine.add_ai_bot(world, args.name)
+    engine.save(world, args.save)
+    print(f"Added {bot.name} (AI-powered) at ({bot.x},{bot.y}). It thinks with Claude when an "
+          f"API key is set (ANTHROPIC_API_KEY); otherwise it lives on habits.")
+    return 0
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="python -m sim")
     p.add_argument("--save", default=SAVE)
@@ -177,14 +193,18 @@ def main(argv=None):
     r.add_argument("--view", action="store_true", help="open the map viewer")
     r.add_argument("--port", type=int, default=8765)
     r.add_argument("--speed", type=float, default=0, help="ticks per second (0 = as fast as possible)")
+    r.add_argument("--ai-calls", type=int, default=50,
+                   help="most Claude API calls the AI bot may make this run (default 50)")
     sub.add_parser("story")
     bk = sub.add_parser("book")
     bk.add_argument("--limit", type=int, default=40)
     sub.add_parser("exams")
     sub.add_parser("fetch-books")
+    ai = sub.add_parser("add-ai")
+    ai.add_argument("--name", default="Nova")
     args = p.parse_args(argv)
     return {"new": cmd_new, "run": cmd_run, "story": cmd_story, "book": cmd_book,
-            "exams": cmd_exams, "fetch-books": cmd_fetch_books}[args.cmd](args)
+            "exams": cmd_exams, "fetch-books": cmd_fetch_books, "add-ai": cmd_add_ai}[args.cmd](args)
 
 
 if __name__ == "__main__":

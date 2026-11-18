@@ -38,7 +38,9 @@ class RandomBrain(Brain):
         return (name,)
 
 
-BRAINS = {"random": RandomBrain, "learning": LearningBrain}
+from .aibot import AIBrain  # noqa: E402
+
+BRAINS = {"random": RandomBrain, "learning": LearningBrain, "ai": AIBrain}
 assert set(RandomBrain.WEIGHTS) == set(ACTIONS)
 
 

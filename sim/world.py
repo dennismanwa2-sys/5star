@@ -1,6 +1,7 @@
 """The world: map, weather, plants, fire and time. The world rules live here."""
 import random
 
+from . import chemistry
 from . import items as it
 from .noise import fbm
 from .water import run_water
@@ -62,6 +63,7 @@ class World:
         self.exams = []                   # physics exam results (exams.py)
         self.footsteps = {}               # where the main bot spends time (books.py)
         self.books = {}                   # state of the two books (books.py)
+        self.chem_firsts = []             # materials that have existed (chemistry.py)
         # Fruit colour per species differs every world, so the bot can't know
         # which colour is safe before it tries.
         self.safe_hue = 0.0
@@ -117,6 +119,11 @@ class World:
         if 6 <= h < 18:
             return clamp(1 - abs(h - 12) / 6 + 0.2)
         return 0.05
+
+    def air_temperature(self):
+        """Air temperature at sea level right now (no local effects)."""
+        daily = -6.0 + 12.0 * clamp(1 - abs(self.hour - 14) / 12)
+        return SEASON_TEMP[self.season] + daily - (3.0 if self.weather != "clear" else 0.0)
 
     def temperature(self, i):
         h = self.hour
@@ -195,7 +202,7 @@ class World:
         for i in range(w * h):
             g = world.ground[i]
             if g == ROCK and r.random() < 0.3:
-                world.add_item(i, it.stone(world, world.flint[i]))
+                world.add_item(i, it.stone(world, world.flint[i], ore=world.under[i] > 0))
             elif g in (SAND, SOIL) and r.random() < 0.03:
                 world.add_item(i, it.stone(world, r.random() < 0.05))
             if g in (SOIL, CLAY):
@@ -323,31 +330,40 @@ class World:
                     j = self.idx(x + dx, y + dy)
                     if j not in self.fires and self.plant[j] and r.random() < 0.05 * self.dry[j]:
                         self.ignite(j)
+            if any(item["lit"] > 0 for item in self.items.get(i, [])):
+                fuel = max(fuel, 0.05)   # things burning on the tile keep the fire going
             if fuel <= 0:
                 del self.fires[i]
                 self.plant[i] = NO_PLANT
                 self.growth[i] = 0.0
-                for item in list(self.items.get(i, [])):
-                    if item["burn"] > 0.3:
-                        self.remove_item(i, item)
             else:
                 self.fires[i] = fuel
 
     def _items(self):
+        """Things on the ground: rot, rain, and chemistry (heat, burning, ...)."""
         wet = self.weather != "clear"
+        soak = self.tick % 24 == 0
+        air = self.air_temperature()
+        r = self.rng
         for i, lst in list(self.items.items()):
+            fire = chemistry.fire_temperature(self, i) if i in self.fires else None
             for item in list(lst):
                 if item["food"] > 0:
                     item["age"] += 1
-                if wet:
-                    item["dry"] = clamp(item["dry"] - 0.01)
-                elif item["burn"] > 0:
-                    item["dry"] = clamp(item["dry"] + 0.001)
-                if item["lit"] > 0:
-                    item["lit"] -= 1
-                    self.ignite(i)
-                    if item["lit"] <= 0:
+                if soak:
+                    chemistry.weather(item, wet)
+                    # Dead plant stuff lying around slowly rots away (about 2 months).
+                    if item["was"] in ("stick", "grass") and r.random() < 1 / 240:
                         self.remove_item(i, item)
+                        continue
+                if fire is None and item["lit"] <= 0 and item["heat"] < 40:
+                    item["heat"] = air          # just sits at air temperature
+                    continue
+                if not chemistry.step(self, item, air, fire):
+                    self.remove_item(i, item)
+                    continue
+                if item["lit"] > 0 and i not in self.fires:
+                    self.ignite(i)
 
     # ---------- saving ----------
     def to_dict(self):
@@ -365,6 +381,7 @@ class World:
             "bots": [b.to_dict() for b in self.bots],
             "history": self.history,
             "exams": self.exams, "footsteps": self.footsteps, "books": self.books,
+            "chem_firsts": self.chem_firsts,
         }
 
     @classmethod
@@ -384,4 +401,5 @@ class World:
         world.exams = d.get("exams", [])
         world.footsteps = d.get("footsteps", {})
         world.books = d.get("books", {})
+        world.chem_firsts = d.get("chem_firsts", [])
         return world

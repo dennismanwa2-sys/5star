@@ -70,7 +70,7 @@ function draw() {
   const dark = 0.65 * (1 - state.light);
   if (dark > 0.01) { ctx.fillStyle = `rgba(5,8,20,${dark})`; ctx.fillRect(0, 0, cv.width, cv.height); }
   for (const b of state.bots) {
-    ctx.fillStyle = b.alive ? "#ff3b3b" : "#666";
+    ctx.fillStyle = !b.alive ? "#666" : b.brain === "ai" ? "#3bb4ff" : "#ff3b3b";
     ctx.beginPath(); ctx.arc(b.x * S + S / 2, b.y * S + S / 2, b.main ? 5 : 3.5, 0, 7); ctx.fill();
     ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5; ctx.stroke();
   }

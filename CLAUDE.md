@@ -132,12 +132,45 @@ Long-term goal: the main bot's knowledge can later move into a real-world body
 - Results: he picked up both books on all 3 test worlds (day 3 to day 46). On one
   world his spark prediction matched reality after he started looking at the forces book.
 
+## Chemistry (sim/chemistry.py)
+- This world's own periodic table, hidden from Adam: flare (burns fast with flames),
+  ember (burns slow and very hot), mist (water), grit (earth/stone), rust (metal locked
+  in rock), metal, brine (salt). Every thing is a mix of these, by amount, plus a
+  temperature. He only senses what they make a thing look/feel like (incl. how warm).
+- General rules only (no recipes): things warm toward their surroundings; mist dries
+  above 100°; dry burnables catch above 260° (flare burns on its own, ember only while
+  very hot); burnt-out stuff leaves ash; clay above 650° long enough fuses hard; above
+  950° rust + ember in the same thing gives metal; heat breaks down fruit poison.
+  A fire is as hot as what burns in it: grass ~550, wood ~750, charcoal ~1100.
+- So, discoverable: charcoal (a stick burning out in hand), ash, dried clay, pottery
+  (clay in a wood fire), metal (ore + charcoal mixed, in a charcoal fire), cooked
+  (safe) fruit, warm stones to hold in winter. New ability: scoop a handful of ground
+  (clay, sand, soil). Hot things hurt to hold, except long things (cool end).
+- Fallen sticks/grass rot away in about 2 months (keeps the world from filling up).
+- First appearance of each material is logged ("Chemistry: the first charcoal ...").
+- Tests: tests/test_chemistry.py proves each reaction is reachable by the rules alone.
+- Results (Nov 18, 3 worlds × 625 days): see HISTORY.md entry 40.
+
+## AI-powered bot (sim/aibot.py): Dennis's experiment
+- `python -m sim add-ai --name Nova` puts a creature with a borrowed brain (Claude)
+  a few steps from where Adam wakes. Same body, needs, physics and chemistry.
+- About once a sim day (or when a need gets urgent) it gets its situation in plain
+  words and answers with a plan of basic actions, a private note, and optional speech.
+  Between thoughts it runs on simple habits. Speech is logged and heard by bots within
+  7 tiles (Adam can't understand words yet).
+- Told to stay inside this world (never explain anything from outside it). A borrowed
+  brain can still be persuaded; that's the experiment. Everything it plans/says is logged.
+- Cost control: `python -m sim run --ai-calls N` (default 50 per run). Model from
+  SIM_AI_MODEL (default claude-opus-5-5; claude-haiku-5-5 is about 40x cheaper),
+  effort from SIM_AI_EFFORT (default low). Server-side refusal fallback is on.
+- Needs ANTHROPIC_API_KEY on the laptop. Cloud sessions can't hold Anthropic keys as
+  network secrets (only as a plain environment variable everyone in the env can read).
+- With no key or once the budget is used up, it lives on habits alone.
+
 ## Roadmap: smart before anyone else arrives
 1. World model + knowledge book (done, v1).
 2. Physics exams (done, v1) + the two books.
-3. Chemistry: every material is made of a few hidden elements (this world's own
-   periodic table, not Earth's). Heat, water and mixing change them by general rules
-   (wood→charcoal, clay+fire→pottery, ore+charcoal+heat→metal, maybe something explosive).
+3. Chemistry (done, v1). Not yet: something explosive, salt from sea water.
 4. Skill library: save step-chains that worked and reuse them.
 5. Milestones before the second bot: survives a full year incl. winter, makes fire
    on purpose more than once, passes physics exams, has found a few reactions.
@@ -253,10 +286,8 @@ The laptop is the limit, not the idea. Ways it could happen:
 - Do other bots ever get learning brains, and how (better hardware, taking turns,
   smart only when it matters, or the main bot sharing its brain)?
 - Should a rebellion leader get a learning brain switched on?
-- An AI-powered bot (borrowed brain, e.g. a Claude model) in the world to compete with
-  and learn from, told not to reveal outside knowledge. Adam might one day try to
-  persuade it (needs words first). Open: cost per call, how often it thinks, what it
-  may know, and whether a leak counts as a canon event.
+- The AI-powered bot (built, see above): whether a leak of outside knowledge counts as
+  a canon event; whether Adam can learn by watching it; whether it stays after testing.
 
 ## Terms (use these consistently)
 rule-based brain, learning brain, AI-powered brain, world rules, tick, time loop,

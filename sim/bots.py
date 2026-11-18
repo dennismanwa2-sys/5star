@@ -7,12 +7,15 @@ world rules, not by the bot.
 Targets: 0 and 1 are the bot's two hands. 2 and up are things in reach
 (its own tile and the 8 tiles around it), in the order given by `reach()`.
 """
+from . import chemistry
 from . import items as it
 from .dreams import dream_senses
-from .world import (DIRS8, FRESH, GROUND_LOOK, PLANT_SIZE, TICKS_PER_DAY,
+from .world import (DIRS8, FRESH, GROUND_LOOK, GROUND_NAMES, PLANT_SIZE, TICKS_PER_DAY,
+                    SOIL, CLAY, SAND,
                     WATER, BUSH, GRASS, TREE, NO_PLANT, RIVER, clamp)
 
 ACTIONS = ("move", "grab", "drop", "hit", "combine", "eat", "rest")
+DIGGABLE = (SOIL, CLAY, SAND)      # ground he can scoop a handful of
 NEEDS = ("hunger", "thirst", "warmth", "energy")
 YEAR_TICKS = TICKS_PER_DAY * 120
 
@@ -91,6 +94,8 @@ def reach(world, bot):
         if not world.inside(x, y):
             continue
         i = world.idx(x, y)
+        if (dx, dy) == (0, 0) and world.ground[i] in DIGGABLE:
+            out.append(("ground", i, None))
         if world.ground[i] in WATER:
             out.append(("water", i, None))
         if world.plant[i]:
@@ -120,6 +125,8 @@ def _thing_features(world, kind, i, thing):
         return it.visible(thing)
     if kind == "bot":
         return [thing.health, 1.0 if thing.is_main else 0.0]
+    if kind == "ground":
+        return list(GROUND_LOOK[world.ground[i]])
     return []
 
 
@@ -143,6 +150,8 @@ def observe(world, bot, view_radius=7):
                          "plant": PLANT_SIZE[world.plant[i]],
                          "fire": 1.0 if i in world.fires else 0.0,
                          "flash": 1.0 if i in world.flashes else 0.0,
+                         "bot": 1.0 if any(o is not bot and o.alive and o.x == x and o.y == y
+                                           for o in world.bots) else 0.0,
                          "things": len(world.items.get(i, []))})
     return {
         "needs": bot.needs(),
@@ -165,6 +174,8 @@ def felt_temperature(world, bot):
     for h in bot.hands:
         if h and h["lit"] > 0:
             t += 4.0
+        elif h and h["heat"] > t:
+            t += min(10.0, (h["heat"] - t) / 15)   # a warm thing in the hand warms him
     return t
 
 
@@ -233,6 +244,9 @@ def apply_action(world, bot, action):
         elif kind == "fire":
             bot.health -= 0.05
             first(world, bot, "burned", "touched fire and got burned.")
+        elif kind == "ground":
+            bot.hands[h] = it.lump(world, GROUND_NAMES[world.ground[i]])
+            first(world, bot, "dug", "scooped up a handful of ground.")
 
     elif name == "drop":
         h = action[1] % 2
@@ -273,7 +287,7 @@ def _strike(world, bot, a, b, tile):
         caught = False
         for held in (a, b):
             if held is not None and it.is_flammable(held) and held["lit"] <= 0 and r.random() < 0.3:
-                held["lit"] = 30 * held["burn"]
+                held["heat"] = max(held["heat"], chemistry.IGNITE + 40)   # the spark lands on tinder
                 caught = True
         x, y = world.xy(tile)
         dx, dy = r.choice(((0, 0),) + DIRS8)
@@ -325,9 +339,12 @@ def _hit(world, bot, things, h, t):
             world.add_item(here, it.grass_bundle(world, world.dry[i]))
             world.plant[i] = NO_PLANT
     elif kind == "fire":
-        if tool is not None and it.is_flammable(tool) and tool["lit"] <= 0:
-            tool["lit"] = 30 * tool["burn"]
-            first(world, bot, "carried_fire", "set something he held alight from a fire.")
+        if tool is None:
+            bot.health -= 0.05
+            first(world, bot, "burned", "touched fire and got burned.")
+        else:
+            # Holding a thing into a fire heats it up (what happens next is chemistry).
+            chemistry.heat_toward(tool, chemistry.fire_temperature(world, i), 0.5)
     elif kind == "bot":
         dmg = 0.03
         if tool is not None:
@@ -400,12 +417,20 @@ def update_body(world, bot, action_name):
     if world.idx(bot.x, bot.y) in world.fires:
         bot.health -= 0.05
         first(world, bot, "burned", "stood in fire and got burned.")
+    here = world.idx(bot.x, bot.y)
     for h in (0, 1):
         item = bot.hands[h]
-        if item and item["lit"] > 0:
-            item["lit"] -= 1
-            if item["lit"] <= 0:
-                bot.hands[h] = None
+        if item is None:
+            continue
+        was_lit = item["lit"] > 0
+        if not chemistry.step(world, item, world.temperature(here)):
+            bot.hands[h] = None          # burned away to nothing
+            continue
+        if item["lit"] > 0 and not was_lit:
+            first(world, bot, "carried_fire", "is holding something that's burning.")
+        if item["heat"] > 70 and item["length"] < 0.6:     # long things have a cool end
+            bot.health -= 0.004 * min(1.0, (item["heat"] - 70) / 200)
+            first(world, bot, "hot_hand", "held something hot and got burned.")
     if bot.sick > 0:
         bot.sick -= 1
         bot.health -= 0.003

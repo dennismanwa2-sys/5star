@@ -65,7 +65,8 @@ class Viewer:
             "weather": w.weather, "plant_names": PLANT_NAMES, "plants": plants,
             "fires": list(w.fires), "items": [i for i, v in w.items.items() if v],
             "bots": [{"id": b.id, "name": b.name, "x": b.x, "y": b.y,
-                      "alive": b.alive, "main": b.is_main, "life": b.life} for b in w.bots],
+                      "alive": b.alive, "main": b.is_main, "life": b.life,
+                      "brain": b.brain_kind} for b in w.bots],
         }
 
     def bot(self, bot_id):

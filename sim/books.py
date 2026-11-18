@@ -45,8 +45,7 @@ def text_path(key):
 
 def _make(world, key):
     b = BOOKS[key]
-    item = it.make_item(world, "book", hard=0.1, burn=0.9, dry=0.8,
-                        length=0.3, weight=0.4, hue=b["hue"])
+    item = it.book(world, b["hue"])
     item["book"] = key
     return item
 
