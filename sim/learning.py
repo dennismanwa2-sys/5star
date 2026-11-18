@@ -22,15 +22,17 @@ How it learns (reinforcement learning):
 Two built-in abilities (not knowledge):
   - Place memory: it remembers where a need suddenly got better and can sense
     which direction those places are. Animals have this too.
-  - Curiosity: something new happening, or being somewhere new, feels a
-    little good on its own, scaled by the curiosity trait. That's what makes
-    it explore and try things like hitting stones together, unprompted.
+  - Guessing (world model, worldmodel.py): before every action it guesses what
+    will happen, then checks. Being surprised feels interesting (curiosity,
+    scaled by the curiosity trait), so it is drawn to experiments it can't
+    predict yet, like hitting stones together. Being somewhere new does too.
 
 This is a small brain (under 1,000 numbers). It's a start: a bigger neural
 network can replace it later with the same decide/feedback methods.
 """
 import math
 
+from . import worldmodel as wm
 from .brain_base import Brain
 
 TYPES = ("none", "hand", "water", "plant", "item", "bot", "fire")
@@ -113,15 +115,17 @@ class LearningBrain(Brain):
         self.w = [[0.0] * N_WEIGHTS for _ in HEADS]
         self.trace = [{} for _ in HEADS]
         self.places = [[] for _ in range(NEEDS)]   # where each need got better
-        self.seen = {}                             # how often each kind of outcome happened
+        self.model = wm.WorldModel()               # its own guesses about how the world works
+        self.news = []                             # new beliefs for the history log
         self.visits = {}                           # how often it has been in each area
         self.steps = 0
         self.pending = None      # [features, head rewards, terminal] waiting for the next guess
-        self.last = None         # [features, obs, action, target type]
+        self.last = None         # [features, obs, action, target type, target, tool]
 
     # ---------- saving ----------
     def to_dict(self):
-        return {"w": self.w, "places": self.places, "seen": self.seen, "visits": self.visits,
+        return {"w": self.w, "places": self.places, "model": self.model.to_dict(),
+                "visits": self.visits,
                 "steps": self.steps, "pending": self.pending, "last": self.last,
                 "trace": [{str(k): v for k, v in t.items()} for t in self.trace]}
 
@@ -131,7 +135,7 @@ class LearningBrain(Brain):
         if d and isinstance(d.get("w", [None])[0], list):
             b.w = d["w"]
             b.places = d["places"]
-            b.seen = d["seen"]
+            b.model = wm.WorldModel.from_dict(d.get("model"))
             b.visits = d.get("visits", {})
             b.steps = d["steps"]
             b.pending = d.get("pending")
@@ -201,7 +205,7 @@ class LearningBrain(Brain):
         return f"{x // 3},{y // 3}"
 
     def _candidates(self, obs):
-        """Every action it could take now, with its features."""
+        """Every action it could take now: (action, target type, features, target, tool)."""
         st = _state(obs)
         reach = obs["reach"]
         hands = obs["hands"]
@@ -210,27 +214,31 @@ class LearningBrain(Brain):
                  for k, f in targets]
         out = []
         for d, desc in enumerate(self._move_descs(obs)):
-            out.append((("move", d), "move", self._features("move", st, desc)))
-        out.append((("rest",), "rest", self._features("rest", st, [1.0])))
+            out.append((("move", d), "move", self._features("move", st, desc), None, None))
+        out.append((("rest",), "rest", self._features("rest", st, [1.0]), None, None))
         for h in (0, 1):
             if hands[h] is not None:
-                out.append((("drop", h), "hand", self._features("drop", st, descs[h])))
+                out.append((("drop", h), "hand", self._features("drop", st, descs[h]),
+                            targets[h], None))
         if hands[0] is not None and hands[1] is not None:
             out.append((("combine",), "hand",
-                        self._features("combine", st, _item_desc(hands[0]) + _item_desc(hands[1]))))
+                        self._features("combine", st, _item_desc(hands[0]) + _item_desc(hands[1])),
+                        targets[0], hands[1]))
         if hands[0] is None or hands[1] is None:
             for t in range(2, len(targets)):
-                out.append((("grab", t), targets[t][0], self._features("grab", st, descs[t])))
+                out.append((("grab", t), targets[t][0], self._features("grab", st, descs[t]),
+                            targets[t], None))
         for t in range(len(targets)):
             if t < 2 and hands[t] is None:
                 continue
-            out.append((("eat", t), targets[t][0], self._features("eat", st, descs[t])))
+            out.append((("eat", t), targets[t][0], self._features("eat", st, descs[t]),
+                        targets[t], None))
         for h in (0, 1):
             tool = _item_desc(hands[h])
             for t in range(len(targets)):
                 if t != h:
                     out.append((("hit", h, t), targets[t][0],
-                                self._features("hit", st, descs[t] + tool)))
+                                self._features("hit", st, descs[t] + tool), targets[t], hands[h]))
         return out
 
     # ---------- learning ----------
@@ -262,7 +270,7 @@ class LearningBrain(Brain):
     def decide(self, obs, rng):
         cands = self._candidates(obs)
         # Every head's guess for every action.
-        q = [[self._dot(w, f) for _, _, f in cands] for w in self.w]
+        q = [[self._dot(w, c[2]) for c in cands] for w in self.w]
         self.steps += 1
         urges = _urges(obs)
         totals = [sum(urges[k] * q[k][a] for k in range(len(HEADS))) for a in range(len(cands))]
@@ -279,33 +287,33 @@ class LearningBrain(Brain):
             for k in range(len(HEADS)):
                 self._learn(k, feats, rewards[k] + GAMMA * q[k][a], False)
             self.pending = None
-        action, ttype, feats = cands[a]
-        self.last = [feats, obs, list(action), ttype]
+        action, ttype, feats, target, tool = cands[a]
+        self.last = [feats, obs, list(action), ttype, target, tool]
+        # Replay a surprising memory now and then; more while resting.
+        self.model.replay(rng, 3 if action[0] == "rest" else 1)
         return action
 
     def feedback(self, reward, obs, terminal=False):
         """`reward` is only used for the bad dream; each head reads its own feeling."""
         if self.last is None:
             return
-        feats, before, action, ttype = self.last
-        rewards = [(obs["needs"][k] - before["needs"][k]) * 10 for k in range(NEEDS)]
-        rewards.append(-(obs["fear"] - before["fear"]) * 10)
-        # Curiosity: a new kind of outcome, or a new place, feels good by itself.
-        sig = self._outcome(before, obs, action[0], ttype)
-        n = self.seen.get(sig, 0) + 1
-        self.seen[sig] = n
-        region = self._region(*obs["pos"])
-        v = self.visits.get(region, 0) + 1
-        self.visits[region] = v
-        rewards.append(CURIOSITY_SCALE * (1.0 / math.sqrt(n) + 0.3 / math.sqrt(v)))
+        feats, before, action, ttype, target, tool = self.last
         if terminal:
             # The bad dream: only the health head feels it; nothing else is comparable.
-            rewards = [0.0] * NEEDS + [0.0, 0.0]
+            rewards = [0.0] * len(HEADS)
             rewards[4] = reward
             for k in range(len(HEADS)):
                 self._learn(k, feats, rewards[k], True)
             self.pending = None
             return
+        rewards = [(obs["needs"][k] - before["needs"][k]) * 10 for k in range(NEEDS)]
+        rewards.append(-(obs["fear"] - before["fear"]) * 10)
+        # Guess vs reality: how surprised is it? Surprise feels interesting.
+        surprise = self._check_guess(action[0], target, tool, before, obs)
+        region = self._region(*obs["pos"])
+        v = self.visits.get(region, 0) + 1
+        self.visits[region] = v
+        rewards.append(CURIOSITY_SCALE * (2.0 * surprise + 0.3 / math.sqrt(v)))
         # Place memory: remember where a need suddenly got better.
         for k in range(NEEDS):
             if obs["needs"][k] - before["needs"][k] > 0.05:
@@ -316,18 +324,16 @@ class LearningBrain(Brain):
                     del mem[:-MEMORY_PER_NEED]
         self.pending = [feats, rewards, False]
 
-    @staticmethod
-    def _outcome(before, after, act, ttype):
-        def held(o):
-            return tuple(h is not None for h in o["hands"])
-        fires = lambda o: sum(1 for v in o["view"] if v["fire"])
-        sharp = lambda o: max([h[1] for h in o["hands"] if h] or [0.0])
-        lit = lambda o: max([h[7] for h in o["hands"] if h] or [0.0])
-        parts = (act, ttype,
-                 held(before) != held(after),
-                 (len(after["reach"]) > len(before["reach"])) - (len(after["reach"]) < len(before["reach"])),
-                 fires(after) > fires(before),
-                 sharp(after) > sharp(before) + 0.01,
-                 lit(after) > lit(before),
-                 after["sick"] > before["sick"])
-        return "|".join(str(p) for p in parts)
+    def _check_guess(self, act, target, tool, before, after):
+        if act == "move":
+            kind, tdesc = None, [0.0] * DESC
+        else:
+            kind, f = target if target else (None, None)
+            tdesc = _thing_desc(kind, f) if kind and (kind != "hand" or f is not None) \
+                else [0.0] * DESC
+        x = wm.inputs(tdesc, _item_desc(tool))
+        y = wm.outcome(before, after)
+        surprise = self.model.learn(act, x, y)
+        tname = wm.describe(target[0], target[1]) if target else None
+        self.news += self.model.record(act, tname, wm.describe("item", tool) if tool else None, y)
+        return surprise

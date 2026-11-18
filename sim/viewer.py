@@ -83,4 +83,6 @@ class Viewer:
             "skills": list(b.skill_library),
             "life": b.life, "lives": b.lives[-20:], "fear": round(b.fear, 2),
             "story": [e for e in w.history if e["who"] == bot_id][-200:],
+            "book": b.brain.model.beliefs(15) if getattr(b.brain, "model", None) else [],
+            "physics": b.brain.model.skill_report() if getattr(b.brain, "model", None) else {},
         }

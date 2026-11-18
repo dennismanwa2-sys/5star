@@ -142,6 +142,7 @@ def observe(world, bot, view_radius=7):
             view.append({"dx": dx, "dy": dy, "look": look,
                          "plant": PLANT_SIZE[world.plant[i]],
                          "fire": 1.0 if i in world.fires else 0.0,
+                         "flash": 1.0 if i in world.flashes else 0.0,
                          "things": len(world.items.get(i, []))})
     return {
         "needs": bot.needs(),
@@ -267,6 +268,7 @@ def _strike(world, bot, a, b, tile):
             first(world, bot, "sharp_edge", "chipped a stone until it had a sharp edge.")
     spark = max(a["sparks"], b["sparks"]) * a["hard"] * b["hard"]
     if r.random() < spark:
+        world.flashes.add(tile)
         first(world, bot, "spark", "made a spark by hitting two stones together.")
         caught = False
         for held in (a, b):

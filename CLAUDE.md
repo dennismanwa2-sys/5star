@@ -84,6 +84,40 @@ Long-term goal: the main bot's knowledge can later move into a real-world body
   Winter cold now kills him every year: fire or warmth is the next wall to beat.
 - About 380 ticks/sec on CPU, roughly 900 sim years per 8-hour night.
 
+## Understanding physics: the world model (sim/worldmodel.py)
+- Before every action, his brain automatically guesses what will happen, then checks.
+  Claude built the habit of guessing; every guess comes from his own experience.
+  World rules stay hidden in code; he only sees results.
+- He can notice: things moving in/out of his hand, appearing/disappearing, flashes,
+  fire starting, edges getting sharper, held things glowing, feeling sick, and each need.
+- He guesses from looks (hard, sharp, colour, size), so learning carries over to
+  things he has never touched. That carry-over is what the physics exams will test.
+- Surprise feels interesting (curiosity), so he's drawn to experiments he can't predict.
+  No restrictions on experiments; mistakes = wrong guesses and bad dreams.
+- Surprising events that DID happen stick harder, and he replays surprising
+  memories (more while resting). Real brains do both.
+- Knowledge book: his experiments in words for Dennis (`python -m sim book`, viewer).
+- Results (Nov 18), on his own:
+  - object permanence
+  - rotten food makes him sick
+  - knapping: stone on stone sharpens an edge (predicts 26%, real about 30%)
+  - stone-and-stick bundles hit together flash; he made his first fires on 1 of 4 worlds
+  - he doesn't yet expect plain stones to spark; discovery depends on luck and on the world
+- Rivers carry pebbles (including spark stones) down from rocky land, so stones
+  reach where he lives (a natural process, part of sim/water.py).
+
+## Roadmap: smart before anyone else arrives
+1. World model + knowledge book (done, v1).
+2. Physics exams: new things he has never seen, his predictions checked first.
+   Run in a copy of the world (dream test) so the real world stays untouched.
+3. Chemistry: every material is made of a few hidden elements (this world's own
+   periodic table, not Earth's). Heat, water and mixing change them by general rules
+   (wood→charcoal, clay+fire→pottery, ore+charcoal+heat→metal, maybe something explosive).
+4. Skill library: save step-chains that worked and reuse them.
+5. Milestones before the second bot: survives a full year incl. winter, makes fire
+   on purpose more than once, passes physics exams, has found a few reactions.
+   Reproduction/interaction design options: notes/reproduction-research.md.
+
 ## Feelings are numbers (be honest about it)
 - Adam doesn't have human feelings. Pain/pleasure = his body's needs going up or down;
   fear = a number. They work like feelings (they change what he does), but the log

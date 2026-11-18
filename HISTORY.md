@@ -205,3 +205,20 @@ Each entry: what Dennis asked → what was answered and why.
     mouth is wherever the land leads. Added as a core principle: nothing hand-placed.
     Adam still learns on these worlds (lives up to 90–95 days).
 
+36. Dennis wants Adam to understand basic physics from his environment, unrestricted,
+    then chemistry built on it; test by adding new things and seeing if he recalls;
+    no limits on experiments ("dark engineering"); learn from mistakes. Adam must be
+    smart (physics + chemistry) before a second bot is added.
+    → Plan: (1) world model + knowledge book, (2) physics exams in a copy of the world,
+    (3) chemistry from hidden elements, (4) skill library, then milestones before bot #2.
+    Q: is Adam guessing on his own? → Claude builds the habit of guessing; every guess
+    comes from his own experience. No world rule is visible to him.
+
+37. Built phase 1 (world model). Lab check: the guessing brain can learn spark physics and
+    generalise to new stones. In the world he rarely held two stones (no food/water at
+    the rocks), so rivers now carry pebbles down from rocky land (a natural process).
+    Added salience (surprises stick) and replay (more while resting).
+    Results: object permanence, rot → sickness, knapping, his first sparks/fires on some
+    worlds. Plain-stone sparks not yet generalised. Research on reproduction in other
+    sims saved in notes/reproduction-research.md.
+

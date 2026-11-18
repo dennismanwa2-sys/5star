@@ -39,6 +39,10 @@ def step(world):
         after_obs = observe(world, bot) if bot.alive else obs
         reward = (sum(bot.needs()) - bot.fear - before) * 10
         bot.brain.feedback(reward, after_obs)
+        for belief in getattr(bot.brain, "news", ()):
+            world.log(f"{bot.name} now expects: {belief}", who=bot.id, kind="belief")
+        if getattr(bot.brain, "news", None):
+            bot.brain.news.clear()
 
 
 def anyone_alive(world):

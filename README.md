@@ -14,6 +14,7 @@ python -m sim new                 # make a new random world (saved in saves/)
 python -m sim run --view          # run it; open http://localhost:8765 in Chrome
 python -m sim run --until 07:00   # run until 7am, then save and stop (bedtime)
 python -m sim story               # print the history log
+python -m sim book                # print Adam's knowledge book
 ```
 
 `run` saves every 1000 ticks and when it stops (Ctrl+C included), and the next
@@ -56,7 +57,11 @@ can watch. Without it, it runs as fast as the laptop allows.
   about half as many bad dreams, and the longest life goes from 5–10 days to about 95.
   He gets through spring and summer; **winter cold still kills him**. Fire or warmth is the next wall.
 
-**Still to come:** saving working step-chains as skills, animals, other bots,
+- **World model / knowledge book**: before every action Adam guesses what will
+  happen, then checks; surprises make him curious and stick harder. See what he has
+  figured out with `python -m sim book` or in the viewer.
+
+**Still to come:** physics exams, chemistry, saving working step-chains as skills, animals, other bots,
 digging, the canon event, and the moderator queue.
 
 ## Night schedule (Windows Task Scheduler)

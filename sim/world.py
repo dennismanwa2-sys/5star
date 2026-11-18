@@ -56,6 +56,7 @@ class World:
         self.poison = [False] * n         # poisonous bush species (hidden)
         self.items = {}                   # tile index -> list of items
         self.fires = {}                   # tile index -> fuel left
+        self.flashes = set()              # tiles with a spark this tick (anyone nearby sees it)
         self.bots = []
         self.history = []
         # Fruit colour per species differs every world, so the bot can't know
@@ -77,6 +78,9 @@ class World:
 
     def inside(self, x, y):
         return 0 <= x < self.w and 0 <= y < self.h
+
+    def is_rock(self, i):
+        return self.ground[i] == ROCK
 
     def is_sea(self, i):
         return self.ground[i] == OCEAN
@@ -157,13 +161,6 @@ class World:
                 else:
                     g = SOIL
                 world.ground[i] = g
-        # Rivers and lakes are not placed: rain runs downhill and makes them.
-        rivers, lakes = run_water(world, seed)
-        for i in rivers:
-            world.ground[i] = RIVER
-        for i in lakes:
-            world.ground[i] = LAKE
-
         # Hidden properties: flint and metals underground
         for i in range(w * h):
             if world.ground[i] == ROCK:
@@ -172,6 +169,20 @@ class World:
                     world.under[i] = 1 + r.randrange(3)   # some kind of metal ore
             elif world.ground[i] in (SOIL, CLAY) and r.random() < 0.01:
                 world.under[i] = 1 + r.randrange(3)
+
+        # Rivers and lakes are not placed: rain runs downhill and makes them.
+        rivers, lakes, pebbles = run_water(world, seed)
+        for i in rivers:
+            world.ground[i] = RIVER
+        for i in lakes:
+            world.ground[i] = LAKE
+        # Rivers drop the pebbles they wore off the rock upstream.
+        for i in sorted(pebbles):
+            rock_share, flint_share = pebbles[i]
+            if r.random() < min(0.5, 3.0 * rock_share):
+                pebble = it.stone(world, r.random() < flint_share)
+                pebble["sharp"] *= 0.3            # water rounds them off
+                world.add_item(i, pebble)
 
         # Fruit colours (random per world)
         world.safe_hue = r.random()
@@ -234,6 +245,7 @@ class World:
     def step_world(self):
         r = self.rng
         self.tick += 1
+        self.flashes = set()
         self._weather()
         self._plants(r)
         self._fires(r)

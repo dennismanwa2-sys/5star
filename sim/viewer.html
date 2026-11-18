@@ -103,8 +103,14 @@ async function showBot(id) {
     `<div class="muted">age ${b.age_days} days · brain: ${b.brain} · ${b.sick ? "sick · " : ""}` +
     `curiosity ${b.traits.curiosity}, bravery ${b.traits.bravery}</div>` +
     `<div class="muted" style="margin-bottom:8px">hands: ${b.hands.map(h => h || "empty").join(", ")} · skills: ${b.skills.length || "none"}</div>` +
-    bars + livesChart(b.lives) +
+    bars + livesChart(b.lives) + bookList(b.book) +
     `<h4 style="margin:10px 0 4px">Life story</h4><ol class="story">${story}</ol>`;
+}
+
+function bookList(book) {
+  if (!book || !book.length) return "";
+  const rows = book.map(r => `<li>${r.what} → ${r.then.slice(0, 2).join("; ")} <span class="muted">(${r.tries}x)</span></li>`).join("");
+  return `<h4 style="margin:10px 0 4px">Knowledge book <span class="muted">(what he has figured out)</span></h4><ol class="story" style="max-height:200px">${rows}</ol>`;
 }
 
 function livesChart(lives) {

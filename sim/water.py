@@ -10,6 +10,8 @@ for a long time (in summary form) and the water does what water does:
   4. Where enough water has gathered on its way down, it carves a river.
      Streams join into bigger rivers. Wherever the land leads them to the
      sea is where the river mouth ends up.
+  5. Rivers that run through rocky land wear the rock down and carry pebbles
+     downstream (including spark stones, if the rock upstream has them).
 """
 import heapq
 
@@ -67,9 +69,16 @@ def run_water(world, seed):
 
     # Add up how much water passes through each tile on its way down.
     flow = list(rain)
+    rocky = [1.0 if world.is_rock(i) else 0.0 for i in range(n)]      # rock upstream
+    flinty = [1.0 if world.flint[i] else 0.0 for i in range(n)]       # spark rock upstream
+    tiles = [0.0 if world.is_sea(i) else 1.0 for i in range(n)]       # land upstream
     for i in sorted(range(n), key=lambda k: -filled[k]):
-        if downhill[i] >= 0 and not world.is_sea(i):
-            flow[downhill[i]] += flow[i]
+        j = downhill[i]
+        if j >= 0 and not world.is_sea(i):
+            flow[j] += flow[i]
+            rocky[j] += rocky[i]
+            flinty[j] += flinty[i]
+            tiles[j] += tiles[i]
 
     land = [i for i in range(n) if not world.is_sea(i)]
     avg_rain = sum(rain[i] for i in land) / max(1, len(land))
@@ -101,4 +110,6 @@ def run_water(world, seed):
     lake_tiles = set(i for region in lakes for i in region)
     river_tiles = set(i for i in land
                       if i not in lake_tiles and flow[i] >= RIVER_TILES * avg_rain)
-    return river_tiles, lake_tiles
+    # What each river carries: the share of rock (and spark rock) upstream of it.
+    pebbles = {i: (rocky[i] / tiles[i], flinty[i] / max(1.0, rocky[i])) for i in river_tiles}
+    return river_tiles, lake_tiles, pebbles

@@ -3,6 +3,7 @@
   python -m sim new [--seed N] [--size 96]     start a new world (overwrites the save)
   python -m sim run [--ticks N] [--until 07:00] [--view] [--speed TPS]
   python -m sim story                         print the history log
+  python -m sim book                          print Adam's knowledge book
 """
 import argparse
 import datetime
@@ -107,6 +108,22 @@ def cmd_story(args):
     return 0
 
 
+def cmd_book(args):
+    """Print the main bot's knowledge book: what it has figured out by itself."""
+    from .brains import make_brain
+    world = engine.load(args.save)
+    bot = next((b for b in world.bots if b.is_main), None)
+    if bot is None or bot.brain_kind != "learning":
+        print("No learning brain in this world.")
+        return 1
+    model = make_brain(bot).model
+    print(f"{bot.name}'s knowledge book (his own experiments, in words for you):")
+    print("  ", model.skill_report())
+    for b in model.beliefs(args.limit):
+        print(f"  {b['what']}  ->  {'; '.join(b['then'])}   [tried {b['tries']}x]")
+    return 0
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="python -m sim")
     p.add_argument("--save", default=SAVE)
@@ -124,8 +141,10 @@ def main(argv=None):
     r.add_argument("--port", type=int, default=8765)
     r.add_argument("--speed", type=float, default=0, help="ticks per second (0 = as fast as possible)")
     sub.add_parser("story")
+    bk = sub.add_parser("book")
+    bk.add_argument("--limit", type=int, default=40)
     args = p.parse_args(argv)
-    return {"new": cmd_new, "run": cmd_run, "story": cmd_story}[args.cmd](args)
+    return {"new": cmd_new, "run": cmd_run, "story": cmd_story, "book": cmd_book}[args.cmd](args)
 
 
 if __name__ == "__main__":
