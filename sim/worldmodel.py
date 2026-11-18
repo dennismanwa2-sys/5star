@@ -77,6 +77,8 @@ def outcome(before, after):
     # Only something he was ALREADY holding can "get sharper" or "start glowing"
     # (picking up a sharp thing doesn't count).
     def changed(prop):
+        if held(before) != held(after):
+            return False                  # grabbed, dropped or combined: not the same thing
         for hb, ha in zip(before["hands"], after["hands"]):
             if hb is not None and ha is not None and ha[prop] > hb[prop] + 0.01:
                 return True

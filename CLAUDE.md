@@ -167,12 +167,45 @@ Long-term goal: the main bot's knowledge can later move into a real-world body
   network secrets (only as a plain environment variable everyone in the env can read).
 - With no key or once the budget is used up, it lives on habits alone.
 
+## Talking and reading (sim/language.py, words.json)
+- Basic actions: `say` (one word from his word memory, while looking at a thing),
+  `ask` (look at a thing: "what's that?"). `hear`: words said within 7 tiles, or by the
+  teacher to him. Curiosity drives asking (a new word is a surprise and feels interesting).
+- Word memory (in Adam's own brain, grounding): word -> what the thing looked like to him,
+  in his own senses. Saved on first hearing. Tracks times heard/used and last use; fades
+  unless used, practice slows fading; a fading word can come out wrong.
+- The teacher (Dennis's voice; words from words.json, which Dennis edits: those words
+  become the world's language): only answers `ask`; a correct use = saying the right word
+  while looking at the right thing; learned after 3 correct uses, then it stops saying it.
+  Spaced repetition: a learned word unused for 15 days and then used wrong gets said ONCE.
+  After a correct use of a not-yet-learned word it says "yes" (praise; null in words.json
+  turns it off; added because alone, saying a word otherwise gets him nothing).
+- Signaling: rule-based listener brain (sim/rulebrain.py): links sounds to what it looks
+  at, repeats sounds that worked, goes toward/away from things whose words it linked to
+  good/bad, drops a held thing when a nearby creature names it. Not in the world unless
+  Dennis runs `python -m sim add-listener` (milestone: Adam first). The AI bot also hears.
+- Skill library: when his own action makes a flash, fire, sharper edge, glow, or (with
+  fire) a change, the steps are saved, named by kinds of things (no colours); marked
+  "copied from a book picture" if a picture showed the same thing first.
+- Reading levels (his own skill, never by time): 0 pictures; 1 picture + one written word
+  he already knows; 2 letters (each world has its own letter shapes; he links shapes to
+  sounds; simplification: one letter = one sound); 3 short sentences ("stone hit stone
+  spark"), scored by predicting the picture from the sentence alone; 4 the real book text,
+  sounded out (words in his word memory count as understood).
+- History log (first time per word): heard, said, learned, read; plus reminders,
+  reading levels, skills. `python -m sim words` shows it all.
+- Results (Nov 18, 3 worlds x 625 days): about 10 words learned per world ("tree",
+  "bush", "grass", "dirt", "stone", "fruit", "water", "sea", "stick", "clay"...);
+  8–15 teacher reminders per world; first words read by sight on day 24 (world 5), reading
+  level 2 there, level 1 elsewhere. No sentences or Faraday text yet.
+
 ## Roadmap: smart before anyone else arrives
 1. World model + knowledge book (done, v1).
 2. Physics exams (done, v1) + the two books.
 3. Chemistry (done, v1). Not yet: something explosive, salt from sea water.
-4. Skill library: save step-chains that worked and reuse them.
-5. Milestones before the second bot: survives a full year incl. winter, makes fire
+4. Skill library: saving works (v1). Not yet: reusing a saved skill as one action.
+5. Talking and reading (v1, see above).
+6. Milestones before the second bot: survives a full year incl. winter, makes fire
    on purpose more than once, passes physics exams, has found a few reactions.
    Reproduction/interaction design options: notes/reproduction-research.md.
 
@@ -186,7 +219,8 @@ Long-term goal: the main bot's knowledge can later move into a real-world body
 
 ## Skills (how the bot "rewrites its own code")
 - Learning brain: rewrites itself by adjusting its internal numbers as it learns.
-- Basic actions given to every bot: move, grab, hit, drop, combine, eat.
+- Basic actions given to every bot: move, grab, hit, drop, combine, eat, rest, say, ask
+  (hear is a sense: words said nearby show up in what a bot perceives).
 - When a set of steps works, the bot saves it as a skill in its skill library, e.g.
   makeFire = grab rock → grab rock → hit together near dry grass
 - Skills can be built from other skills. Kids learn skills from their parents.
@@ -292,4 +326,5 @@ The laptop is the limit, not the idea. Ways it could happen:
 ## Terms (use these consistently)
 rule-based brain, learning brain, AI-powered brain, world rules, tick, time loop,
 history log, skill library, basic actions, founder, main bot, canon event,
-moderator queue, curriculum learning, grounding, sim-to-real, bad dream, life.
+moderator queue, curriculum learning, grounding, sim-to-real, bad dream, life,
+say, hear, ask, word memory, teacher, spaced repetition, signaling.

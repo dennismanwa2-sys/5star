@@ -258,3 +258,20 @@ Each entry: what Dennis asked → what was answered and why.
     Couldn't test live from the cloud session: Anthropic keys can't be stored as network
     secrets there. Offline tests pass (no key → habits). Run it on the laptop with a key.
 
+41. New feature: talking and reading. Basic actions say/ask, hear as input; word memory
+    (one hearing saves a word; tracks correct uses and last use); the teacher only answers
+    ask, stops after a few correct uses, spaced repetition reminds once; words must be
+    useful (signaling; rule-based listeners); books go pictures -> one word -> letters ->
+    sentences -> real books. Adam's brain stays his own.
+    → Built sim/language.py, words.json (Dennis's words), say/ask actions, sounds, word
+    memory in the learning brain, teacher, skill library, reading levels, rule-based
+    listener (sim/rulebrain.py, not added to the world by default), `words` and
+    `add-listener` commands, viewer section, tests. Added a "yes" from the teacher after
+    correct uses (switchable) because alone, words otherwise get him nothing.
+    Results: ~10 words learned per world, teacher reminders working, first words read by
+    sight (day 24), reading level 2 on one world. Fixed two false discoveries (combining
+    counted as sharpening/changing) and colour-split duplicate skills.
+    Dennis asked where the project is: it's only on GitHub (branch
+    claude/zealous-cannon-hblnf3), nothing on his laptop yet; explained clone + setx
+    ANTHROPIC_API_KEY on Windows.
+

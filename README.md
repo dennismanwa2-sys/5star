@@ -15,6 +15,7 @@ python -m sim run --view          # run it; open http://localhost:8765 in Chrome
 python -m sim run --until 07:00   # run until 7am, then save and stop (bedtime)
 python -m sim story               # print the history log
 python -m sim book                # print Adam's knowledge book
+python -m sim words               # Adam's word memory, reading level, skill library
 ```
 
 `run` saves every 1000 ticks and when it stops (Ctrl+C included), and the next
@@ -73,6 +74,12 @@ can watch. Without it, it runs as fast as the laptop allows.
 - **AI-powered bot (optional)**: `python -m sim add-ai` adds a creature that thinks with
   Claude (needs `pip install anthropic` and `ANTHROPIC_API_KEY`). Limit its calls per
   night with `run --ai-calls 50`.
+
+- **Talking and reading**: Adam can `ask` what a thing is called and `say` words. The
+  teacher (your words, in `words.json`) answers only when asked, stops once a word is
+  learned, and reminds him once when he starts forgetting. The books show him words,
+  then letters, sentences and finally the real text as he gets better at reading.
+  `python -m sim add-listener` adds a simple rule-based bot that picks up words too.
 
 **Still to come:** saving working step-chains as skills, animals, other bots,
 digging, the canon event, and the moderator queue.
