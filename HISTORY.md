@@ -222,3 +222,12 @@ Each entry: what Dennis asked → what was answered and why.
     worlds. Plain-stone sparks not yet generalised. Research on reproduction in other
     sims saved in notes/reproduction-research.md.
 
+38. How can Adam learn to talk? Don't bots talk in ones and zeros?
+    → Everything is stored as 0/1, but storing isn't talking. Talking = symbols both sides
+    learned to link to meaning. Bots that invent languages do produce code-like signals
+    humans must decode. Research (notes/talking-research.md): alone he won't invent words
+    (needs a partner + shared goal); Dennis can teach words cheaply (cross-situational
+    learning); TinyStories needs numpy/PyTorch and nights of CPU; speech isn't realistic
+    on the laptop. Recommended staged hybrid: symbol action → Dennis names things →
+    later TinyStories, seeded with his grounded words.
+

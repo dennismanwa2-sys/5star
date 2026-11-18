@@ -205,6 +205,15 @@ The laptop is the limit, not the idea. Ways it could happen:
   and let it schedule its own learning. Good starting pages: "Outline of ___" and
   Simple English Wikipedia.
 - Fallback option: plug in a small language model as "eyes" (a borrowed part).
+- Research (notes/talking-research.md):
+  - Alone, Adam has no reason to invent words. Every emergent-language setup needs a
+    partner and a shared goal, and rule-based bots can't be partners because they don't learn.
+  - Recommended order:
+    1. A symbol action.
+    2. Dennis names things while Adam sees them; words become things his world model predicts.
+    3. Later, TinyStories training. That needs numpy/PyTorch (not pure Python) and one to a
+       few nights on CPU. The stories are GPT-written, so that knowledge is "given".
+  - Speech from audio isn't realistic on this laptop: use text symbols.
 
 ## Open decisions
 - Main bot lifespan: never ages, or its brain passes into a chosen kid when its body dies?
