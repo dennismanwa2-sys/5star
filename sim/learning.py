@@ -42,8 +42,16 @@ STATE = 5                       # a little about its situation: bias, dark, sick
 BLOCKS = {"move": MOVE, "rest": 1, "drop": DESC, "combine": 2 * ITEM,
           "grab": DESC, "eat": DESC, "hit": DESC + ITEM,
           "ask": DESC + 1, "say": DESC + 1,       # new blocks go at the end (old saves still fit)
-          "skill": 9}
+          "skill": 15}
 SKILL_OUTCOMES = ("flash", "fire", "sharper", "lit", "changed")
+NEED_NAMES = ("hunger", "thirst", "warmth", "energy", "health")
+OUTCOME_KINDS = SKILL_OUTCOMES + NEED_NAMES          # what a skill can be "for"
+# How much a need must improve in one tick for a place to be remembered (per need:
+# warmth comes back slowly, so a small gain already counts).
+PLACE_GAIN = (0.05, 0.05, 0.004, 0.05, 0.01)
+HELP_WINDOW = 24          # how long after using a skill he notices what it did for him
+COMBO_WINDOW = 8          # how soon after a skill a next step counts as part of a bigger one
+MAX_RECIPE = 6
 SKILL_ACTS = ("grab", "hit", "combine", "drop", "eat")   # steps a skill is made of
 NEW_WORD_JOY = 2.0                # hearing a brand-new word is interesting (curiosity)
 LEVEL_WORDS = {1: "started seeing words under the pictures",
@@ -162,6 +170,8 @@ class LearningBrain(Brain):
         self.plan_key = None
         self.plan_check = None                     # skill whose last step he just did
         self.fire_on_purpose = 0
+        self.tracking = None                       # [skill, ticks left, need changes]
+        self.after_skill = None                    # [skill, ticks left] for bigger skills
         self.word_news = []                        # (kind, text) for the history log
         self.visits = {}                           # how often it has been in each area
         self.steps = 0
@@ -175,6 +185,7 @@ class LearningBrain(Brain):
                 "skills": self.skills, "pictures": self.pictures, "recent": self.recent,
                 "recent_steps": self.recent_steps, "plan": self.plan, "plan_key": self.plan_key,
                 "plan_check": self.plan_check, "fire_on_purpose": self.fire_on_purpose,
+                "tracking": self.tracking, "after_skill": self.after_skill,
                 "steps": self.steps, "pending": self.pending, "last": self.last,
                 "trace": [{str(k): v for k, v in t.items()} for t in self.trace]}
 
@@ -195,6 +206,8 @@ class LearningBrain(Brain):
             b.plan_key = d.get("plan_key")
             b.plan_check = d.get("plan_check")
             b.fire_on_purpose = d.get("fire_on_purpose", 0)
+            b.tracking = d.get("tracking")
+            b.after_skill = d.get("after_skill")
             for wk in b.w:                         # saves from before new blocks existed
                 wk.extend([0.0] * (N_WEIGHTS - len(wk)))
             b.visits = d.get("visits", {})
@@ -352,7 +365,7 @@ class LearningBrain(Brain):
                 return i
         return None
 
-    def _skill_candidates(self, st, cands):
+    def _skill_candidates(self, st, cands, obs=None):
         out = []
         self._skill_keys = []
         for key, sk in self.skills.items():
@@ -362,10 +375,15 @@ class LearningBrain(Brain):
             matches = [self._match(step, cands) for step in recipe]
             if all(m is None for m in matches):
                 continue                        # nothing of it can be done here
-            onehot = [1.0 if sk["outcome"] == o else 0.0 for o in SKILL_OUTCOMES]
+            onehot = [1.0 if sk["outcome"] == o else 0.0 for o in OUTCOME_KINDS]
             track = (sk.get("worked", 0) + 1) / (sk.get("used", 0) + 2)   # his own track record
+            # Has this skill helped with what he needs right now? (his own experience)
+            helps_now = 0.0
+            if obs is not None and sk.get("helps"):
+                urg = [(1 - v) ** 2 for v in obs["needs"]]
+                helps_now = max(-1.0, min(1.0, sum(h * u for h, u in zip(sk["helps"], urg))))
             desc = [1.0] + onehot + [min(1.0, sk["times"] / 10), 1.0 if matches[-1] is not None else 0.0,
-                                     track]
+                                     track, helps_now]
             out.append((("skill", len(self._skill_keys)), "skill", self._features("skill", st, desc),
                         None, None))
             self._skill_keys.append(key)
@@ -390,7 +408,7 @@ class LearningBrain(Brain):
         cands = self._candidates(obs, rng)
         n_plain = len(cands)
         if not self.plan:
-            cands += self._skill_candidates(_state(obs), cands)
+            cands += self._skill_candidates(_state(obs), cands, obs)
         # Every head's guess for every action.
         q = [[self._dot(w, c[2]) for c in cands] for w in self.w]
         self.steps += 1
@@ -418,6 +436,8 @@ class LearningBrain(Brain):
             sk = self.skills[key]
             self.plan, self.plan_key = [dict(s) for s in sk["recipe"]], key
             sk["used"] = sk.get("used", 0) + 1
+            self._finish_tracking()
+            self.tracking = [key, HELP_WINDOW, [0.0] * NEEDS]
             if sk["used"] == 1:
                 self.word_news.append(("skill_used", f"used his skill on purpose for the first "
                                                      f"time: {key}"))
@@ -449,6 +469,8 @@ class LearningBrain(Brain):
         surprise = self._check_guess(action[0], target, tool, before, obs)
         new_words = self._words(action, target, obs)
         self._check_skill()
+        self._track_skill()
+        self._bigger_skill()
         region = self._region(*obs["pos"])
         v = self.visits.get(region, 0) + 1
         self.visits[region] = v
@@ -456,7 +478,7 @@ class LearningBrain(Brain):
                                           + NEW_WORD_JOY * new_words))
         # Place memory: remember where a need suddenly got better.
         for k in range(NEEDS):
-            if obs["needs"][k] - before["needs"][k] > 0.05:
+            if obs["needs"][k] - before["needs"][k] > PLACE_GAIN[k]:
                 mem = self.places[k]
                 pos = list(obs["pos"])
                 if pos not in mem:
@@ -545,6 +567,11 @@ class LearningBrain(Brain):
         before = [s for s in steps[:-1] if s["act"] == "grab"]
         return before + [last]
 
+    @staticmethod
+    def _did(y, outcome):
+        v = y[wm.OUTCOMES.index(outcome)]
+        return v > 0.05 if outcome in NEED_NAMES else v > 0.5
+
     def _check_skill(self):
         """Did the skill he just finished do what it did before?"""
         key, self.plan_check = self.plan_check, None
@@ -552,7 +579,8 @@ class LearningBrain(Brain):
         if not key or key not in self.skills or y is None:
             return
         sk = self.skills[key]
-        if y[wm.OUTCOMES.index(sk["outcome"])] > 0.5:
+        self.after_skill = [key, COMBO_WINDOW]
+        if self._did(y, sk["outcome"]):
             sk["worked"] = sk.get("worked", 0) + 1
             if sk["worked"] in (1, 10, 100):
                 self.word_news.append(("skill_worked", f"his skill worked on purpose "
@@ -563,6 +591,64 @@ class LearningBrain(Brain):
                 extra = " (milestone: fire on purpose more than once)" if self.fire_on_purpose == 2 else ""
                 self.word_news.append(("milestone", f"made fire on purpose with a skill "
                                                     f"({self.fire_on_purpose}x){extra}"))
+
+    def _track_skill(self):
+        """What a skill did for his feelings over the next few hours."""
+        y = getattr(self, "last_y", None)
+        if not self.tracking or y is None:
+            return
+        self.tracking[1] -= 1
+        for k in range(NEEDS):
+            self.tracking[2][k] += y[wm.BINARY + k]
+        if self.tracking[1] <= 0:
+            self._finish_tracking()
+
+    def _finish_tracking(self):
+        if not self.tracking:
+            return
+        key, _, sums = self.tracking
+        self.tracking = None
+        sk = self.skills.get(key)
+        if sk is None:
+            return
+        n = min(sk.get("helps_n", 0) + 1, 20)
+        old = sk.get("helps", [0.0] * NEEDS)
+        sk["helps"] = [o + (v - o) / n for o, v in zip(old, sums)]
+        sk["helps_n"] = n
+
+    def _bigger_skill(self):
+        """Right after a skill, a next step that made a feeling better: save both
+        together as one bigger skill (skills built from skills)."""
+        if not self.after_skill or self.plan:
+            return
+        key, left = self.after_skill
+        self.after_skill = [key, left - 1] if left > 1 else None
+        y = getattr(self, "last_y", None)
+        last = self.last[2][0] if self.last else None
+        if y is None or last not in SKILL_ACTS or not self.recent_steps or key not in self.skills:
+            return
+        if self.skills[key].get("from", "").startswith("built from"):
+            return                       # one level for now: built skills don't grow further
+        # The next step has to use what the skill made or used: a fire, or what's in hand.
+        target = self.last[4]
+        if not target or target[0] not in ("fire", "hand"):
+            return
+        gains = [y[wm.BINARY + k] for k in range(NEEDS)]
+        k = max(range(NEEDS), key=lambda i: gains[i])
+        if gains[k] <= 0.08:
+            return
+        base = self.skills[key]
+        recipe = (base["recipe"] + [self.recent_steps[-1]])[-MAX_RECIPE:]
+        step_words = self._plain(self.recent[-1]) if self.recent else last
+        new_key = f"{wm.BETTER[NEED_NAMES[k]]} <- [{key}] then {step_words}"
+        self.after_skill = None
+        if new_key in self.skills:
+            self.skills[new_key]["times"] += 1
+            return
+        self.skills[new_key] = {"steps": base.get("steps", []) + self.recent[-1:], "times": 1,
+                                "from": f"built from his skill '{key}'", "outcome": NEED_NAMES[k],
+                                "recipe": recipe, "used": 0, "worked": 0}
+        self.word_news.append(("skill", f"built a bigger skill from a smaller one: {new_key}"))
 
     # ---------- words ----------
     def _words(self, action, target, obs):

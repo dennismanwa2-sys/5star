@@ -184,3 +184,53 @@ class SkillReuseTests(unittest.TestCase):
         adam.hands = [it.stone(w, False), it.stone(w, False)]   # plain stones: other colour
         obs = observe(w, adam)
         self.assertEqual(brain._skill_candidates(_state(obs), brain._candidates(obs)), [])
+
+
+class SkillGrowthTests(unittest.TestCase):
+    def _brain_with_skill(self):
+        brain = LearningBrain()
+        brain.skills["a flash <- hit hard thing with hard thing"] = {
+            "steps": ["hit hard orange thing with hard orange thing"], "times": 5, "from": "own",
+            "outcome": "flash", "used": 1, "worked": 1,
+            "recipe": [{"act": "hit", "t": ["hand", True, False, 0.15], "tool": [True, False, 0.15]}]}
+        return brain, "a flash <- hit hard thing with hard thing"
+
+    def test_skill_remembers_what_it_did_for_his_feelings(self):
+        from sim import worldmodel as wm
+        brain, key = self._brain_with_skill()
+        brain.tracking = [key, 2, [0.0] * 5]
+        y = [0.0] * len(wm.OUTCOMES)
+        y[wm.OUTCOMES.index("warmth")] = 0.3
+        brain.last_y = y
+        brain._track_skill()
+        brain._track_skill()
+        self.assertAlmostEqual(brain.skills[key]["helps"][2], 0.6)    # warmth helped
+
+    def test_a_good_next_step_makes_a_bigger_skill(self):
+        from sim import worldmodel as wm
+        brain, key = self._brain_with_skill()
+        brain.after_skill = [key, 8]
+        brain.recent = ["hit fire with dry woody long teal thing"]
+        brain.recent_steps = [{"act": "hit", "t": ["fire", None, None, None], "tool": [False, True, 0.55]}]
+        brain.last = [[], None, ["hit", 0, 3], "fire", ("fire", [1.0]), None]
+        y = [0.0] * len(wm.OUTCOMES)
+        y[wm.OUTCOMES.index("warmth")] = 0.2
+        brain.last_y = y
+        brain._bigger_skill()
+        big = [k for k in brain.skills if k.startswith("warmer <- [")]
+        self.assertEqual(len(big), 1)
+        self.assertEqual(len(brain.skills[big[0]]["recipe"]), 2)
+        self.assertEqual(brain.skills[big[0]]["outcome"], "warmth")
+
+    def test_unrelated_next_step_does_not_join_the_skill(self):
+        from sim import worldmodel as wm
+        brain, key = self._brain_with_skill()
+        brain.after_skill = [key, 8]
+        brain.recent = ["eat still water"]
+        brain.recent_steps = [{"act": "eat", "t": ["water", None, None, None], "tool": None}]
+        brain.last = [[], None, ["eat", 3], "water", ("water", [0.0]), None]
+        y = [0.0] * len(wm.OUTCOMES)
+        y[wm.OUTCOMES.index("thirst")] = 1.0          # drinking helps, but not because of the spark
+        brain.last_y = y
+        brain._bigger_skill()
+        self.assertEqual([k for k in brain.skills if k.startswith("less thirsty")], [])

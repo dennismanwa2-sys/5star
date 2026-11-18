@@ -215,6 +215,14 @@ Long-term goal: the main bot's knowledge can later move into a real-world body
   own track record (how often it worked when he used it). Once chosen, he does the steps
   in order, skipping ones already done; if the last step can't be done, he gives up.
 - Colour matters when repeating (spark stones look different), not in skill names.
+- What a skill did for him: for 24 ticks after using one, his brain notes how each
+  feeling changed; "this skill helped with what I feel now" is a sense when choosing.
+- Bigger skills (skills built from skills): if right after a skill, a step that uses
+  what it made or used (the fire, or what's in hand) makes a feeling better, both are
+  saved as one bigger skill ("warmer <- [a flash <- ...] then hit fire with stick").
+  One level for now (built skills don't grow further). Unrelated steps (e.g. drinking
+  after a spark) don't count.
+- Place memory now records warm spots (warmth returns slowly, so a smaller gain counts).
 - Logged: first use on purpose, when it works (1x/10x/100x), fire made on purpose
   (milestone at 2x).
 - Results (Nov 18, 4 islands x 625 days): on world 42 he made fire on purpose 11 times
@@ -222,6 +230,10 @@ Long-term goal: the main bot's knowledge can later move into a real-world body
   work about half the time (47/98, 39/71). Worlds 5 and 2: never discovered sparks, so
   no fire skills. No winter survived yet (longest life 75-95 days): making fire isn't
   enough, he'd have to stay by it and keep it fed.
+- After skill helps + bigger skills (same 4 islands): fire on purpose milestone on 2 of
+  4 islands (42 on day 45, 5 on day 579). Still no winter survived; cold is the top cause.
+  World-rule limit noticed: there's no way to put fuel INTO a fire next to him (dropping
+  goes on his own tile; standing in fire burns him), so he can't keep a fire going.
 
 ## Roadmap: smart before anyone else arrives
 1. World model + knowledge book (done, v1).

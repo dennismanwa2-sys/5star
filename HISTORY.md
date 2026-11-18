@@ -317,3 +317,15 @@ Each entry: what Dennis asked → what was answered and why.
     skills work ~half the time. Two of four islands never discovered sparks. Winter still
     not survived: next wall is staying by a fire and keeping it fed.
 
+45. Do 1 (link cold to making fire) then 2 (bigger skills from smaller ones).
+    → 1: place memory never recorded warm spots (warmth rises slowly, the threshold was
+    too high); fixed per need. Skills now remember what they did for each feeling over the
+    next 24 ticks, and "helped with what I feel now" is a sense when choosing.
+    2: a step right after a skill that uses its fire or what's in hand and makes a feeling
+    better is saved with it as a bigger skill. First version glued unrelated steps
+    (spark then drink water) into long nested chains and slowed the sim; restricted to
+    related steps and one level.
+    Results: fire-on-purpose milestone on 2 of 4 islands; winter still not survived.
+    Found a world-rule gap: he can't put fuel into a fire next to him, so fires can't be
+    kept going.
+
