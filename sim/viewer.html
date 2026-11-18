@@ -103,8 +103,15 @@ async function showBot(id) {
     `<div class="muted">age ${b.age_days} days · brain: ${b.brain} · ${b.sick ? "sick · " : ""}` +
     `curiosity ${b.traits.curiosity}, bravery ${b.traits.bravery}</div>` +
     `<div class="muted" style="margin-bottom:8px">hands: ${b.hands.map(h => h || "empty").join(", ")} · skills: ${b.skills.length || "none"}</div>` +
-    bars + livesChart(b.lives) + bookList(b.book) +
+    bars + livesChart(b.lives) + wordList(b.words, b.reading) + bookList(b.book) +
     `<h4 style="margin:10px 0 4px">Life story</h4><ol class="story">${story}</ol>`;
+}
+
+function wordList(words, reading) {
+  if (!words || !words.length) return "";
+  const rows = words.map(w => `<li><b>${w.word}</b> <span class="muted">(${w.means.join(", ")}; heard ${w.heard}, said ${w.used}, strength ${w.strength})</span></li>`).join("");
+  const lvl = reading && reading.level !== undefined ? ` · reading level ${reading.level}` : "";
+  return `<h4 style="margin:10px 0 4px">Word memory <span class="muted">(${words.length} words${lvl})</span></h4><ol class="story" style="max-height:160px">${rows}</ol>`;
 }
 
 function bookList(book) {

@@ -64,6 +64,9 @@ class World:
         self.footsteps = {}               # where the main bot spends time (books.py)
         self.books = {}                   # state of the two books (books.py)
         self.chem_firsts = []             # materials that have existed (chemistry.py)
+        self.sounds = []                  # words said this tick (language.py)
+        self.teacher = {}                 # the teacher's record per learner (language.py)
+        self.glyphs = {}                  # this world's letter shapes (language.py)
         # Fruit colour per species differs every world, so the bot can't know
         # which colour is safe before it tries.
         self.safe_hue = 0.0
@@ -256,6 +259,7 @@ class World:
         r = self.rng
         self.tick += 1
         self.flashes = set()
+        self.sounds = []
         self._weather()
         self._plants(r)
         self._fires(r)
@@ -381,7 +385,7 @@ class World:
             "bots": [b.to_dict() for b in self.bots],
             "history": self.history,
             "exams": self.exams, "footsteps": self.footsteps, "books": self.books,
-            "chem_firsts": self.chem_firsts,
+            "chem_firsts": self.chem_firsts, "teacher": self.teacher, "glyphs": self.glyphs,
         }
 
     @classmethod
@@ -402,4 +406,6 @@ class World:
         world.footsteps = d.get("footsteps", {})
         world.books = d.get("books", {})
         world.chem_firsts = d.get("chem_firsts", [])
+        world.teacher = d.get("teacher", {})
+        world.glyphs = d.get("glyphs", {})
         return world

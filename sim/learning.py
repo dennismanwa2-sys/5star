@@ -32,6 +32,7 @@ network can replace it later with the same decide/feedback methods.
 """
 import math
 
+from . import language
 from . import worldmodel as wm
 from .brain_base import Brain
 
@@ -39,7 +40,14 @@ TYPES, DESC, ITEM = wm.TYPES, wm.DESC, wm.ITEM   # what targets and things look 
 MOVE = 16                       # what a direction looks like
 STATE = 5                       # a little about its situation: bias, dark, sick, cold, fear
 BLOCKS = {"move": MOVE, "rest": 1, "drop": DESC, "combine": 2 * ITEM,
-          "grab": DESC, "eat": DESC, "hit": DESC + ITEM}
+          "grab": DESC, "eat": DESC, "hit": DESC + ITEM,
+          "ask": DESC + 1, "say": DESC + 1}       # new blocks go at the end (old saves still fit)
+SKILL_OUTCOMES = ("flash", "fire", "sharper", "lit", "changed")
+NEW_WORD_JOY = 2.0                # hearing a brand-new word is interesting (curiosity)
+LEVEL_WORDS = {1: "started seeing words under the pictures",
+               2: "started noticing that letter shapes go with sounds",
+               3: "can sound out words; started reading short sentences",
+               4: "started reading the real book text"}
 DIRS8 = ((0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1))
 NEEDS = 5                       # hunger, thirst, warmth, energy, health
 HEADS = ("hunger", "thirst", "warmth", "energy", "health", "calm", "curiosity")
@@ -142,6 +150,12 @@ class LearningBrain(Brain):
         self.places = [[] for _ in range(NEEDS)]   # where each need got better
         self.model = wm.WorldModel()               # its own guesses about how the world works
         self.news = []                             # new beliefs for the history log
+        self.words = language.WordMemory(len(TYPES))   # word memory (grounding)
+        self.reading = language.new_reading()
+        self.skills = {}                           # skill library: step-chains that worked
+        self.pictures = []                         # patterns from book pictures he has seen
+        self.recent = []                           # his last few actions, described
+        self.word_news = []                        # (kind, text) for the history log
         self.visits = {}                           # how often it has been in each area
         self.steps = 0
         self.pending = None      # [features, head rewards, terminal] waiting for the next guess
@@ -150,7 +164,8 @@ class LearningBrain(Brain):
     # ---------- saving ----------
     def to_dict(self):
         return {"w": self.w, "places": self.places, "model": self.model.to_dict(),
-                "visits": self.visits,
+                "visits": self.visits, "words": self.words.to_dict(), "reading": self.reading,
+                "skills": self.skills, "pictures": self.pictures, "recent": self.recent,
                 "steps": self.steps, "pending": self.pending, "last": self.last,
                 "trace": [{str(k): v for k, v in t.items()} for t in self.trace]}
 
@@ -161,6 +176,13 @@ class LearningBrain(Brain):
             b.w = d["w"]
             b.places = d["places"]
             b.model = wm.WorldModel.from_dict(d.get("model"))
+            b.words = language.WordMemory.from_dict(d.get("words"), len(TYPES))
+            b.reading = d.get("reading") or language.new_reading()
+            b.skills = d.get("skills", {})
+            b.pictures = [tuple(p) for p in d.get("pictures", [])]
+            b.recent = d.get("recent", [])
+            for wk in b.w:                         # saves from before new blocks existed
+                wk.extend([0.0] * (N_WEIGHTS - len(wk)))
             b.visits = d.get("visits", {})
             b.steps = d["steps"]
             b.pending = d.get("pending")
@@ -229,7 +251,7 @@ class LearningBrain(Brain):
     def _region(x, y):
         return f"{x // 3},{y // 3}"
 
-    def _candidates(self, obs):
+    def _candidates(self, obs, rng=None):
         """Every action it could take now: (action, target type, features, target, tool)."""
         st = _state(obs)
         reach = obs["reach"]
@@ -264,6 +286,20 @@ class LearningBrain(Brain):
                 if t != h:
                     out.append((("hit", h, t), targets[t][0],
                                 self._features("hit", st, descs[t] + tool), targets[t], hands[h]))
+        # Words: ask about a thing, or say the word it brings to mind.
+        for t in range(len(targets)):
+            kind, f = targets[t]
+            if kind == "hand":
+                if f is None:
+                    continue
+                kind = "item"
+            recalled = self.words.recall(kind, descs[t], self.steps, rng)
+            strength = recalled[1] if recalled else 0.0
+            out.append((("ask", t), targets[t][0], self._features("ask", st, descs[t] + [strength]),
+                        targets[t], None))
+            if recalled:
+                out.append((("say", recalled[0], t), targets[t][0],
+                            self._features("say", st, descs[t] + [strength]), targets[t], None))
         return out
 
     # ---------- learning ----------
@@ -293,7 +329,7 @@ class LearningBrain(Brain):
             trace.clear()
 
     def decide(self, obs, rng):
-        cands = self._candidates(obs)
+        cands = self._candidates(obs, rng)
         # Every head's guess for every action.
         q = [[self._dot(w, c[2]) for c in cands] for w in self.w]
         self.steps += 1
@@ -335,10 +371,12 @@ class LearningBrain(Brain):
         rewards.append(-(obs["fear"] - before["fear"]) * 10)
         # Guess vs reality: how surprised is it? Surprise feels interesting.
         surprise = self._check_guess(action[0], target, tool, before, obs)
+        new_words = self._words(action, target, obs)
         region = self._region(*obs["pos"])
         v = self.visits.get(region, 0) + 1
         self.visits[region] = v
-        rewards.append(CURIOSITY_SCALE * (2.0 * surprise + 0.3 / math.sqrt(v)))
+        rewards.append(CURIOSITY_SCALE * (2.0 * surprise + 0.3 / math.sqrt(v)
+                                          + NEW_WORD_JOY * new_words))
         # Place memory: remember where a need suddenly got better.
         for k in range(NEEDS):
             if obs["needs"][k] - before["needs"][k] > 0.05:
@@ -354,14 +392,151 @@ class LearningBrain(Brain):
         y = wm.outcome(before, after)
         surprise = self.model.learn(act, x, y)
         tname = wm.describe(target[0], target[1]) if target else None
-        self.news += self.model.record(act, tname, wm.describe("item", tool) if tool else None, y)
+        toolname = wm.describe("item", tool) if tool else None
+        self.news += self.model.record(act, tname, toolname, y)
+        self._remember_skill(act, target, tool, tname, toolname, y)
         return surprise
 
-    def see_page(self, before, action, y):
-        """Looking at a picture in a book: like watching someone else do an experiment.
-        It learns from it the same way, and a surprising picture is interesting."""
+    # ---------- skill library ----------
+    @staticmethod
+    def _pattern(act, target, tool, outcome):
+        return (act, target[0] if target else None, tool is not None, outcome)
+
+    @staticmethod
+    def _plain(name):
+        """A thing described without its colour (skills are about kinds of things)."""
+        if not name:
+            return name
+        return " ".join(w for w in name.split() if w not in wm.COLOURS)
+
+    def _remember_skill(self, act, target, tool, tname, toolname, y):
+        step = act + (f" {tname}" if tname else "") + (f" with {toolname}" if toolname else "")
+        self.recent = (self.recent + [step])[-3:]
+        plain = act + (f" {self._plain(tname)}" if tname else "") + \
+            (f" with {self._plain(toolname)}" if toolname else "")
+        for name in SKILL_OUTCOMES:
+            if y[wm.OUTCOMES.index(name)] <= 0.5:
+                continue
+            if name == "changed" and not (target and target[0] == "fire"):
+                continue        # a change only counts as a skill when heat did it
+            key = f"{wm.YES_WORDS[name]} <- {plain}"
+            if key in self.skills:
+                self.skills[key]["times"] += 1
+                continue
+            source = "copied from a book picture" if self._pattern(act, target, tool, name) in \
+                self.pictures else "his own discovery"
+            self.skills[key] = {"steps": list(self.recent), "times": 1, "from": source}
+            self.word_news.append(("skill", f"saved a skill in his skill library: {key} ({source})"))
+
+    # ---------- words ----------
+    def _words(self, action, target, obs):
+        """Hear words; remember saying them. Returns how many brand-new words he heard."""
+        now = self.steps
+        act = action[0]
+        kind, desc = None, None
+        if target is not None and not (target[0] == "hand" and target[1] is None):
+            kind = "item" if target[0] == "hand" else target[0]
+            desc = _thing_desc(target[0], target[1])
+        if act == "say":
+            word = action[1]
+            if word in self.words.words and self.words.use(word, now):
+                self.word_news.append(("word_said", f"said the word '{word}' for the first time"))
+        new = 0
+        for h in obs.get("heard", []):
+            word = h["word"]
+            # An answer to "what's that?" names the thing he asked about.
+            # Other words he hears are kept as sounds (linked to what he's looking at
+            # only if someone else said them while he looked at something).
+            link = (act == "ask") or (h["from"] == "someone" and act != "say")
+            if self.words.hear(word, kind if link else None, desc if link else None, now):
+                new += 1
+                about = f" (asked about {wm.describe(target[0], target[1])})" if act == "ask" and target else ""
+                self.word_news.append(("word_heard", f"heard the word '{word}' for the first time{about}"))
+        self._update_level()
+        return new
+
+    def see_page(self, before, action, y, page=None):
+        """Looking at a book page: a picture (like watching someone else do an
+        experiment), and, once he's ready, words under it, sentences, or text.
+        A surprising picture is interesting."""
         target, tool = action_parts(before, action)
         surprise = self.model.learn(action[0], model_inputs(action[0], target, tool), y)
         if self.pending is not None:
             self.pending[1][-1] += CURIOSITY_SCALE * 2.0 * surprise
+        for name in SKILL_OUTCOMES:
+            if y[wm.OUTCOMES.index(name)] > 0.5:
+                pat = self._pattern(action[0], target, tool, name)
+                if pat not in self.pictures:
+                    self.pictures = (self.pictures + [pat])[-50:]
+        if page:
+            self._read(page, target, tool, y)
         return surprise
+
+    # ---------- reading ----------
+    def _note_read(self, word, how):
+        if word and self.words.knows(word) and word not in self.reading["read"]:
+            self.reading["read"].append(word)
+            self.word_news.append(("word_read", f"read the word '{word}' for the first time ({how})"))
+
+    def _read(self, page, target, tool, y):
+        R, now = self.reading, self.steps
+        if page.get("caption"):
+            main = ("item", tool) if page.get("main") == "tool" and tool else target
+            if main is not None:
+                kind = "item" if main[0] == "hand" else main[0]
+                spoken = self.words.recall(kind, _thing_desc(main[0], main[1]), now)
+                if spoken:
+                    language.learn_caption(R, page["caption"], spoken[0])
+            word, how = language.recognize(R, self.words, page["caption"])
+            self._note_read(word, how)
+        if page.get("sentence"):
+            read = [language.recognize(R, self.words, gw) for gw in page["sentence"]]
+            words = [w for w, _ in read if w]
+            for w, how in read:
+                self._note_read(w, how)
+            truth = y[:wm.BINARY]
+            known = [R["events"][w] for w in words if w in R["events"]]
+            if known:   # what does he expect from the sentence alone, before the picture?
+                guess = [sum(k[1][i] for k in known) / sum(k[0] for k in known) for i in range(wm.BINARY)]
+                score = 1 - sum(abs(g - t) for g, t in zip(guess, truth)) / wm.BINARY
+                R["comp"] = (R["comp"] + [round(score, 3)])[-50:]
+            for w in words:
+                n, sums = R["events"].get(w, [0, [0.0] * wm.BINARY])
+                R["events"][w] = [n + 1, [a + b for a, b in zip(sums, truth)]]
+            R["sentences"] += 1
+        if page.get("text"):
+            for gw in page["text"]:
+                w, how = language.recognize(R, self.words, gw)
+                R["text_words"] += 1
+                if w and self.words.knows(w):
+                    R["text_known"] += 1
+                    self._note_read(w, how)
+        self._update_level()
+
+    def _update_level(self):
+        R = self.reading
+        level = R["level"]
+        known = [w for w in self.words.words if self.words.knows(w)]
+        if level == 0 and known:
+            level = 1
+        if level == 1 and R["captions"] >= 20:
+            level = 2
+        if level == 2:
+            needed = {c for w in known for c in w}
+            if language.letters_known(R) >= max(8, int(0.7 * len(needed))):
+                level = 3
+        if level == 3 and R["sentences"] >= 50 and len(R["comp"]) >= 30 \
+                and sum(R["comp"][-30:]) / 30 >= 0.75:
+            level = 4
+        while R["level"] < level:
+            R["level"] += 1
+            self.word_news.append(("reading", f"reading level {R['level']}: {LEVEL_WORDS[R['level']]}"))
+
+    def reading_summary(self):
+        R = self.reading
+        comp = R["comp"][-30:]
+        return {"level": R["level"], "words_read": len(R["read"]),
+                "letters_known": language.letters_known(R), "captions_seen": R["captions"],
+                "sentences_seen": R["sentences"],
+                "sentence_understanding": round(sum(comp) / len(comp), 2) if comp else None,
+                "book_words_seen": R["text_words"], "book_words_known": R["text_known"]}

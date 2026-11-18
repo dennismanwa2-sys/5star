@@ -6,6 +6,8 @@
   python -m sim book                          print Adam's knowledge book
   python -m sim exams                         physics exam results
   python -m sim fetch-books                   download the two books' text (Project Gutenberg)
+  python -m sim words                         Adam's word memory, reading level, skill library
+  python -m sim add-ai / add-listener         add an AI-powered bot / a rule-based listener
 """
 import argparse
 import datetime
@@ -177,6 +179,38 @@ def cmd_add_ai(args):
     return 0
 
 
+def cmd_words(args):
+    """Adam's word memory, the teacher's record, his reading level and skills."""
+    from .brains import make_brain
+    from . import language
+    world = engine.load(args.save)
+    bot = next((b for b in world.bots if b.is_main), None)
+    brain = make_brain(bot)
+    if not hasattr(brain, "words"):
+        print("No learning brain in this world.")
+        return 1
+    print(f"{bot.name}'s word memory:")
+    for r in brain.words.summary(brain.steps):
+        rec = world.teacher.get(str(bot.id), {}).get(r["word"], {})
+        state = "learned" if rec.get("learned") else f"{rec.get('correct', 0)} correct uses"
+        print(f"  {r['word']:10} means: {', '.join(r['means']):24} heard {r['heard']:>3}x  "
+              f"said {r['used']:>3}x  strength {r['strength']:.2f}  ({state})")
+    print("Reading:", brain.reading_summary())
+    print("Skill library:")
+    for k, v in brain.skills.items():
+        print(f"  {k}  [{v['from']}, worked {v['times']}x]")
+    print(f"(The teacher's words are in {language.VOCAB_FILE})")
+    return 0
+
+
+def cmd_add_listener(args):
+    world = engine.load(args.save)
+    bot = engine.add_listener(world, args.name)
+    engine.save(world, args.save)
+    print(f"Added {bot.name} (rule-based listener) at ({bot.x},{bot.y}).")
+    return 0
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="python -m sim")
     p.add_argument("--save", default=SAVE)
@@ -200,11 +234,15 @@ def main(argv=None):
     bk.add_argument("--limit", type=int, default=40)
     sub.add_parser("exams")
     sub.add_parser("fetch-books")
+    sub.add_parser("words")
+    li = sub.add_parser("add-listener")
+    li.add_argument("--name", default="Eve")
     ai = sub.add_parser("add-ai")
     ai.add_argument("--name", default="Nova")
     args = p.parse_args(argv)
     return {"new": cmd_new, "run": cmd_run, "story": cmd_story, "book": cmd_book,
-            "exams": cmd_exams, "fetch-books": cmd_fetch_books, "add-ai": cmd_add_ai}[args.cmd](args)
+            "exams": cmd_exams, "fetch-books": cmd_fetch_books, "add-ai": cmd_add_ai,
+            "words": cmd_words, "add-listener": cmd_add_listener}[args.cmd](args)
 
 
 if __name__ == "__main__":

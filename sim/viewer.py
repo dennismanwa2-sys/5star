@@ -86,4 +86,6 @@ class Viewer:
             "story": [e for e in w.history if e["who"] == bot_id][-200:],
             "book": b.brain.model.beliefs(15) if getattr(b.brain, "model", None) else [],
             "physics": b.brain.model.skill_report() if getattr(b.brain, "model", None) else {},
+            "words": b.brain.words.summary(b.brain.steps, 15) if hasattr(b.brain, "words") else [],
+            "reading": b.brain.reading_summary() if hasattr(b.brain, "reading_summary") else {},
         }

@@ -21,10 +21,10 @@ Dennis: "hit hard orange thing with hard orange thing -> a flash (40%, tried 52x
 """
 import math
 
-ACTS = ("move", "rest", "drop", "combine", "grab", "eat", "hit")
+ACTS = ("move", "rest", "drop", "combine", "grab", "eat", "hit", "say", "ask")
 OUTCOMES = ("held", "appeared", "vanished", "flash", "fire", "sharper", "lit", "sick", "changed",
-            "hunger", "thirst", "warmth", "energy", "health")
-BINARY = 9                       # the first 9 outcomes are yes/no, the rest are amounts
+            "heard", "hunger", "thirst", "warmth", "energy", "health")
+BINARY = 10                      # the first 10 outcomes are yes/no, the rest are amounts
 # What things look like to him (shared with learning.py)
 TYPES = ("none", "hand", "water", "plant", "item", "bot", "fire", "ground")
 DESC = len(TYPES) + 10           # a target: its type + up to 10 numbers about its looks
@@ -37,7 +37,8 @@ COLOURS = ("red", "orange", "yellow", "green", "teal", "blue", "purple", "pink")
 YES_WORDS = {"held": "it ends up in or out of his hand", "appeared": "something new appears",
              "vanished": "something disappears", "flash": "a flash", "fire": "a fire starts",
              "sharper": "an edge gets sharper", "lit": "the thing he holds starts glowing",
-             "sick": "he feels sick", "changed": "the thing he holds changes"}
+             "sick": "he feels sick", "changed": "the thing he holds changes",
+             "heard": "he hears a word"}
 BETTER = {"hunger": "less hungry", "thirst": "less thirsty", "warmth": "warmer",
           "energy": "more rested", "health": "healthier"}
 WORSE = {"hunger": "hungrier", "thirst": "thirstier", "warmth": "colder",
@@ -101,7 +102,8 @@ def outcome(before, after):
          float(changed(1)),
          float(changed(7)),
          float(after["sick"] > before["sick"]),
-         float(transformed())]
+         float(transformed()),
+         float(bool(after.get("heard")))]
     for k in range(5):
         d = (after["needs"][k] - before["needs"][k]) * 10
         y.append(max(-1.0, min(1.0, d)))
@@ -168,6 +170,14 @@ class WorldModel:
         m = cls()
         if d:
             m.w, m.book, m.known = d["w"], d["book"], d["known"]
+            # Saves from before "heard"/say/ask existed: make room for them.
+            for a in ACTS:
+                m.w.setdefault(a, [[0.0] * N_IN for _ in OUTCOMES])
+                if len(m.w[a]) == len(OUTCOMES) - 1:
+                    m.w[a].insert(OUTCOMES.index("heard"), [0.0] * N_IN)
+            for e in m.book.values():
+                while len(e["c"]) < BINARY:
+                    e["c"].append(0)
             m.error, m.calls = d["error"], d["calls"]
             m.memories = [[a, [tuple(p) for p in x], y] for a, x, y in d.get("memories", [])]
         return m

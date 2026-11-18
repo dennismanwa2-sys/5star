@@ -4,17 +4,22 @@ Basic actions given to every bot: move, grab, hit, drop, combine, eat
 (plus rest, which is doing nothing). What an action *does* is decided by the
 world rules, not by the bot.
 
+Words (language.py): `say` makes one word while looking at a thing,
+`ask` looks at a thing and asks for its name; `hear` is a sense: words said
+nearby show up in what the bot perceives.
+
 Targets: 0 and 1 are the bot's two hands. 2 and up are things in reach
 (its own tile and the 8 tiles around it), in the order given by `reach()`.
 """
 from . import chemistry
 from . import items as it
+from . import language
 from .dreams import dream_senses
 from .world import (DIRS8, FRESH, GROUND_LOOK, GROUND_NAMES, PLANT_SIZE, TICKS_PER_DAY,
                     SOIL, CLAY, SAND,
                     WATER, BUSH, GRASS, TREE, NO_PLANT, RIVER, clamp)
 
-ACTIONS = ("move", "grab", "drop", "hit", "combine", "eat", "rest")
+ACTIONS = ("move", "grab", "drop", "hit", "combine", "eat", "rest", "say", "ask")
 DIGGABLE = (SOIL, CLAY, SAND)      # ground he can scoop a handful of
 NEEDS = ("hunger", "thirst", "warmth", "energy")
 YEAR_TICKS = TICKS_PER_DAY * 120
@@ -164,6 +169,7 @@ def observe(world, bot, view_radius=7):
         "reach": rx,
         "view": view,
         "pos": [bot.x, bot.y],          # its sense of where it is
+        "heard": language.heard_by(world, bot),
         "curiosity": bot.traits.get("curiosity", 0.5),
     }
 
@@ -270,6 +276,24 @@ def apply_action(world, bot, action):
 
     elif name == "rest":
         pass
+
+    elif name == "ask":
+        tgt = _target(bot, things, action[1])
+        if tgt is not None and not (tgt[0] == "hand" and tgt[2] is None):
+            bot.energy -= 0.0005
+            language.on_ask(world, bot, tgt)
+
+    elif name == "say":
+        word = str(action[1])
+        tgt = _target(bot, things, action[2]) if len(action) > 2 else None
+        if tgt is not None and tgt[0] == "hand" and tgt[2] is None:
+            tgt = None
+        bot.energy -= 0.0005
+        language.on_say(world, bot, word, tgt)
+        for other in world.bots:          # creatures with their own ears (AI bot)
+            if (other is not bot and other.alive and hasattr(other.brain, "hear")
+                    and max(abs(other.x - bot.x), abs(other.y - bot.y)) <= language.HEAR_RANGE):
+                other.brain.hear(bot.name, word)
 
 
 def _strike(world, bot, a, b, tile):

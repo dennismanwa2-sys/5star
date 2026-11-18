@@ -10,9 +10,11 @@ world rules as the real world, so they're things Adam has never touched.
 """
 import random
 
+from . import chemistry
 from . import items as it
+from . import language
 from . import worldmodel as wm
-from .bots import Bot, apply_action, observe
+from .bots import Bot, _target, apply_action, observe, reach
 from .world import GRASS, LAKE, OCEAN, World
 
 
@@ -96,6 +98,17 @@ def _drink_sea(sw, bot):
     return ("eat", _reach_index(sw, bot, "water"))
 
 
+def _clay_into_fire(sw, bot):
+    sw.set_plant(sw.idx(3, 2), GRASS)
+    sw.fires[sw.idx(3, 2)] = 1.0
+    bot.hands = [it.lump(sw, "clay"), None]
+    return ("hit", 0, _reach_index(sw, bot, "fire"))
+
+
+def _stick_burns_out(sw, bot):
+    return _stick_into_fire(sw, bot)
+
+
 # name: (setup, what to watch, words for Dennis)
 EXPERIMENTS = {
     "spark": (_spark, "flash", "hit two new spark stones together"),
@@ -108,17 +121,44 @@ EXPERIMENTS = {
     "eat_poison_fruit": (_eat_poison_fruit, "sick", "eat a new fruit of the poison colour"),
     "drink_fresh": (_drink_fresh, "thirst", "drink from fresh water"),
     "drink_sea": (_drink_sea, "sick", "drink from the sea"),
+    "clay_into_fire": (_clay_into_fire, "changed", "hold wet clay in a fire for a while"),
+    "stick_burns_out": (_stick_burns_out, "changed", "a stick held in fire until it burns down"),
 }
+# How long to wait after the action before looking (things that take time).
+SETTLE = {"stick_into_fire": 1, "clay_into_fire": 8, "stick_burns_out": 40}
+# Which thing a picture is mainly about (for the word under it): the target or the tool.
+MAIN = {"spark": "target", "plain_knock": "target", "knapping": "target",
+        "spark_on_dry_grass": "target", "spark_on_wet_grass": "target",
+        "stick_into_fire": "target", "eat_safe_fruit": "target", "eat_poison_fruit": "target",
+        "drink_fresh": "target", "drink_sea": "target", "clay_into_fire": "tool",
+        "stick_burns_out": "tool"}
 
 
 def run(world, name, seed):
     """Run one experiment once in a fresh scratch world.
     Returns (obs before, action, outcome vector)."""
+    page = run_page(world, name, seed)
+    return page["before"], page["action"], page["y"]
+
+
+def run_page(world, name, seed):
+    """Run one experiment and describe it as a picture: what was done, what happened,
+    and (for the book's words) what the teacher calls the things in it."""
     rng = random.Random(seed)
     sw, bot = _scratch(world, rng)
     setup = EXPERIMENTS[name][0]
     action = setup(sw, bot)
     before = observe(sw, bot)
+    things = reach(sw, bot)
+    tool_item = bot.hands[action[1] % 2] if action[0] == "hit" else None
+    tgt = _target(bot, things, action[-1]) if action[0] in ("hit", "eat", "grab") else None
+    names = {"target": language.true_name(sw, tgt),
+             "tool": language.true_name(sw, ("hand", 0, tool_item)) if tool_item else None}
     apply_action(sw, bot, action)
+    for _ in range(SETTLE.get(name, 0)):
+        for h in (0, 1):
+            if bot.hands[h] is not None and not chemistry.step(sw, bot.hands[h], 15.0):
+                bot.hands[h] = None
     after = observe(sw, bot)
-    return before, action, wm.outcome(before, after)
+    return {"name": name, "before": before, "action": action, "y": wm.outcome(before, after),
+            "names": names, "main": MAIN.get(name, "target")}

@@ -81,7 +81,8 @@ class BooksAndExamsTests(unittest.TestCase):
         self.assertTrue(any(e["kind"] == "book" for e in w.history))
         adam = w.bots[0]
         result = exams.take_exam(w, adam)
-        self.assertEqual(len(result["rows"]), 10)
+        from sim import experiments
+        self.assertEqual(len(result["rows"]), len(experiments.EXPERIMENTS))
         self.assertTrue(0 <= result["score"] <= 100)
 
     def test_exam_does_not_change_his_brain_or_the_world(self):

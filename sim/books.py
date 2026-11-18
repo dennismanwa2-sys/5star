@@ -8,15 +8,23 @@ written for young people, about how fire, matter and forces work.
 - If he hasn't picked it up within 3 days, it moves to another spot he
   often visits. Once he has picked it up, it's an ordinary thing in the world:
   he can carry it, drop it, lose it, or burn it (books burn).
-- Adam can't read yet. What he gets from a book now is its PICTURES: while he
-  holds it, a page shows an experiment happening (made by this world's own rules,
-  on the book's topics), and his brain learns from watching it. A surprising
-  picture is interesting to him, so he might keep looking, or might not.
-- The real text is kept with the book (books/*.txt) for when he can read.
+- What a page shows depends on how well he reads (his own reading level):
+    0: only a PICTURE: an experiment happening, by this world's own rules, on the
+       book's topic. His brain learns from watching it.
+    1-2: the picture + ONE written word under it, only for a word he already
+       knows from his word memory. Seeing the same letter shapes with the same
+       sounds is how he learns letters.
+    3: the picture + a short simple sentence about it ("stone hit stone spark").
+    4: the real words of the book (books/*.txt), as far as he can sound them out.
+- If a picture shows something and he later does it himself and it works, it
+  goes in his skill library ("copied from a book picture").
 """
 import os
+import re
 
 from . import experiments as ex
+from . import language
+from . import worldmodel as wm
 from . import items as it
 from .world import TICKS_PER_DAY, WATER
 
@@ -25,7 +33,8 @@ BOOKS = {
     "candle": {
         "title": "The Chemical History of a Candle", "author": "Michael Faraday", "year": 1861,
         "gutenberg": 14474, "hue": 0.05,
-        "pages": ["spark_on_dry_grass", "spark_on_wet_grass", "stick_into_fire", "spark"],
+        "pages": ["spark_on_dry_grass", "spark_on_wet_grass", "stick_into_fire", "spark",
+                  "stick_burns_out", "clay_into_fire"],
     },
     "forces": {
         "title": "On the Various Forces of Nature", "author": "Michael Faraday", "year": 1860,
@@ -129,6 +138,73 @@ def update(world):
                       kind="book")
 
 
+_TEXT = {}
+
+
+def book_words(key):
+    """The real book's words (Project Gutenberg text), without the licence parts."""
+    if key not in _TEXT:
+        path = text_path(key)
+        words = []
+        if os.path.exists(path):
+            with open(path, encoding="utf-8", errors="replace") as f:
+                text = f.read()
+            start = text.find("*** START")
+            end = text.find("*** END")
+            if start >= 0:
+                text = text[text.find("\n", start) + 1:end if end > start else None]
+            words = re.findall(r"[a-z]+", text.lower())
+        _TEXT[key] = words
+    return _TEXT[key]
+
+
+def sentence(page):
+    """A short simple sentence about a picture, in the teacher's words."""
+    v = language.vocab()
+    action, y = page["action"], page["y"]
+    event = None
+    for name in ("flash", "fire", "sharper", "lit", "changed", "sick"):
+        if y[wm.OUTCOMES.index(name)] > 0.5:
+            event = v["events"].get(name)
+            break
+    if event is None:
+        needs = y[wm.BINARY:]
+        best = max(range(len(needs)), key=lambda k: needs[k])
+        if needs[best] > 0.1:
+            event = v["events"].get(wm.OUTCOMES[wm.BINARY + best])
+    words = [page["names"].get("tool"), v["actions"].get(action[0]), page["names"].get("target"), event]
+    return [w for w in words if w]
+
+
+def make_page(world, key, bot, n):
+    """One page, made for how well this reader reads."""
+    pages = BOOKS[key]["pages"]
+    page = ex.run_page(world, pages[n % len(pages)], world.seed * 31 + world.tick)
+    level = bot.brain.reading["level"] if hasattr(bot.brain, "reading") else 0
+    shown = {"main": page["main"]}
+    main_word = page["names"].get(page["main"])
+    if level >= 1 and main_word and bot.brain.words.knows(main_word):
+        shown["caption"] = language.write(world, main_word)
+    if level >= 3:
+        shown["sentence"] = [language.write(world, w) for w in sentence(page)]
+    if level >= 4:
+        words = book_words(key)
+        state = world.books[key]
+        if words:
+            pos = state.get("text_pos", 0)
+            shown["text"] = [language.write(world, w) for w in words[pos:pos + 10]]
+            state["text_pos"] = (pos + 10) % len(words)
+            if pos == 0 and not state.get("text_started"):
+                state["text_started"] = True
+                world.log(f"{bot.name} started reading the actual words of '{BOOKS[key]['title']}'.",
+                          who=bot.id, kind="book")
+        elif not state.get("text_missing_logged"):
+            state["text_missing_logged"] = True
+            world.log(f"{bot.name} is ready to read '{BOOKS[key]['title']}', but its text isn't "
+                      f"downloaded yet (python -m sim fetch-books).", who=bot.id, kind="book")
+    return page, shown
+
+
 def read(world, bot):
     """While he holds a book, a page shows an experiment; his brain watches it."""
     if not bot.is_main or bot.brain is None or not hasattr(bot.brain, "see_page"):
@@ -140,8 +216,8 @@ def read(world, bot):
         state = world.books[key]
         pages = BOOKS[key]["pages"]
         n = state.get("pages_seen", 0)
-        before, action, y = ex.run(world, pages[n % len(pages)], world.seed * 31 + world.tick)
-        bot.brain.see_page(before, action, y)
+        page, shown = make_page(world, key, bot, n)
+        bot.brain.see_page(page["before"], page["action"], page["y"], shown)
         state["pages_seen"] = n + 1
         if n == 0:
             world.log(f"{bot.name} looked at the pictures in '{BOOKS[key]['title']}' "

@@ -17,7 +17,7 @@ from .learning import LearningBrain
 class RandomBrain(Brain):
     kind = "random"
     WEIGHTS = {"move": 35, "rest": 15, "grab": 12, "eat": 15, "hit": 12,
-               "drop": 5, "combine": 6}
+               "drop": 5, "combine": 6, "ask": 3, "say": 0}   # no words to say
 
     def decide(self, obs, rng):
         names = list(self.WEIGHTS)
@@ -35,12 +35,15 @@ class RandomBrain(Brain):
             return ("hit", rng.randrange(2), rng.randrange(n_targets))
         if name == "eat":
             return ("eat", rng.randrange(n_targets))
+        if name == "ask":
+            return ("ask", rng.randrange(n_targets))
         return (name,)
 
 
 from .aibot import AIBrain  # noqa: E402
+from .rulebrain import RuleBrain  # noqa: E402
 
-BRAINS = {"random": RandomBrain, "learning": LearningBrain, "ai": AIBrain}
+BRAINS = {"random": RandomBrain, "learning": LearningBrain, "ai": AIBrain, "rule": RuleBrain}
 assert set(RandomBrain.WEIGHTS) == set(ACTIONS)
 
 

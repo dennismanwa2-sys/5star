@@ -42,6 +42,12 @@ def step(world):
         reward = (sum(bot.needs()) - bot.fear - before) * 10
         bot.brain.feedback(reward, after_obs)
         _ai_events(world, bot)
+        for kind, text in getattr(bot.brain, "word_news", ()):
+            world.log(f"{bot.name} {text}", who=bot.id, kind=kind)
+        if getattr(bot.brain, "word_news", None):
+            bot.brain.word_news.clear()
+        if hasattr(bot.brain, "skills"):
+            bot.skill_library = bot.brain.skills
         for belief in getattr(bot.brain, "news", ()):
             world.log(f"{bot.name} now expects: {belief}", who=bot.id, kind="belief")
         if getattr(bot.brain, "news", None):
@@ -86,6 +92,16 @@ def add_ai_bot(world, name="Nova"):
     world.bots.append(bot)
     world.log(f"{name}, a creature with a borrowed (AI-powered) brain, appeared at ({x},{y}).",
               who=bot.id, kind="birth")
+    return bot
+
+
+def add_listener(world, name="Eve"):
+    """Put a rule-based bot (a listener for words) a few steps from where Adam wakes."""
+    bot = add_ai_bot(world, name)
+    bot.brain_kind = "rule"
+    bot.brain = None
+    world.history[-1]["text"] = (f"{name}, a creature with a simple rule-based brain (a listener), "
+                                 f"appeared at ({bot.x},{bot.y}).")
     return bot
 
 
