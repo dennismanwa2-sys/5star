@@ -41,8 +41,10 @@ MOVE = 16                       # what a direction looks like
 STATE = 5                       # a little about its situation: bias, dark, sick, cold, fear
 BLOCKS = {"move": MOVE, "rest": 1, "drop": DESC, "combine": 2 * ITEM,
           "grab": DESC, "eat": DESC, "hit": DESC + ITEM,
-          "ask": DESC + 1, "say": DESC + 1}       # new blocks go at the end (old saves still fit)
+          "ask": DESC + 1, "say": DESC + 1,       # new blocks go at the end (old saves still fit)
+          "skill": 9}
 SKILL_OUTCOMES = ("flash", "fire", "sharper", "lit", "changed")
+SKILL_ACTS = ("grab", "hit", "combine", "drop", "eat")   # steps a skill is made of
 NEW_WORD_JOY = 2.0                # hearing a brand-new word is interesting (curiosity)
 LEVEL_WORDS = {1: "started seeing words under the pictures",
                2: "started noticing that letter shapes go with sounds",
@@ -155,6 +157,11 @@ class LearningBrain(Brain):
         self.skills = {}                           # skill library: step-chains that worked
         self.pictures = []                         # patterns from book pictures he has seen
         self.recent = []                           # his last few actions, described
+        self.recent_steps = []                     # ...and in a form he can repeat
+        self.plan = []                             # steps left of a skill he's using
+        self.plan_key = None
+        self.plan_check = None                     # skill whose last step he just did
+        self.fire_on_purpose = 0
         self.word_news = []                        # (kind, text) for the history log
         self.visits = {}                           # how often it has been in each area
         self.steps = 0
@@ -166,6 +173,8 @@ class LearningBrain(Brain):
         return {"w": self.w, "places": self.places, "model": self.model.to_dict(),
                 "visits": self.visits, "words": self.words.to_dict(), "reading": self.reading,
                 "skills": self.skills, "pictures": self.pictures, "recent": self.recent,
+                "recent_steps": self.recent_steps, "plan": self.plan, "plan_key": self.plan_key,
+                "plan_check": self.plan_check, "fire_on_purpose": self.fire_on_purpose,
                 "steps": self.steps, "pending": self.pending, "last": self.last,
                 "trace": [{str(k): v for k, v in t.items()} for t in self.trace]}
 
@@ -181,6 +190,11 @@ class LearningBrain(Brain):
             b.skills = d.get("skills", {})
             b.pictures = [tuple(p) for p in d.get("pictures", [])]
             b.recent = d.get("recent", [])
+            b.recent_steps = d.get("recent_steps", [])
+            b.plan = d.get("plan", [])
+            b.plan_key = d.get("plan_key")
+            b.plan_check = d.get("plan_check")
+            b.fire_on_purpose = d.get("fire_on_purpose", 0)
             for wk in b.w:                         # saves from before new blocks existed
                 wk.extend([0.0] * (N_WEIGHTS - len(wk)))
             b.visits = d.get("visits", {})
@@ -328,19 +342,68 @@ class LearningBrain(Brain):
         if terminal:
             trace.clear()
 
+    # ---------- using skills ----------
+    def _match(self, step, cands):
+        for i, c in enumerate(cands):
+            if c[0][0] != step["act"]:
+                continue
+            t, u = self._coarse(c[3], c[4])
+            if self._same(t, step["t"]) and self._same(u, step["tool"]):
+                return i
+        return None
+
+    def _skill_candidates(self, st, cands):
+        out = []
+        self._skill_keys = []
+        for key, sk in self.skills.items():
+            recipe = sk.get("recipe")
+            if not recipe:
+                continue
+            matches = [self._match(step, cands) for step in recipe]
+            if all(m is None for m in matches):
+                continue                        # nothing of it can be done here
+            onehot = [1.0 if sk["outcome"] == o else 0.0 for o in SKILL_OUTCOMES]
+            track = (sk.get("worked", 0) + 1) / (sk.get("used", 0) + 2)   # his own track record
+            desc = [1.0] + onehot + [min(1.0, sk["times"] / 10), 1.0 if matches[-1] is not None else 0.0,
+                                     track]
+            out.append((("skill", len(self._skill_keys)), "skill", self._features("skill", st, desc),
+                        None, None))
+            self._skill_keys.append(key)
+        return out
+
+    def _next_step(self, cands):
+        """The next step of the skill he's using that can be done now (skipping ones
+        already done). None if the skill can't be finished here."""
+        while self.plan:
+            step = self.plan.pop(0)
+            i = self._match(step, cands)
+            if i is not None:
+                if not self.plan:
+                    self.plan_check = self.plan_key       # that was the last step
+                return i
+            if not self.plan:
+                break                                     # the last step can't be done
+        self.plan, self.plan_key = [], None
+        return None
+
     def decide(self, obs, rng):
         cands = self._candidates(obs, rng)
+        n_plain = len(cands)
+        if not self.plan:
+            cands += self._skill_candidates(_state(obs), cands)
         # Every head's guess for every action.
         q = [[self._dot(w, c[2]) for c in cands] for w in self.w]
         self.steps += 1
         urges = _urges(obs)
         totals = [sum(urges[k] * q[k][a] for k in range(len(HEADS))) for a in range(len(cands))]
         explore = 0.02 + 0.08 * obs["curiosity"]
-        if rng.random() < explore:
-            a = rng.randrange(len(cands))
-        else:
-            best = max(totals)
-            a = rng.choice([i for i, v in enumerate(totals) if v >= best - 1e-9])
+        a = self._next_step(cands) if self.plan else None
+        if a is None:
+            if rng.random() < explore:
+                a = rng.randrange(len(cands))
+            else:
+                best = max(totals)
+                a = rng.choice([i for i, v in enumerate(totals) if v >= best - 1e-9])
         if self.pending is not None:
             # Each head checks its last guess against the action he actually takes now
             # (not the best imaginable one, which makes guesses inflate).
@@ -349,6 +412,19 @@ class LearningBrain(Brain):
                 self._learn(k, feats, rewards[k] + GAMMA * q[k][a], False)
             self.pending = None
         action, ttype, feats, target, tool = cands[a]
+        if action[0] == "skill":
+            # He chose to use a saved skill: start its steps (credit goes to the choice).
+            key = self._skill_keys[action[1]]
+            sk = self.skills[key]
+            self.plan, self.plan_key = [dict(s) for s in sk["recipe"]], key
+            sk["used"] = sk.get("used", 0) + 1
+            if sk["used"] == 1:
+                self.word_news.append(("skill_used", f"used his skill on purpose for the first "
+                                                     f"time: {key}"))
+            i = self._next_step(cands[:n_plain])
+            if i is None:
+                i = max(range(n_plain), key=lambda j: totals[j])
+            action, ttype, _, target, tool = cands[i]
         self.last = [feats, obs, list(action), ttype, target, tool]
         # Replay a surprising memory now and then; more while resting.
         self.model.replay(rng, 3 if action[0] == "rest" else 1)
@@ -372,6 +448,7 @@ class LearningBrain(Brain):
         # Guess vs reality: how surprised is it? Surprise feels interesting.
         surprise = self._check_guess(action[0], target, tool, before, obs)
         new_words = self._words(action, target, obs)
+        self._check_skill()
         region = self._region(*obs["pos"])
         v = self.visits.get(region, 0) + 1
         self.visits[region] = v
@@ -391,6 +468,7 @@ class LearningBrain(Brain):
         x = model_inputs(act, target, tool)
         y = wm.outcome(before, after)
         surprise = self.model.learn(act, x, y)
+        self.last_y = y
         tname = wm.describe(target[0], target[1]) if target else None
         toolname = wm.describe("item", tool) if tool else None
         self.news += self.model.record(act, tname, toolname, y)
@@ -409,9 +487,37 @@ class LearningBrain(Brain):
             return name
         return " ".join(w for w in name.split() if w not in wm.COLOURS)
 
+    @staticmethod
+    def _coarse(target, tool):
+        """A step in his own terms: kind of thing, hard?, woody?, and its colour."""
+        t = None
+        if target is not None:
+            kind, f = target
+            if kind in ("hand", "item") and f is not None:
+                t = [kind, f[0] > 0.5, f[2] > 0.5, round(f[6], 3)]
+            elif kind not in ("hand", "item"):
+                t = [kind, None, None, None]
+        u = [tool[0] > 0.5, tool[2] > 0.5, round(tool[6], 3)] if tool is not None else None
+        return t, u
+
+    @staticmethod
+    def _same(a, b):
+        """Same kind of thing: same type/hard/woody, and a similar colour."""
+        if a is None or b is None:
+            return a is b
+        if a[:-1] != b[:-1]:
+            return False
+        if a[-1] is None or b[-1] is None:
+            return a[-1] is b[-1]
+        d = abs(a[-1] - b[-1]) % 1.0
+        return min(d, 1 - d) < 0.06
+
     def _remember_skill(self, act, target, tool, tname, toolname, y):
         step = act + (f" {tname}" if tname else "") + (f" with {toolname}" if toolname else "")
         self.recent = (self.recent + [step])[-3:]
+        if act in SKILL_ACTS:
+            t, u = self._coarse(target, tool)
+            self.recent_steps = (self.recent_steps + [{"act": act, "t": t, "tool": u}])[-3:]
         plain = act + (f" {self._plain(tname)}" if tname else "") + \
             (f" with {self._plain(toolname)}" if toolname else "")
         for name in SKILL_OUTCOMES:
@@ -425,8 +531,38 @@ class LearningBrain(Brain):
                 continue
             source = "copied from a book picture" if self._pattern(act, target, tool, name) in \
                 self.pictures else "his own discovery"
-            self.skills[key] = {"steps": list(self.recent), "times": 1, "from": source}
+            self.skills[key] = {"steps": list(self.recent), "times": 1, "from": source,
+                                "outcome": name, "recipe": self._recipe(),
+                                "used": 0, "worked": 0}
             self.word_news.append(("skill", f"saved a skill in his skill library: {key} ({source})"))
+
+    def _recipe(self):
+        """The step that did it, plus the grabs just before it that fetched its things."""
+        steps = list(self.recent_steps)
+        if not steps:
+            return []
+        last = steps[-1]
+        before = [s for s in steps[:-1] if s["act"] == "grab"]
+        return before + [last]
+
+    def _check_skill(self):
+        """Did the skill he just finished do what it did before?"""
+        key, self.plan_check = self.plan_check, None
+        y = getattr(self, "last_y", None)
+        if not key or key not in self.skills or y is None:
+            return
+        sk = self.skills[key]
+        if y[wm.OUTCOMES.index(sk["outcome"])] > 0.5:
+            sk["worked"] = sk.get("worked", 0) + 1
+            if sk["worked"] in (1, 10, 100):
+                self.word_news.append(("skill_worked", f"his skill worked on purpose "
+                                                       f"({sk['worked']}x): {key}"))
+        if y[wm.OUTCOMES.index("fire")] > 0.5:
+            self.fire_on_purpose += 1
+            if self.fire_on_purpose in (1, 2, 10):
+                extra = " (milestone: fire on purpose more than once)" if self.fire_on_purpose == 2 else ""
+                self.word_news.append(("milestone", f"made fire on purpose with a skill "
+                                                    f"({self.fire_on_purpose}x){extra}"))
 
     # ---------- words ----------
     def _words(self, action, target, obs):

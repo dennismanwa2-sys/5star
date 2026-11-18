@@ -307,3 +307,13 @@ Each entry: what Dennis asked → what was answered and why.
     Adam with her: 140 bad dreams vs 152 alone, similar word counts. Sharing hasn't
     happened yet (she rarely holds fruit at the moment Adam names it).
 
+44. Go ahead: skill reuse (roadmap item 4), aimed at the winter milestone.
+    → Skills keep a repeatable recipe; "use a skill" became one of his choices; he runs
+    its steps, skipping done ones, and senses each skill's track record. First version had
+    useless skills used hundreds of times (recipes ignored colour, so plain stones were
+    used instead of spark stones; junk steps like "eat" got saved). Fixed: colour-aware
+    matching and recipes = key step + the grabs that fetched its things.
+    Results: world 42 made fire on purpose 11 times (milestone reached day 231); best flash
+    skills work ~half the time. Two of four islands never discovered sparks. Winter still
+    not survived: next wall is staying by a fire and keeping it fed.
+

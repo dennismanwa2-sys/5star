@@ -81,7 +81,10 @@ can watch. Without it, it runs as fast as the laptop allows.
   then letters, sentences and finally the real text as he gets better at reading.
   `python -m sim add-listener` adds a simple rule-based bot that picks up words too.
 
-**Still to come:** saving working step-chains as skills, animals, other bots,
+- **Skills**: steps that made a flash, fire, a sharper edge or a glow are saved and can
+  be reused on purpose; his brain learns when that's worth it.
+
+**Still to come:** animals, other bots,
 digging, the canon event, and the moderator queue.
 
 ## Night schedule (Windows Task Scheduler)

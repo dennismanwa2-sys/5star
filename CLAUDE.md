@@ -207,11 +207,27 @@ Long-term goal: the main bot's knowledge can later move into a real-world body
   8–15 teacher reminders per world; first words read by sight on day 24 (world 5), reading
   level 2 there, level 1 elsewhere. No sentences or Faraday text yet.
 
+## Using skills (sim/learning.py)
+- A saved skill keeps a recipe in his own terms: the step that worked (act + kind of
+  thing: type, hard?, woody?, colour) plus the grabs just before it that fetched its things.
+- "Use a skill" is one of his choices whenever any of its steps can be done here. His
+  brain learns when that pays off (e.g. warmth when cold). It also senses each skill's
+  own track record (how often it worked when he used it). Once chosen, he does the steps
+  in order, skipping ones already done; if the last step can't be done, he gives up.
+- Colour matters when repeating (spark stones look different), not in skill names.
+- Logged: first use on purpose, when it works (1x/10x/100x), fire made on purpose
+  (milestone at 2x).
+- Results (Nov 18, 4 islands x 625 days): on world 42 he made fire on purpose 11 times
+  (milestone "fire on purpose more than once" reached on day 231); his best flash skills
+  work about half the time (47/98, 39/71). Worlds 5 and 2: never discovered sparks, so
+  no fire skills. No winter survived yet (longest life 75-95 days): making fire isn't
+  enough, he'd have to stay by it and keep it fed.
+
 ## Roadmap: smart before anyone else arrives
 1. World model + knowledge book (done, v1).
 2. Physics exams (done, v1) + the two books.
 3. Chemistry (done, v1). Not yet: something explosive, salt from sea water.
-4. Skill library: saving works (v1). Not yet: reusing a saved skill as one action.
+4. Skill library: saving and reusing (v1, see "Using skills" below).
 5. Talking and reading (v1, see above).
 6. Milestones before the second bot: survives a full year incl. winter, makes fire
    on purpose more than once, passes physics exams, has found a few reactions.

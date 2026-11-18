@@ -144,3 +144,43 @@ class ListenerRuleTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SkillReuseTests(unittest.TestCase):
+    def test_a_saved_skill_skips_done_steps_and_does_the_last_one(self):
+        w = World(9, 5, 5)
+        adam = Bot(w.new_id(), "Adam", 2, 2, is_main=True)
+        w.bots.append(adam)
+        adam.hands = [it.stone(w, True), it.stone(w, True)]     # already holding two stones
+        brain = LearningBrain()
+        hue = round(adam.hands[0]["hue"], 3)
+        brain.skills["a flash <- hit hard thing with hard thing"] = {
+            "steps": [], "times": 3, "from": "his own discovery", "outcome": "flash",
+            "used": 0, "worked": 0,
+            "recipe": [{"act": "grab", "t": ["item", True, False, hue], "tool": None},
+                       {"act": "hit", "t": ["hand", True, False, hue], "tool": [True, False, hue]}]}
+        obs = observe(w, adam)
+        cands = brain._candidates(obs, random.Random(1))
+        brain.plan = [dict(s) for s in brain.skills["a flash <- hit hard thing with hard thing"]["recipe"]]
+        brain.plan_key = "a flash <- hit hard thing with hard thing"
+        i = brain._next_step(cands)
+        self.assertEqual(cands[i][0][0], "hit")          # grab skipped: hands already full
+        self.assertEqual(brain.plan_check, brain.plan_key)
+
+    def test_skill_is_offered_only_where_it_can_be_done(self):
+        w = World(9, 5, 5)
+        adam = Bot(w.new_id(), "Adam", 2, 2, is_main=True)
+        w.bots.append(adam)
+        brain = LearningBrain()
+        brain.skills["x"] = {"steps": [], "times": 1, "from": "own", "outcome": "flash",
+                             "recipe": [{"act": "hit", "t": ["hand", True, False, 0.15],
+                                         "tool": [True, False, 0.15]}]}
+        obs = observe(w, adam)                            # empty hands: can't hit stone on stone
+        from sim.learning import _state
+        self.assertEqual(brain._skill_candidates(_state(obs), brain._candidates(obs)), [])
+        adam.hands = [it.stone(w, True), it.stone(w, True)]
+        obs = observe(w, adam)
+        self.assertEqual(len(brain._skill_candidates(_state(obs), brain._candidates(obs))), 1)
+        adam.hands = [it.stone(w, False), it.stone(w, False)]   # plain stones: other colour
+        obs = observe(w, adam)
+        self.assertEqual(brain._skill_candidates(_state(obs), brain._candidates(obs)), [])
