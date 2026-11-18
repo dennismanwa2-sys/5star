@@ -292,3 +292,18 @@ Each entry: what Dennis asked → what was answered and why.
     useful to him before trying again. Also seen: forgetting works (unused "clay"/"sand"
     faded to 0.00), and "grass"/"dirt" stretched to two kinds of things each.
 
+43. Add the comparison, then work on the listener.
+    → Correction to entry 42: one island isn't enough. Rerun here on 8 islands (20,000
+    ticks each), Adam alone vs with Eve: 152 vs 138 bad dreams in total; Eve made things
+    better on 5 islands, worse on 2 (seed 5, Dennis's island, was the worst case: 17 vs 48),
+    same on 1. Adding Eve only shifts the world's dice; that alone changed nothing.
+    Adam's first days shape his brain, so single comparisons can mislead.
+    Real problem: Eve died of thirst in ~10 days. Improved her rules: walk toward water
+    and food she sees; drink any fresh water and avoid water that looks like what made
+    her sick; remember where she drank; search in a straight line; rest when exhausted;
+    follow whoever is around; carry fruit when not hungry; share it when a nearby
+    creature names it; ask the teacher; warn (say the word) near things that hurt her.
+    Result: Eve lives 13-53 days on 7 of 8 islands (was 4-40), mostly dying of hunger now.
+    Adam with her: 140 bad dreams vs 152 alone, similar word counts. Sharing hasn't
+    happened yet (she rarely holds fruit at the moment Adam names it).
+

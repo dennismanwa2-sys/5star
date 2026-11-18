@@ -184,9 +184,14 @@ Long-term goal: the main bot's knowledge can later move into a real-world body
   at, repeats sounds that worked, goes toward/away from things whose words it linked to
   good/bad, drops a held thing when a nearby creature names it. Not in the world unless
   Dennis runs `python -m sim add-listener` (milestone: Adam first). The AI bot also hears.
-  Dennis's test (Nov 18, HISTORY 42): with Eve, Adam heard words 6-8x more but learned
-  the same 8 words, and had ~4x more bad dreams (37 vs 10 in 208 days). Keep the main
-  world Adam-only until the listener helps him more than it costs him.
+  Dennis's test (HISTORY 42) showed ~4x more bad dreams with Eve on one island, but over
+  8 islands (HISTORY 43) she's neutral to slightly helpful (138-140 vs 152 bad dreams).
+  Single-island comparisons mislead: compare over several islands.
+  Listener v2 rules: walks to water/food it sees, remembers where it drank, avoids water
+  that made it sick, searches in straight lines, rests when exhausted, follows others,
+  carries fruit, shares what a nearby creature names, asks the teacher, warns near
+  things that hurt it. Lives 13-53 days on most islands (dies of hunger). Sharing hasn't
+  happened yet in tests. Main world stays Adam-only for now (Dennis's milestone).
 - Skill library: when his own action makes a flash, fire, sharper edge, glow, or (with
   fire) a change, the steps are saved, named by kinds of things (no colours); marked
   "copied from a book picture" if a picture showed the same thing first.

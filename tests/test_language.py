@@ -116,5 +116,31 @@ class ListenerTests(unittest.TestCase):
         self.assertEqual(eve.brain.links["water"]["kind"], "water")
 
 
+class ListenerRuleTests(unittest.TestCase):
+    def _eve(self):
+        from sim.rulebrain import RuleBrain
+        w, adam = scene()
+        eve = Bot(w.new_id(), "Eve", 2, 3)
+        eve.brain = RuleBrain()
+        w.bots.append(eve)
+        return w, adam, eve
+
+    def test_thirsty_listener_drinks_water_in_reach(self):
+        w, adam, eve = self._eve()
+        eve.thirst = 0.2
+        act = eve.brain.decide(observe(w, eve), random.Random(1))
+        self.assertEqual(act[0], "eat")
+        self.assertEqual(reach(w, eve)[act[1] - 2][0], "water")
+
+    def test_listener_shares_what_a_nearby_creature_names(self):
+        w, adam, eve = self._eve()
+        fruit = it.fruit(w, False, w.safe_hue)
+        eve.hands = [fruit, None]
+        eve.brain._link("fruit", "item", _thing_desc("item", it.visible(fruit))[8:])
+        language.make_sound(w, 2, 2, adam.id, "fruit")
+        act = eve.brain.decide(observe(w, eve), random.Random(1))
+        self.assertEqual(act, ("drop", 0))
+
+
 if __name__ == "__main__":
     unittest.main()
