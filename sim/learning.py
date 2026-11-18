@@ -108,6 +108,32 @@ def _cos(ax, ay, bx, by):
     return (ax * bx + ay * by) / (la * lb)
 
 
+def action_parts(obs, action):
+    """What an action touches and what it's done with: (target, tool)."""
+    hands = obs["hands"]
+    targets = [("hand", hands[0]), ("hand", hands[1])] + [(r["type"], r["f"]) for r in obs["reach"]]
+    name = action[0]
+    if name == "hit":
+        t = action[2]
+        return (targets[t] if t < len(targets) else None), hands[action[1] % 2]
+    if name in ("grab", "eat", "drop"):
+        t = action[1]
+        return (targets[t] if t < len(targets) else None), None
+    if name == "combine":
+        return targets[0], hands[1]
+    return None, None
+
+
+def model_inputs(act, target, tool):
+    """What the guessing brain notices about an action."""
+    if act == "move" or not target:
+        tdesc = [0.0] * DESC
+    else:
+        kind, f = target
+        tdesc = _thing_desc(kind, f) if (kind != "hand" or f is not None) else [0.0] * DESC
+    return wm.inputs(tdesc, _item_desc(tool))
+
+
 class LearningBrain(Brain):
     kind = "learning"
 
@@ -325,15 +351,18 @@ class LearningBrain(Brain):
         self.pending = [feats, rewards, False]
 
     def _check_guess(self, act, target, tool, before, after):
-        if act == "move":
-            kind, tdesc = None, [0.0] * DESC
-        else:
-            kind, f = target if target else (None, None)
-            tdesc = _thing_desc(kind, f) if kind and (kind != "hand" or f is not None) \
-                else [0.0] * DESC
-        x = wm.inputs(tdesc, _item_desc(tool))
+        x = model_inputs(act, target, tool)
         y = wm.outcome(before, after)
         surprise = self.model.learn(act, x, y)
         tname = wm.describe(target[0], target[1]) if target else None
         self.news += self.model.record(act, tname, wm.describe("item", tool) if tool else None, y)
+        return surprise
+
+    def see_page(self, before, action, y):
+        """Looking at a picture in a book: like watching someone else do an experiment.
+        It learns from it the same way, and a surprising picture is interesting."""
+        target, tool = action_parts(before, action)
+        surprise = self.model.learn(action[0], model_inputs(action[0], target, tool), y)
+        if self.pending is not None:
+            self.pending[1][-1] += CURIOSITY_SCALE * 2.0 * surprise
         return surprise

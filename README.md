@@ -61,7 +61,13 @@ can watch. Without it, it runs as fast as the laptop allows.
   happen, then checks; surprises make him curious and stick harder. See what he has
   figured out with `python -m sim book` or in the viewer.
 
-**Still to come:** physics exams, chemistry, saving working step-chains as skills, animals, other bots,
+- **Physics exams** every 30 days: his predictions about never-seen things vs reality
+  (`python -m sim exams`).
+- **Two books** (Faraday's lectures on fire and forces) left where he often goes. He
+  can't read yet, so they show pictures of experiments while he holds them. Get the
+  text with `python -m sim fetch-books`.
+
+**Still to come:** chemistry, saving working step-chains as skills, animals, other bots,
 digging, the canon event, and the moderator queue.
 
 ## Night schedule (Windows Task Scheduler)

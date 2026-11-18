@@ -5,6 +5,7 @@ import os
 
 from .bots import apply_action, observe, reach, update_body, spawn_founder
 from .dreams import have_dream, update_fear
+from . import books, exams
 from .brains import make_brain
 from .world import World
 
@@ -18,6 +19,7 @@ def new_world(seed, size=96, brain="learning"):
 
 def step(world):
     world.step_world()
+    books.update(world)
     for bot in world.bots:
         if not bot.alive:
             continue
@@ -43,6 +45,8 @@ def step(world):
             world.log(f"{bot.name} now expects: {belief}", who=bot.id, kind="belief")
         if getattr(bot.brain, "news", None):
             bot.brain.news.clear()
+        books.read(world, bot)
+    exams.maybe_exam(world)
 
 
 def anyone_alive(world):

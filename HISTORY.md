@@ -231,3 +231,16 @@ Each entry: what Dennis asked → what was answered and why.
     on the laptop. Recommended staged hybrid: symbol action → Dennis names things →
     later TinyStories, seeded with his grounded words.
 
+39. Start phase 2 (physics exams). Find 2 books he can understand to get interested in
+    physics/chemistry; put them where he goes, never force him, move them if he misses
+    them. Are the memories stored? Could an AI bot be added to compete/learn from, and
+    could Adam persuade it to share outside info?
+    → Built exams (10 experiments with never-seen things, in a scratch world, every 30
+    days). Chose Faraday's Christmas lectures for young people (public domain): "The
+    Chemical History of a Candle" and "On the Various Forces of Nature". Adam can't read,
+    so books show pictures (experiments by this world's rules) while held; text kept
+    for later. Gutenberg was down for maintenance; `python -m sim fetch-books` gets the
+    text. Results: he picked up both books on all 3 worlds; exam scores 51–71 vs ~40
+    newborn. Memories: yes, everything is in the save file and survives bad dreams.
+    AI bot: possible (explained), added to open decisions.
+

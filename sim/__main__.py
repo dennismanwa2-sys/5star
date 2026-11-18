@@ -4,6 +4,8 @@
   python -m sim run [--ticks N] [--until 07:00] [--view] [--speed TPS]
   python -m sim story                         print the history log
   python -m sim book                          print Adam's knowledge book
+  python -m sim exams                         physics exam results
+  python -m sim fetch-books                   download the two books' text (Project Gutenberg)
 """
 import argparse
 import datetime
@@ -124,6 +126,41 @@ def cmd_book(args):
     return 0
 
 
+def cmd_exams(args):
+    world = engine.load(args.save)
+    if not world.exams:
+        print("No exams yet (the first one is on day 30).")
+        return 0
+    for e in world.exams:
+        print(f"day {e['day']:>5}  score {e['score']:>3}  (newborn {e['newborn']})")
+    print("Latest exam, question by question:")
+    for r in world.exams[-1]["rows"]:
+        print(f"  {r['words']:60} expected {r['expected']:.0%}  real {r['real']:.0%}")
+    return 0
+
+
+def cmd_fetch_books(args):
+    """Download the two books' text from Project Gutenberg (public domain)."""
+    import urllib.request
+    from . import books
+    os.makedirs(books.BOOK_DIR, exist_ok=True)
+    for key, b in books.BOOKS.items():
+        url = f"https://www.gutenberg.org/cache/epub/{b['gutenberg']}/pg{b['gutenberg']}.txt"
+        try:
+            with urllib.request.urlopen(url, timeout=60) as r:
+                text = r.read().decode("utf-8", "replace")
+        except OSError as e:
+            print(f"Couldn't download '{b['title']}': {e}")
+            continue
+        if b["title"].split()[-1].lower() not in text[:3000].lower():
+            print(f"Downloaded {url}, but it doesn't look like '{b['title']}'. Not saved.")
+            continue
+        with open(books.text_path(key), "w", encoding="utf-8") as f:
+            f.write(text)
+        print(f"Saved '{b['title']}' ({len(text)//1000} KB) to {books.text_path(key)}")
+    return 0
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="python -m sim")
     p.add_argument("--save", default=SAVE)
@@ -143,8 +180,11 @@ def main(argv=None):
     sub.add_parser("story")
     bk = sub.add_parser("book")
     bk.add_argument("--limit", type=int, default=40)
+    sub.add_parser("exams")
+    sub.add_parser("fetch-books")
     args = p.parse_args(argv)
-    return {"new": cmd_new, "run": cmd_run, "story": cmd_story, "book": cmd_book}[args.cmd](args)
+    return {"new": cmd_new, "run": cmd_run, "story": cmd_story, "book": cmd_book,
+            "exams": cmd_exams, "fetch-books": cmd_fetch_books}[args.cmd](args)
 
 
 if __name__ == "__main__":

@@ -59,6 +59,9 @@ class World:
         self.flashes = set()              # tiles with a spark this tick (anyone nearby sees it)
         self.bots = []
         self.history = []
+        self.exams = []                   # physics exam results (exams.py)
+        self.footsteps = {}               # where the main bot spends time (books.py)
+        self.books = {}                   # state of the two books (books.py)
         # Fruit colour per species differs every world, so the bot can't know
         # which colour is safe before it tries.
         self.safe_hue = 0.0
@@ -361,6 +364,7 @@ class World:
             "safe_hue": self.safe_hue, "poison_hue": self.poison_hue,
             "bots": [b.to_dict() for b in self.bots],
             "history": self.history,
+            "exams": self.exams, "footsteps": self.footsteps, "books": self.books,
         }
 
     @classmethod
@@ -377,4 +381,7 @@ class World:
         world.items = {int(k): v for k, v in d["items"].items()}
         world.fires = {int(k): v for k, v in d["fires"].items()}
         world.bots = [Bot.from_dict(b) for b in d["bots"]]
+        world.exams = d.get("exams", [])
+        world.footsteps = d.get("footsteps", {})
+        world.books = d.get("books", {})
         return world

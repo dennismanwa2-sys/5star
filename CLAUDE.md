@@ -106,10 +106,35 @@ Long-term goal: the main bot's knowledge can later move into a real-world body
 - Rivers carry pebbles (including spark stones) down from rocky land, so stones
   reach where he lives (a natural process, part of sim/water.py).
 
+## Physics exams (sim/exams.py, sim/experiments.py)
+- Every 30 sim days: 10 experiments with things he has never touched (new spark
+  stones, plain stones, dry vs wet grass, stick into fire, safe/poison fruit colours,
+  fresh vs sea water). His brain is asked what it expects (read only, never trained),
+  then each experiment runs 30x in a tiny scratch world to see what really happens.
+  The real world is never touched. Score 100 = expectations match reality; "newborn"
+  = a brain expecting nothing (about 40).
+- Results (Nov 18, 625 days, 3 worlds): scores 51–71 vs newborn ~40. Best: stick into
+  fire (expects 90–95%, real 100%), knapping (expects ~20%, real ~20%). Mistakes are
+  his own, e.g. expecting sparks to light WET grass (53%, real 0%).
+- `python -m sim exams` shows results.
+
+## The two books (sim/books.py): Dennis's deliberate exception
+- Michael Faraday, "The Chemical History of a Candle" (1861) and "On the Various
+  Forces of Nature" (1860): public-domain lectures for young people (Project Gutenberg;
+  ebook numbers 14474/14986 still to be confirmed by `python -m sim fetch-books`).
+- From day 3 each book is left on the spot he has walked on most lately. If he hasn't
+  picked it up within 3 days, it moves to another often-visited spot. Never forced.
+  Once picked up it's an ordinary thing: carry, drop, lose, or burn it.
+- He can't read yet, so he gets the PICTURES: while holding a book, every 4 ticks a page
+  shows an experiment from this world's rules on the book's topic; his brain learns
+  from watching it, and surprising pictures are interesting. The real text is kept
+  in books/*.txt for when he can read.
+- Results: he picked up both books on all 3 test worlds (day 3 to day 46). On one
+  world his spark prediction matched reality after he started looking at the forces book.
+
 ## Roadmap: smart before anyone else arrives
 1. World model + knowledge book (done, v1).
-2. Physics exams: new things he has never seen, his predictions checked first.
-   Run in a copy of the world (dream test) so the real world stays untouched.
+2. Physics exams (done, v1) + the two books.
 3. Chemistry: every material is made of a few hidden elements (this world's own
    periodic table, not Earth's). Heat, water and mixing change them by general rules
    (wood→charcoal, clay+fire→pottery, ore+charcoal+heat→metal, maybe something explosive).
@@ -228,6 +253,10 @@ The laptop is the limit, not the idea. Ways it could happen:
 - Do other bots ever get learning brains, and how (better hardware, taking turns,
   smart only when it matters, or the main bot sharing its brain)?
 - Should a rebellion leader get a learning brain switched on?
+- An AI-powered bot (borrowed brain, e.g. a Claude model) in the world to compete with
+  and learn from, told not to reveal outside knowledge. Adam might one day try to
+  persuade it (needs words first). Open: cost per call, how often it thinks, what it
+  may know, and whether a leak counts as a canon event.
 
 ## Terms (use these consistently)
 rule-based brain, learning brain, AI-powered brain, world rules, tick, time loop,

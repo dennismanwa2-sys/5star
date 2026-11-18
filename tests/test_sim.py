@@ -72,6 +72,33 @@ class WorldTests(unittest.TestCase):
         self.assertEqual(a.to_dict(), b.to_dict())
 
 
+class BooksAndExamsTests(unittest.TestCase):
+    def test_books_are_left_where_adam_goes_and_exams_run(self):
+        from sim import exams
+        w = engine.new_world(6)
+        for _ in range(4 * 96):
+            engine.step(w)
+        self.assertTrue(any(e["kind"] == "book" for e in w.history))
+        adam = w.bots[0]
+        result = exams.take_exam(w, adam)
+        self.assertEqual(len(result["rows"]), 10)
+        self.assertTrue(0 <= result["score"] <= 100)
+
+    def test_exam_does_not_change_his_brain_or_the_world(self):
+        from sim import exams
+        w = engine.new_world(8)
+        for _ in range(200):
+            engine.step(w)
+        adam = w.bots[0]
+        before_brain = adam.brain.to_dict()
+        before_world = w.to_dict()
+        exams.take_exam(w, adam)
+        w.exams.pop()
+        w.history.pop()
+        self.assertEqual(adam.brain.to_dict(), before_brain)
+        self.assertEqual(w.to_dict(), before_world)
+
+
 class RuleTests(unittest.TestCase):
     """Fire is not a button: it only happens through the world rules."""
 
