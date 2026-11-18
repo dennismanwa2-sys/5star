@@ -275,3 +275,20 @@ Each entry: what Dennis asked → what was answered and why.
     claude/zealous-cannon-hblnf3), nothing on his laptop yet; explained clone + setx
     ANTHROPIC_API_KEY on Windows.
 
+42. Should Dennis add the rule-based listener now? → Not in the main world yet; test first.
+    Dennis's own comparison on his laptop (island seed 5, 20,000 ticks ≈ 208 days, his
+    first runs; still on code from before the last fix, so the false "combine → sharper"
+    skill shows up in both):
+
+    |                         | With Eve (listener) | Adam alone |
+    |-------------------------|---------------------|------------|
+    | Bad dreams              | 37 (life 38)        | 10 (life 11) |
+    | Words learned           | 8                   | 8          |
+    | Heard "sea" / "water"   | 26 / 19             | 3 / 3      |
+    | Reading                 | level 2, 8 letters, 2 words read | level 2, 10 letters, 3 words read |
+
+    Eve spread words (Adam heard them 6-8x more), but he didn't learn more, and his body
+    failed almost 4x as often. Decision: keep the main world Adam-only; make the listener
+    useful to him before trying again. Also seen: forgetting works (unused "clay"/"sand"
+    faded to 0.00), and "grass"/"dirt" stretched to two kinds of things each.
+
