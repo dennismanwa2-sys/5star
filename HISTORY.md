@@ -329,3 +329,20 @@ Each entry: what Dennis asked → what was answered and why.
     Found a world-rule gap: he can't put fuel into a fire next to him, so fires can't be
     kept going.
 
+
+46. Dennis said yes: `drop` can take a target. Adam can put what he holds onto a thing
+    next to him (fire, bush, water, an item); in his own mind this is "put". New brain
+    block and world-model action ("put stick onto fire" in his book), usable in skills.
+    Plain drop still lands underfoot. The AI bot can do it too ("drop 0 3").
+    World rules decide the rest: a dry stick on a fire burns ~35 ticks and keeps it going
+    (fed every 30 ticks, a fire burned 1,500+ ticks; unfed it dies in ~15).
+    Bug found: the "fallen sticks rot" rule also removed sticks while they were burning.
+    Fixed: burning or hot things don't rot.
+    Results (4 islands x 625 days): he tries "put" ~1,000 times per island, but put
+    something onto a fire only 4 times (stones, island 42), never a stick. Fires are rare
+    and short, and he's almost never holding a stick next to one. Fire-on-purpose
+    milestone again on island 42 (day 135). Still no winter survived (longest 94-97 days;
+    cold is the main cause on all 4).
+    Also answered: the books are Faraday's "Chemical History of a Candle" and "Various
+    Forces of Nature". Gutenberg isn't the only source (Internet Archive, Wikisource,
+    mirrors); this cloud session can only reach gutenberg.org, Dennis's laptop can reach all.

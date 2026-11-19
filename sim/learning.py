@@ -42,7 +42,7 @@ STATE = 5                       # a little about its situation: bias, dark, sick
 BLOCKS = {"move": MOVE, "rest": 1, "drop": DESC, "combine": 2 * ITEM,
           "grab": DESC, "eat": DESC, "hit": DESC + ITEM,
           "ask": DESC + 1, "say": DESC + 1,       # new blocks go at the end (old saves still fit)
-          "skill": 15}
+          "skill": 15, "put": DESC + ITEM}
 SKILL_OUTCOMES = ("flash", "fire", "sharper", "lit", "changed")
 NEED_NAMES = ("hunger", "thirst", "warmth", "energy", "health")
 OUTCOME_KINDS = SKILL_OUTCOMES + NEED_NAMES          # what a skill can be "for"
@@ -52,7 +52,7 @@ PLACE_GAIN = (0.05, 0.05, 0.004, 0.05, 0.01)
 HELP_WINDOW = 24          # how long after using a skill he notices what it did for him
 COMBO_WINDOW = 8          # how soon after a skill a next step counts as part of a bigger one
 MAX_RECIPE = 6
-SKILL_ACTS = ("grab", "hit", "combine", "drop", "eat")   # steps a skill is made of
+SKILL_ACTS = ("grab", "hit", "combine", "drop", "eat", "put")   # steps a skill is made of
 NEW_WORD_JOY = 2.0                # hearing a brand-new word is interesting (curiosity)
 LEVEL_WORDS = {1: "started seeing words under the pictures",
                2: "started noticing that letter shapes go with sounds",
@@ -125,12 +125,20 @@ def _cos(ax, ay, bx, by):
     return (ax * bx + ay * by) / (la * lb)
 
 
+def act_name(action):
+    """His own name for an action: a drop onto something next to him is a "put"."""
+    return "put" if action[0] == "drop" and len(action) > 2 else action[0]
+
+
 def action_parts(obs, action):
     """What an action touches and what it's done with: (target, tool)."""
     hands = obs["hands"]
     targets = [("hand", hands[0]), ("hand", hands[1])] + [(r["type"], r["f"]) for r in obs["reach"]]
     name = action[0]
     if name == "hit":
+        t = action[2]
+        return (targets[t] if t < len(targets) else None), hands[action[1] % 2]
+    if name == "drop" and len(action) > 2:
         t = action[2]
         return (targets[t] if t < len(targets) else None), hands[action[1] % 2]
     if name in ("grab", "eat", "drop"):
@@ -294,6 +302,11 @@ class LearningBrain(Brain):
             if hands[h] is not None:
                 out.append((("drop", h), "hand", self._features("drop", st, descs[h]),
                             targets[h], None))
+                held = _item_desc(hands[h])
+                for t in range(2, len(targets)):            # put it onto a thing next to him
+                    if targets[t][0] not in ("ground", "bot"):
+                        out.append((("drop", h, t), targets[t][0],
+                                    self._features("put", st, descs[t] + held), targets[t], hands[h]))
         if hands[0] is not None and hands[1] is not None:
             out.append((("combine",), "hand",
                         self._features("combine", st, _item_desc(hands[0]) + _item_desc(hands[1])),
@@ -358,7 +371,7 @@ class LearningBrain(Brain):
     # ---------- using skills ----------
     def _match(self, step, cands):
         for i, c in enumerate(cands):
-            if c[0][0] != step["act"]:
+            if act_name(c[0]) != step["act"]:
                 continue
             t, u = self._coarse(c[3], c[4])
             if self._same(t, step["t"]) and self._same(u, step["tool"]):
@@ -466,7 +479,7 @@ class LearningBrain(Brain):
         rewards = [(obs["needs"][k] - before["needs"][k]) * 10 for k in range(NEEDS)]
         rewards.append(-(obs["fear"] - before["fear"]) * 10)
         # Guess vs reality: how surprised is it? Surprise feels interesting.
-        surprise = self._check_guess(action[0], target, tool, before, obs)
+        surprise = self._check_guess(act_name(action), target, tool, before, obs)
         new_words = self._words(action, target, obs)
         self._check_skill()
         self._track_skill()
@@ -624,7 +637,7 @@ class LearningBrain(Brain):
         key, left = self.after_skill
         self.after_skill = [key, left - 1] if left > 1 else None
         y = getattr(self, "last_y", None)
-        last = self.last[2][0] if self.last else None
+        last = act_name(self.last[2]) if self.last else None
         if y is None or last not in SKILL_ACTS or not self.recent_steps or key not in self.skills:
             return
         if self.skills[key].get("from", "").startswith("built from"):
@@ -682,12 +695,13 @@ class LearningBrain(Brain):
         experiment), and, once he's ready, words under it, sentences, or text.
         A surprising picture is interesting."""
         target, tool = action_parts(before, action)
-        surprise = self.model.learn(action[0], model_inputs(action[0], target, tool), y)
+        act = act_name(action)
+        surprise = self.model.learn(act, model_inputs(act, target, tool), y)
         if self.pending is not None:
             self.pending[1][-1] += CURIOSITY_SCALE * 2.0 * surprise
         for name in SKILL_OUTCOMES:
             if y[wm.OUTCOMES.index(name)] > 0.5:
-                pat = self._pattern(action[0], target, tool, name)
+                pat = self._pattern(act, target, tool, name)
                 if pat not in self.pictures:
                     self.pictures = (self.pictures + [pat])[-50:]
         if page:

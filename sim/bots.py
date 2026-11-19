@@ -255,11 +255,19 @@ def apply_action(world, bot, action):
             first(world, bot, "dug", "scooped up a handful of ground.")
 
     elif name == "drop":
+        # Drop what's in a hand: on his own spot, or (with a target) onto/into a
+        # thing next to him, e.g. a fire, a bush, water. Where it lands, the world
+        # rules take over (a dry stick on a fire burns and keeps the fire going).
         h = action[1] % 2
         item = bot.hands[h]
         if item:
+            tile = world.idx(bot.x, bot.y)
+            if len(action) > 2:
+                tgt = _target(bot, things, action[2])
+                if tgt is not None and tgt[0] != "hand":
+                    tile = tgt[1]
             bot.hands[h] = None
-            world.add_item(world.idx(bot.x, bot.y), item)
+            world.add_item(tile, item)
 
     elif name == "hit":
         bot.energy -= 0.003      # hitting is hard work

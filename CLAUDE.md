@@ -234,6 +234,10 @@ Long-term goal: the main bot's knowledge can later move into a real-world body
   4 islands (42 on day 45, 5 on day 579). Still no winter survived; cold is the top cause.
   World-rule limit noticed: there's no way to put fuel INTO a fire next to him (dropping
   goes on his own tile; standing in fire burns him), so he can't keep a fire going.
+- Put (Nov 19): `drop` takes an optional target, so he can put a held thing onto a fire,
+  bush, water or item next to him ("put" in his brain, book and skills). A stick on a fire
+  burns ~35 ticks and keeps it going; burning things no longer rot. Results (4 islands):
+  ~1,000 puts per island but only 4 onto a fire, never a stick; no winter survived yet.
 
 ## Roadmap: smart before anyone else arrives
 1. World model + knowledge book (done, v1).
@@ -255,7 +259,8 @@ Long-term goal: the main bot's knowledge can later move into a real-world body
 
 ## Skills (how the bot "rewrites its own code")
 - Learning brain: rewrites itself by adjusting its internal numbers as it learns.
-- Basic actions given to every bot: move, grab, hit, drop, combine, eat, rest, say, ask
+- Basic actions given to every bot: move, grab, hit, drop (optionally onto a thing next to
+  it), combine, eat, rest, say, ask
   (hear is a sense: words said nearby show up in what a bot perceives).
 - When a set of steps works, the bot saves it as a skill in its skill library, e.g.
   makeFire = grab rock → grab rock → hit together near dry grass

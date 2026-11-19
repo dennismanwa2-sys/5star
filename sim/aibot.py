@@ -65,7 +65,7 @@ ACT_TOOL = {
     "name": "act",
     "description": (
         "Choose what to do next. `plan` is up to 8 steps, each one of: "
-        "'move N|NE|E|SE|S|SW|W|NW', 'grab <number>', 'drop <hand 0|1>', "
+        "'move N|NE|E|SE|S|SW|W|NW', 'grab <number>', 'drop <hand 0|1>', 'drop <hand 0|1> <number>' (onto that thing), "
         "'hit <hand 0|1> <number>', 'combine', 'eat <number>', 'rest'. "
         "Numbers refer to the numbered list in the description (0 and 1 are your hands). "
         "After any move the numbered list is out of date, so put moves after the other "
@@ -148,6 +148,8 @@ def parse_step(text, n_targets):
             return ("grab", int(parts[1]))
         if name == "drop" and len(parts) == 2 and parts[1] in ("0", "1"):
             return ("drop", int(parts[1]))
+        if name == "drop" and len(parts) == 3 and parts[1] in ("0", "1") and 2 <= int(parts[2]) < n_targets:
+            return ("drop", int(parts[1]), int(parts[2]))
         if name == "hit" and len(parts) == 3 and parts[1] in ("0", "1") and 0 <= int(parts[2]) < n_targets:
             return ("hit", int(parts[1]), int(parts[2]))
         if name == "eat" and len(parts) == 2 and 0 <= int(parts[1]) < n_targets:

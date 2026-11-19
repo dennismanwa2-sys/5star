@@ -357,7 +357,8 @@ class World:
                 if soak:
                     chemistry.weather(item, wet)
                     # Dead plant stuff lying around slowly rots away (about 2 months).
-                    if item["was"] in ("stick", "grass") and r.random() < 1 / 240:
+                    if (item["was"] in ("stick", "grass") and item["lit"] <= 0 and item["heat"] < 60
+                            and r.random() < 1 / 240):     # (burning or hot things don't rot)
                         self.remove_item(i, item)
                         continue
                 if fire is None and item["lit"] <= 0 and item["heat"] < 40:

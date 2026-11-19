@@ -21,7 +21,8 @@ Dennis: "hit hard orange thing with hard orange thing -> a flash (40%, tried 52x
 """
 import math
 
-ACTS = ("move", "rest", "drop", "combine", "grab", "eat", "hit", "say", "ask")
+ACTS = ("move", "rest", "drop", "combine", "grab", "eat", "hit", "say", "ask", "put")
+# "put" = drop a held thing onto a thing next to him (drop with a target)
 OUTCOMES = ("held", "appeared", "vanished", "flash", "fire", "sharper", "lit", "sick", "changed",
             "heard", "hunger", "thirst", "warmth", "energy", "health")
 BINARY = 10                      # the first 10 outcomes are yes/no, the rest are amounts
@@ -236,6 +237,8 @@ class WorldModel:
             key += " " + target
         if act in ("hit", "combine"):
             key += " with " + (tool or "bare hand")
+        if act == "put":
+            key = f"put {tool or 'nothing'} onto {target or 'nothing'}"
         e = self.book.get(key)
         if e is None:
             e = self.book[key] = {"n": 0, "c": [0] * BINARY, "d": [0.0] * 5}

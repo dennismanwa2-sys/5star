@@ -18,10 +18,11 @@ REPEATS = 30
 
 
 def _expected(brain, before, action, key):
-    from .learning import action_parts, model_inputs
+    from .learning import act_name, action_parts, model_inputs
     target, tool = action_parts(before, action)
-    x = model_inputs(action[0], target, tool)
-    return brain.model.predict(action[0], x)[wm.OUTCOMES.index(key)]
+    act = act_name(action)
+    x = model_inputs(act, target, tool)
+    return brain.model.predict(act, x)[wm.OUTCOMES.index(key)]
 
 
 def take_exam(world, bot):

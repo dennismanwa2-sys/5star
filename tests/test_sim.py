@@ -147,3 +147,60 @@ class RuleTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PutTests(unittest.TestCase):
+    """drop with a target: put a held thing onto a thing next to him."""
+
+    def _world_with_fire(self):
+        w = engine.new_world(7, 48, "learning")
+        a = w.bots[0]
+        w.weather = "clear"
+        i = w.idx(a.x + 1, a.y)
+        w.fires[i] = 0.3
+        return w, a, i
+
+    def _fire_index(self, w, a):
+        return [r[0] for r in reach(w, a)].index("fire") + 2
+
+    def test_drop_onto_a_fire_lands_on_the_fire(self):
+        w, a, i = self._world_with_fire()
+        stick = items.stick(w, 1.0)
+        a.hands[0] = stick
+        apply_action(w, a, ("drop", 0, self._fire_index(w, a)))
+        self.assertIsNone(a.hands[0])
+        self.assertIn(stick, w.items[i])
+
+    def test_plain_drop_still_lands_underfoot(self):
+        w, a, _ = self._world_with_fire()
+        stick = items.stick(w, 1.0)
+        a.hands[1] = stick
+        apply_action(w, a, ("drop", 1))
+        self.assertIn(stick, w.items[w.idx(a.x, a.y)])
+
+    def test_feeding_sticks_keeps_a_fire_going(self):
+        w, a, i = self._world_with_fire()
+        for t in range(600):
+            if t % 30 == 0:
+                a.hands[0] = items.stick(w, 1.0)
+                apply_action(w, a, ("drop", 0, self._fire_index(w, a)))
+            w._fires(w.rng)
+            w._items()
+            w.weather = "clear"
+        self.assertIn(i, w.fires)
+
+    def test_unfed_fire_goes_out(self):
+        w, a, i = self._world_with_fire()
+        for _ in range(100):
+            w._fires(w.rng)
+            w._items()
+            w.weather = "clear"
+        self.assertNotIn(i, w.fires)
+
+    def test_learning_brain_can_choose_to_put(self):
+        from sim.bots import observe
+        w, a, _ = self._world_with_fire()
+        a.hands[0] = items.stick(w, 1.0)
+        from sim.learning import LearningBrain
+        acts = [c[0] for c in LearningBrain()._candidates(observe(w, a), w.rng)]
+        self.assertIn(("drop", 0, self._fire_index(w, a)), acts)
