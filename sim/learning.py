@@ -42,7 +42,8 @@ STATE = 5                       # a little about its situation: bias, dark, sick
 BLOCKS = {"move": MOVE, "rest": 1, "drop": DESC, "combine": 2 * ITEM,
           "grab": DESC, "eat": DESC, "hit": DESC + ITEM,
           "ask": DESC + 1, "say": DESC + 1,       # new blocks go at the end (old saves still fit)
-          "skill": 15, "put": DESC + ITEM}
+          "skill": 15, "put": DESC + ITEM,
+          "expect": 7}                            # his own guess of what an action will do
 SKILL_OUTCOMES = ("flash", "fire", "sharper", "lit", "changed")
 NEED_NAMES = ("hunger", "thirst", "warmth", "energy", "health")
 OUTCOME_KINDS = SKILL_OUTCOMES + NEED_NAMES          # what a skill can be "for"
@@ -288,6 +289,7 @@ class LearningBrain(Brain):
 
     def _candidates(self, obs, rng=None):
         """Every action it could take now: (action, target type, features, target, tool)."""
+        self._expect_cache = {}
         st = _state(obs)
         reach = obs["reach"]
         hands = obs["hands"]
@@ -340,7 +342,35 @@ class LearningBrain(Brain):
             if recalled:
                 out.append((("say", recalled[0], t), targets[t][0],
                             self._features("say", st, descs[t] + [strength]), targets[t], None))
-        return out
+        return [self._with_expectation(c) for c in out]
+
+    EXPECT = ("sick", "fire", "hunger", "thirst", "warmth", "energy", "health")
+    _EXPECT_IDX = None
+
+    def _with_expectation(self, c):
+        """Add what his own world model guesses this action will do (feel sick, a fire,
+        each need better/worse) as one more sense. Only his own learned guesses; this
+        lets a consequence that comes later (sickness, warmth) count when choosing."""
+        action, ttype, feats, target, tool = c
+        if action[0] in ("say", "ask"):
+            return c
+        if LearningBrain._EXPECT_IDX is None:
+            LearningBrain._EXPECT_IDX = [wm.OUTCOMES.index(n) for n in LearningBrain.EXPECT]
+        act = act_name(action)
+        key = (act, ttype, id(target[1]) if target else None, id(tool))
+        cache = self._expect_cache
+        p = cache.get(key)
+        if p is None:
+            x = model_inputs(act, target, tool)
+            w = self.model.w[act]
+            p = []
+            for k in LearningBrain._EXPECT_IDX:
+                z = sum(w[k][i] * v for i, v in x)
+                p.append(wm._sig(z) if k < wm.BINARY else max(-1.0, min(1.0, z)))
+            cache[key] = p
+        off = OFFSETS["expect"]
+        extra = [(off + j, v) for j, v in enumerate(p) if abs(v) > 0.02]
+        return (action, ttype, feats + extra, target, tool)
 
     # ---------- learning ----------
     def _learn(self, k, feats, target, terminal):
