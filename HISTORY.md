@@ -360,3 +360,19 @@ Each entry: what Dennis asked → what was answered and why.
     the lighthouse lecture, ~33,600 words. Preface, notes, catalogue left out.
     Bug found while cleaning: removing a page header also deleted the paragraph after
     it; fixed before saving.
+
+48. Test world for fire (tools/fire_test.py, test only): 30 dry sticks kept near where
+    his life began + a lightning fire there about every 2 days. 4 islands x 625 days,
+    normal vs fire-rich. He spent up to 4x more hours by fires (once 64 h straight) but
+    fed sticks to a fire 0-2 times and never got through winter.
+    Found why: a fire next to him only added ~6 degrees, so on a winter night (-8) it was
+    still -2 beside the fire: no warmth at all. Dennis approved: fires now add ~+25 next
+    to one, ~+12-17 two steps away (FIRE_HEAT). Also a bug: a lightning fire right after
+    a step got saved as a skill "a fire starts <- move"; walking/resting/talking can't be
+    skill steps now.
+    Rerun with warm fires: still no winter survived (longest 93-97 days), sticks onto a
+    fire 0-1 per island, longest stay by a fire 7-17 h. So the world now makes it
+    possible; his brain doesn't find it. Fire-rich islands also had more sickness deaths
+    (not yet explained).
+    Also built `python -m sim ready` (Dennis's 7-check readiness list; a sim year is 120
+    days, words.json has 19 words so the word mark is 12+). Now: 0 of 7.
