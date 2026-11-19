@@ -357,6 +357,40 @@ The laptop is the limit, not the idea. Ways it could happen:
        few nights on CPU. The stories are GPT-written, so that knowledge is "given".
   - Speech from audio isn't realistic on this laptop: use text symbols.
 
+## From reading to building: the internet, technology and machines (plan, Nov 19)
+Dennis's goal: Adam should come to understand how technology and computers (Turing
+machines) work, WITHOUT learning about the modern world yet, and use that knowledge
+to build basic things in his own world.
+- Order: survive winter -> bigger brain (a real neural network) -> reading real text
+  (curriculum) -> a curated library with browsing abilities -> mechanism world rules +
+  place/connect actions -> he builds things -> writing code via the moderator queue.
+- Browsing = abilities, not explanations: basic actions like open page, read, scroll,
+  follow link, search, go back. He finds out what they do by trying. Text first (the
+  words of a page), not screen pictures.
+- Decided: a curated library first, not the open internet. An offline folder of pages
+  Dennis approves (e.g. Simple Wikipedia on levers, gears, water power, switches, logic,
+  binary numbers, Turing machines). No modern life, news, people. The real internet
+  only later, if ever, behind a whitelist. (Settles the internet-filter decision for now.)
+- His world needs parts to build with, as general world rules of its own (not a copy of
+  Minecraft): water channels that can be blocked/opened, things that push or tip other
+  things, metal that carries a spark, simple on/off states. From these, logic can be
+  built (two open gates -> water flows = an AND gate), then counters, then a simple
+  machine. New basic actions: place (a thing stays on a tile) and connect (join two).
+- The science loop: he reads a claim ("a lever lifts heavy things"), his world model
+  predicts what should happen, he tests it in his world, and what works becomes his.
+  Same as the book pictures, but with words.
+- What counts as understanding: building a working machine in his own world from what
+  he read. Repeating words ("a Turing machine reads and writes symbols on a tape") is
+  not understanding; a parrot can do that. Building proves it: he'd have to know what
+  the parts DO, connect them right, predict what the machine will do before running it,
+  and fix it when it fails. His world's parts aren't the ones in the text (no tape, no
+  electronics), so he can't copy; he must carry the idea over to different materials.
+  The world rules check the result without anyone grading him: if it counts, it counts.
+  That's how engineers show they understand something, and it's testable (e.g. a
+  machine that adds two numbers). Realistic: simple mechanisms and logic gates. Long
+  shot: understanding Turing machines in the abstract.
+- Real code he writes (new things in his world) always goes to Dennis's moderator queue.
+
 ## Open decisions
 - Main bot lifespan: never ages, or its brain passes into a chosen kid when its body dies?
   (Partly decided: body failure is a bad dream and it wakes with the same brain.
@@ -367,6 +401,7 @@ The laptop is the limit, not the idea. Ways it could happen:
 - Keep vs share: Dennis leans toward the main bot keeping the knowledge and ruling.
   Undecided whether that's set by Dennis or left for the bot to choose.
 - What the internet filter allows (science/how things work vs history/politics/culture).
+  For now: a curated library of science/how-things-work pages, no modern world (see above).
 - Do other bots ever get learning brains, and how (better hardware, taking turns,
   smart only when it matters, or the main bot sharing its brain)?
 - Should a rebellion leader get a learning brain switched on?
