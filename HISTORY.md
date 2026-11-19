@@ -346,3 +346,17 @@ Each entry: what Dennis asked → what was answered and why.
     Also answered: the books are Faraday's "Chemical History of a Candle" and "Various
     Forces of Nature". Gutenberg isn't the only source (Internet Archive, Wikisource,
     mirrors); this cloud session can only reach gutenberg.org, Dennis's laptop can reach all.
+
+47. The book texts. Gutenberg stayed down, so Dennis put his own copies in Google Drive.
+    Candle: a 200-page PDF of the Hammack & DeCoste 2016 edition (5 lectures, lightly
+    modernised, plus modern lecture guides and teaching material). Kept only Faraday's
+    lectures (~14,400 words); the guides were left out because they explain things with
+    modern chemistry (molecules) the book shouldn't hand Adam.
+    Forces: 240 page photos of the 1894 Chatto & Windus edition. Too big for the Drive
+    download (11.4 MB > 10 MB), so Dennis split it in two on his laptop (pypdf).
+    Installed Tesseract OCR (Dennis: "in case we need it later"), read every page,
+    assembled paragraphs from word positions, fixed ~100 misread italic words and the
+    drop-capital lecture openings, checked pages against the photos. Six lectures +
+    the lighthouse lecture, ~33,600 words. Preface, notes, catalogue left out.
+    Bug found while cleaning: removing a page header also deleted the paragraph after
+    it; fixed before saving.

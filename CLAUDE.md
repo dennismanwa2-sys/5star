@@ -120,8 +120,11 @@ Long-term goal: the main bot's knowledge can later move into a real-world body
 
 ## The two books (sim/books.py): Dennis's deliberate exception
 - Michael Faraday, "The Chemical History of a Candle" (1861) and "On the Various
-  Forces of Nature" (1860): public-domain lectures for young people (Project Gutenberg;
-  ebook numbers 14474/14986 still to be confirmed by `python -m sim fetch-books`).
+  Forces of Nature" (1860): lectures for young people. Texts (Nov 19) come from Dennis's
+  own copies, not Gutenberg: candle = his PDF (Hammack & DeCoste 2016 edition; only
+  Faraday's 5 lectures kept, not their modern guides, which teach modern chemistry);
+  forces = his 240 page photos of the 1894 edition, read with Tesseract OCR (6 lectures
+  + lighthouse lecture; ~33,600 words). See books/README.md, tools/book_ocr.
 - From day 3 each book is left on the spot he has walked on most lately. If he hasn't
   picked it up within 3 days, it moves to another often-visited spot. Never forced.
   Once picked up it's an ordinary thing: carry, drop, lose, or burn it.
