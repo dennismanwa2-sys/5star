@@ -64,20 +64,8 @@ HEADS = ("hunger", "thirst", "warmth", "energy", "health", "calm", "curiosity")
 MEMORY_PER_NEED = 8
 GAMMA = 0.95
 LAMBDA = 0.9                    # how far back along its recent path credit flows
-# Some feelings play out over hours, not minutes: being warm by a fire all night, or
-# feeling sick long after drinking sea water. Those heads look further ahead (about a
-# day instead of a few hours) and credit further back. Their rewards are scaled so
-# their guesses stay the same size as the other heads'.
-LONG_HEADS = {"warmth": (0.99, 0.97), "health": (0.99, 0.97)}
 LEARN_RATE = 0.2
 ALPHA = LEARN_RATE * (1 - GAMMA * LAMBDA)
-_GL = {"gamma": [], "lam": [], "alpha": [], "scale": []}
-for _h in HEADS:
-    _g, _l = LONG_HEADS.get(_h, (GAMMA, LAMBDA))
-    _GL["gamma"].append(_g)
-    _GL["lam"].append(_l)
-    _GL["alpha"].append(LEARN_RATE * (1 - _g * _l))
-    _GL["scale"].append((1 - _g) / (1 - GAMMA))   # same-size guesses as the short heads
 CURIOSITY_SCALE = 0.2
 
 OFFSETS = {}
@@ -364,8 +352,8 @@ class LearningBrain(Brain):
         w, trace = self.w[k], self.trace[k]
         err = target - self._dot(w, feats)
         norm = sum(v * v for _, v in feats) or 1.0
-        step = max(-1.0, min(1.0, _GL["alpha"][k] * err / norm))
-        decay = _GL["gamma"][k] * _GL["lam"][k]
+        step = max(-1.0, min(1.0, ALPHA * err / norm))
+        decay = GAMMA * LAMBDA
         for i in list(trace):
             t = trace[i] * decay
             if -0.02 < t < 0.02:
@@ -452,7 +440,7 @@ class LearningBrain(Brain):
             # (not the best imaginable one, which makes guesses inflate).
             feats, rewards, terminal = self.pending
             for k in range(len(HEADS)):
-                self._learn(k, feats, _GL["scale"][k] * rewards[k] + _GL["gamma"][k] * q[k][a], False)
+                self._learn(k, feats, rewards[k] + GAMMA * q[k][a], False)
             self.pending = None
         action, ttype, feats, target, tool = cands[a]
         if action[0] == "skill":
