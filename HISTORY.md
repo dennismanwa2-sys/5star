@@ -376,3 +376,12 @@ Each entry: what Dennis asked → what was answered and why.
     (not yet explained).
     Also built `python -m sim ready` (Dennis's 7-check readiness list; a sim year is 120
     days, words.json has 19 words so the word mark is 12+). Now: 0 of 7.
+
+49. Sickness check: the "sickness" bad dreams are mostly sea water. On a fire-rich island
+    he drank salt water ~330 times in 300 days: a sip helps thirst a little at once, the
+    sickness hurts slowly over 20 ticks, so his brain barely links them. Same root
+    problem as fire: consequences that come later.
+    Option 1 tried: warmth and health feelings look ~a day ahead (gamma 0.99, lambda 0.97,
+    rewards scaled to keep guesses the same size). Result (4 islands x 625 days): worse.
+    More bad dreams on most islands (normal world 47-88 vs 43-49 before), more sickness,
+    no sticks put on fires, no winter survived. Reverted.
