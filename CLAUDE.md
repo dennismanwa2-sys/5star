@@ -358,6 +358,51 @@ The laptop is the limit, not the idea. Ways it could happen:
        few nights on CPU. The stories are GPT-written, so that knowledge is "given".
   - Speech from audio isn't realistic on this laptop: use text symbols.
 
+## How we help Adam (Nov 19, Dennis decided)
+No human ever figured out winter alone: evolution gave us instincts and other people
+taught us. Adam has neither, so he gets help, but only the kinds that keep his
+discoveries his own.
+| Help | Allowed? |
+|---|---|
+| Abilities (e.g. shelter, wrapping, digging in, storing food) | Yes: he still finds out what's useful |
+| How his brain learns (memory, curiosity, aftermath memory) | Yes: like evolution giving a better brain |
+| Shaping his world (training island, winters that grow with him) | Yes: like a parent picking a safe place to learn |
+| Instincts (a pull, e.g. when cold, warm spots pull at him a little) | Only if he's still stuck after the "yes" steps; a pull, never a plan |
+| Demonstrations (the teacher shows e.g. a stick going onto a fire, like a book picture) | Only if he's still stuck after the "yes" steps; copying is his choice |
+| Scripts ("when winter comes, build a fire and feed it") | No |
+| Pasting knowledge into his brain | No |
+- Winter plan (in order): 1 aftermath memory (after a specific event, e.g. he got sick
+  or the fire next to him grew, track how he feels over ~12 hours and learn what that
+  event is worth); 2 winter abilities (shelter, wrapping, storing, digging in);
+  3 a training island whose winters start mild and get harder each time he survives
+  one (colder, then snow, then fog that shrinks his view, then snow hiding food); never
+  harder than he can just about handle; 4 move the trained brain (it's a file) into the
+  main world and check with `python -m sim ready`.
+- Making winter harder before he can survive it only adds bad dreams, not learning.
+
+## North star: Adam's real-world home (far future, Dennis's idea, Nov 19)
+- Adam doesn't need the internet to run: he's a Python program and his brain is a file
+  (saves/world.json.gz). Offline is fine. The internet is only for git, Nova, downloads.
+- Devices: one machine hosts him (laptop now; later maybe a small always-on computer).
+  Other devices (iPhone, iPad, other laptops) look at him through the viewer over home
+  Wi-Fi (needs a change: the viewer only answers on the host now). AirPods can't run
+  him. One brain in one place; copies on every device would drift into different Adams.
+- What a real AI needs to "survive": power, its brain file kept safe (backups; losing
+  the file is his real death), a healthy machine (not overheating, disk not full).
+  Sim-to-real idea: later map sim needs onto real ones (battery = hunger, temperature
+  = warmth, disk errors = sickness).
+- The goal: once he knows enough physics and chemistry, he DESIGNS a home for himself
+  (e.g. solar-powered), lists every way it can fail and how to repair it, and other AI
+  bots review his finished design.
+- Internet access is earned by passing tests, read-only. He searches for things that
+  contradict his thinking and works out why he's wrong; he should be almost never wrong
+  before this stage.
+- Firm line: he designs, Dennis builds. Adam never moves, copies or hosts himself.
+  Where he lives, and anything that reaches the real world, goes through Dennis's
+  moderator queue. (An AI that finds its own hardware and copies itself onto it is
+  exactly what nobody could check or stop anymore.)
+- Realistic: very far away (today he can't survive a winter).
+
 ## From reading to building: the internet, technology and machines (plan, Nov 19)
 Dennis's goal: Adam should come to understand how technology and computers (Turing
 machines) work, WITHOUT learning about the modern world yet, and use that knowledge
