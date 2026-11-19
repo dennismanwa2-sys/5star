@@ -52,7 +52,8 @@ BLOCKS = {"move": MOVE, "rest": 1, "drop": DESC, "combine": 2 * ITEM,
           "grab": DESC, "eat": DESC, "hit": DESC + ITEM,
           "ask": DESC + 1, "say": DESC + 1,       # new blocks go at the end (old saves still fit)
           "skill": 15, "put": DESC + ITEM,
-          "expect": 7}                            # his own guess of what an action will do
+          "expect": 7, "wear": DESC,
+          "worn": 3}                              # what he's wearing: something?, dry?, soft?                            # his own guess of what an action will do
 SKILL_OUTCOMES = ("flash", "fire", "sharper", "lit", "changed")
 NEED_NAMES = ("hunger", "thirst", "warmth", "energy", "health")
 OUTCOME_KINDS = SKILL_OUTCOMES + NEED_NAMES          # what a skill can be "for"
@@ -148,6 +149,9 @@ def action_parts(obs, action):
     if name == "hit":
         t = action[2]
         return (targets[t] if t < len(targets) else None), hands[action[1] % 2]
+    if name == "wear":
+        t = action[1] % 2
+        return targets[t], None
     if name == "drop" and len(action) > 2:
         t = action[2]
         return (targets[t] if t < len(targets) else None), hands[action[1] % 2]
@@ -361,6 +365,14 @@ class LearningBrain(Brain):
             if recalled:
                 out.append((("say", recalled[0], t), targets[t][0],
                             self._features("say", st, descs[t] + [strength]), targets[t], None))
+        for h in (0, 1):
+            if hands[h] is not None:
+                out.append((("wear", h), "hand", self._features("wear", st, descs[h]), targets[h], None))
+        worn = obs.get("worn")
+        if worn is not None:
+            off = OFFSETS["worn"]
+            extra = [(off, 1.0), (off + 1, worn[3]), (off + 2, 1.0 - worn[0])]   # dry, soft
+            out = [(a, t, f + extra, tg, tl) for a, t, f, tg, tl in out]
         return [self._with_expectation(c) for c in out]
 
     EXPECT = ("sick", "fire", "hunger", "thirst", "warmth", "energy", "health")

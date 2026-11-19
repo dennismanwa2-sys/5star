@@ -10,7 +10,11 @@ TICKS_PER_DAY = 96            # one tick = 15 minutes
 DAYS_PER_SEASON = 30
 SEASONS = ("spring", "summer", "autumn", "winter")
 SEASON_TEMP = (14.0, 25.0, 11.0, -2.0)
-FIRE_HEAT = 50.0              # degrees on the fire's own tile; less with distance
+FIRE_HEAT = 50.0
+WIND_CHILL = 4.0              # cold wind on open ground below 10 degrees (more in storms)
+HOLLOW_AT = 5                 # a spot scooped this many times is a hollow (out of the wind)
+HOLLOW_WARMTH = 3.0           # a hollow is this much warmer
+COLD_STORE = 5.0              # below this, fruit lying around ages 4x slower              # degrees on the fire's own tile; less with distance
 
 # Ground types
 OCEAN, LAKE, RIVER, SAND, SOIL, CLAY, ROCK = range(7)
@@ -66,6 +70,7 @@ class World:
         self.footsteps = {}               # where the main bot spends time (books.py)
         self.books = {}                   # state of the two books (books.py)
         self.chem_firsts = []             # materials that have existed (chemistry.py)
+        self.dug = {}                     # tile index -> how many times it was scooped
         self.sounds = []                  # words said this tick (language.py)
         self.teacher = {}                 # the teacher's record per learner (language.py)
         self.glyphs = {}                  # this world's letter shapes (language.py)
@@ -139,6 +144,27 @@ class World:
         if self.ground[i] in WATER:
             t -= 2.0
         return t
+
+    def hollow(self, i):
+        return self.dug.get(i, 0) >= HOLLOW_AT
+
+    def wind_chill(self, x, y):
+        """Cold wind on open ground. Things lying on the 4 tiles around (sticks, stones,
+        lumps: anything solid) block it, one side each; a hollow is out of the wind."""
+        i = self.idx(x, y)
+        if self.hollow(i):
+            return 0.0
+        air = self.temperature(i)
+        if air >= 10:
+            return 0.0
+        chill = WIND_CHILL + (3.0 if self.weather == "storm" else 0.0)
+        sides = 0
+        for dx, dy in DIRS4:
+            if self.inside(x + dx, y + dy):
+                if any(t["hard"] > 0.2 or t["length"] > 0.5
+                       for t in self.items.get(self.idx(x + dx, y + dy), [])):
+                    sides += 1
+        return chill * (1 - sides / 4)
 
     def heat_near(self, x, y, radius=2):
         """How much warmer a fire makes it nearby: about +25 degrees right next to one,
@@ -268,6 +294,7 @@ class World:
         self._plants(r)
         self._fires(r)
         self._items()
+        self._settle_ground()
 
     def _weather(self):
         r = self.rng
@@ -347,6 +374,13 @@ class World:
             else:
                 self.fires[i] = fuel
 
+    def _settle_ground(self):
+        if self.dug and self.tick % (6 * TICKS_PER_DAY) == 0:
+            for i in list(self.dug):
+                self.dug[i] -= 1
+                if self.dug[i] <= 0:
+                    del self.dug[i]
+
     def _items(self):
         """Things on the ground: rot, rain, and chemistry (heat, burning, ...)."""
         wet = self.weather != "clear"
@@ -357,7 +391,7 @@ class World:
             fire = chemistry.fire_temperature(self, i) if i in self.fires else None
             for item in list(lst):
                 if item["food"] > 0:
-                    item["age"] += 1
+                    item["age"] += 0.25 if air < COLD_STORE else 1   # the cold keeps food
                     it.ripen(item)
                 if soak:
                     chemistry.weather(item, wet)
@@ -392,6 +426,7 @@ class World:
             "history": self.history,
             "exams": self.exams, "footsteps": self.footsteps, "books": self.books,
             "chem_firsts": self.chem_firsts, "teacher": self.teacher, "glyphs": self.glyphs,
+            "dug": {str(k): v for k, v in self.dug.items()},
         }
 
     @classmethod
@@ -414,4 +449,5 @@ class World:
         world.chem_firsts = d.get("chem_firsts", [])
         world.teacher = d.get("teacher", {})
         world.glyphs = d.get("glyphs", {})
+        world.dug = {int(k): v for k, v in d.get("dug", {}).items()}
         return world

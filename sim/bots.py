@@ -15,11 +15,11 @@ from . import chemistry
 from . import items as it
 from . import language
 from .dreams import dream_senses
-from .world import (DIRS8, FRESH, GROUND_LOOK, WAVES, GROUND_NAMES, PLANT_SIZE, TICKS_PER_DAY,
+from .world import (DIRS8, FRESH, GROUND_LOOK, WAVES, HOLLOW_AT, HOLLOW_WARMTH, GROUND_NAMES, PLANT_SIZE, TICKS_PER_DAY,
                     SOIL, CLAY, SAND,
                     WATER, BUSH, GRASS, TREE, NO_PLANT, RIVER, clamp)
 
-ACTIONS = ("move", "grab", "drop", "hit", "combine", "eat", "rest", "say", "ask")
+ACTIONS = ("move", "grab", "drop", "hit", "combine", "eat", "rest", "say", "ask", "wear")
 DIGGABLE = (SOIL, CLAY, SAND)      # ground he can scoop a handful of
 NEEDS = ("hunger", "thirst", "warmth", "energy")
 YEAR_TICKS = TICKS_PER_DAY * 120
@@ -38,6 +38,7 @@ class Bot:
         self.sick = 0
         self.traits = {}
         self.hands = [None, None]
+        self.worn = None       # one thing worn on the body (e.g. a grass bundle)
         self.skill_library = {}
         self.memories = []
         self.firsts = []
@@ -135,7 +136,7 @@ def _thing_features(world, kind, i, thing):
     if kind == "bot":
         return [thing.health, 1.0 if thing.is_main else 0.0]
     if kind == "ground":
-        return list(GROUND_LOOK[world.ground[i]])
+        return list(GROUND_LOOK[world.ground[i]]) + [min(1.0, world.dug.get(i, 0) / HOLLOW_AT)]
     return []
 
 
@@ -170,6 +171,7 @@ def observe(world, bot, view_radius=7):
         "felt_temp": felt_temperature(world, bot),
         "light": world.light(),
         "hands": [it.visible(h) if h else None for h in bot.hands],
+        "worn": it.visible(bot.worn) if getattr(bot, "worn", None) else None,
         "reach": rx,
         "view": view,
         "pos": [bot.x, bot.y],          # its sense of where it is
@@ -180,7 +182,9 @@ def observe(world, bot, view_radius=7):
 
 def felt_temperature(world, bot):
     i = world.idx(bot.x, bot.y)
-    t = world.temperature(i) + world.heat_near(bot.x, bot.y)
+    t = world.temperature(i) + world.heat_near(bot.x, bot.y) - world.wind_chill(bot.x, bot.y)
+    if world.hollow(i):
+        t += HOLLOW_WARMTH
     for h in bot.hands:
         if h and h["lit"] > 0:
             t += 4.0
@@ -257,6 +261,9 @@ def apply_action(world, bot, action):
         elif kind == "ground":
             bot.hands[h] = it.lump(world, GROUND_NAMES[world.ground[i]])
             first(world, bot, "dug", "scooped up a handful of ground.")
+            world.dug[i] = world.dug.get(i, 0) + 1
+            if world.dug[i] == HOLLOW_AT:
+                first(world, bot, "hollow", "dug a hollow in the ground.")
 
     elif name == "drop":
         # Drop what's in a hand: on his own spot, or (with a target) onto/into a
@@ -288,6 +295,13 @@ def apply_action(world, bot, action):
 
     elif name == "rest":
         pass
+
+    elif name == "wear":
+        # Put a held thing on his body; whatever he wore before goes into that hand.
+        h = action[1] % 2
+        if bot.hands[h] is not None:
+            bot.hands[h], bot.worn = bot.worn, bot.hands[h]
+            first(world, bot, "wore", "put something on his body.")
 
     elif name == "ask":
         tgt = _target(bot, things, action[1])
@@ -449,7 +463,11 @@ def update_body(world, bot, action_name):
         bot.energy -= 1.0 / (1.5 * TICKS_PER_DAY)
     temp = felt_temperature(world, bot)
     target = clamp(1 - abs(temp - 22) / 22)
-    bot.warmth += (target - bot.warmth) * 0.03
+    rate = 0.03
+    w = getattr(bot, "worn", None)
+    if w is not None and target < bot.warmth and w["hard"] < 0.5:
+        rate *= 0.5 if w["dry"] > 0.5 else 0.75       # something soft worn keeps warmth in
+    bot.warmth += (target - bot.warmth) * rate
     if world.idx(bot.x, bot.y) in world.fires:
         bot.health -= 0.05
         first(world, bot, "burned", "stood in fire and got burned.")

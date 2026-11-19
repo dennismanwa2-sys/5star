@@ -256,3 +256,54 @@ class LookAlikeTests(unittest.TestCase):
         apply_action(w, a, ("eat", k + 2))
         self.assertLess(a.thirst, 0.5)
         self.assertGreater(a.sick, 0)
+
+
+class WinterAbilityTests(unittest.TestCase):
+    def _winter_night(self):
+        w = engine.new_world(7, 48, "learning")
+        a = w.bots[0]
+        w.tick = 3 * 30 * 96 + 8          # winter, 02:00
+        w.weather = "clear"
+        w.items = {}
+        return w, a
+
+    def test_things_around_him_block_the_wind(self):
+        from sim.bots import felt_temperature
+        w, a = self._winter_night()
+        open_ground = felt_temperature(w, a)
+        for dx, dy in ((0, -1), (1, 0), (0, 1), (-1, 0)):
+            w.add_item(w.idx(a.x + dx, a.y + dy), items.stick(w, 1.0))
+        self.assertAlmostEqual(felt_temperature(w, a) - open_ground, 4.0, places=3)
+
+    def test_wearing_a_dry_grass_bundle_keeps_warmth_in(self):
+        from sim.bots import update_body
+        w, a = self._winter_night()
+        b = Bot(99, "twin", a.x, a.y)
+        a.warmth = b.warmth = 0.8
+        a.hands[0] = items.grass_bundle(w, 1.0)
+        apply_action(w, a, ("wear", 0))
+        self.assertIsNotNone(a.worn)
+        self.assertIsNone(a.hands[0])
+        for _ in range(10):
+            update_body(w, a, "rest")
+            update_body(w, b, "rest")
+        self.assertGreater(a.warmth, b.warmth)
+
+    def test_fruit_keeps_longer_in_the_cold(self):
+        w, a = self._winter_night()
+        f = items.fruit(w, False, w.safe_hue)
+        w.add_item(w.idx(a.x, a.y), f)
+        for _ in range(40):
+            w._items()
+        self.assertLess(f["age"], 40)
+
+    def test_scooping_one_spot_makes_a_warmer_hollow(self):
+        from sim.bots import felt_temperature
+        w, a = self._winter_night()
+        before = felt_temperature(w, a)
+        for _ in range(5):
+            k = [r[0] for r in reach(w, a)].index("ground") + 2
+            a.hands = [None, None]
+            apply_action(w, a, ("grab", k))
+        self.assertTrue(w.hollow(w.idx(a.x, a.y)))
+        self.assertGreater(felt_temperature(w, a), before + 3)

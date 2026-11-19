@@ -21,7 +21,7 @@ Dennis: "hit hard orange thing with hard orange thing -> a flash (40%, tried 52x
 """
 import math
 
-ACTS = ("move", "rest", "drop", "combine", "grab", "eat", "hit", "say", "ask", "put")
+ACTS = ("move", "rest", "drop", "combine", "grab", "eat", "hit", "say", "ask", "put", "wear")
 # "put" = drop a held thing onto a thing next to him (drop with a target)
 OUTCOMES = ("held", "appeared", "vanished", "flash", "fire", "sharper", "lit", "sick", "changed",
             "heard", "hunger", "thirst", "warmth", "energy", "health")

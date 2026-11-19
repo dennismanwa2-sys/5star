@@ -17,7 +17,7 @@ from .learning import LearningBrain
 class RandomBrain(Brain):
     kind = "random"
     WEIGHTS = {"move": 35, "rest": 15, "grab": 12, "eat": 15, "hit": 12,
-               "drop": 5, "combine": 6, "ask": 3, "say": 0}   # no words to say
+               "drop": 5, "combine": 6, "ask": 3, "say": 0, "wear": 2}   # no words to say
 
     def decide(self, obs, rng):
         names = list(self.WEIGHTS)
@@ -29,8 +29,8 @@ class RandomBrain(Brain):
             if not obs["reach"]:
                 return ("rest",)
             return ("grab", 2 + rng.randrange(len(obs["reach"])))
-        if name == "drop":
-            return ("drop", rng.randrange(2))
+        if name in ("drop", "wear"):
+            return (name, rng.randrange(2))
         if name == "hit":
             return ("hit", rng.randrange(2), rng.randrange(n_targets))
         if name == "eat":

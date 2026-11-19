@@ -270,7 +270,7 @@ Long-term goal: the main bot's knowledge can later move into a real-world body
 ## Skills (how the bot "rewrites its own code")
 - Learning brain: rewrites itself by adjusting its internal numbers as it learns.
 - Basic actions given to every bot: move, grab, hit, drop (optionally onto a thing next to
-  it), combine, eat, rest, say, ask
+  it), combine, eat, rest, say, ask, wear (put a held thing on his body; one at a time)
   (hear is a sense: words said nearby show up in what a bot perceives).
 - When a set of steps works, the bot saves it as a skill in its skill library, e.g.
   makeFire = grab rock → grab rock → hit together near dry grass
@@ -379,6 +379,13 @@ discoveries his own.
   harder than he can just about handle; 4 move the trained brain (it's a file) into the
   main world and check with `python -m sim ready`.
 - Making winter harder before he can survive it only adds bad dreams, not learning.
+- Winter abilities (built Nov 19; world rules, he finds out what they're for):
+  wind chill on open ground below 10 degrees (-4, -7 in storms), blocked one side at a
+  time by solid things lying on the 4 tiles around him (put sticks/stones there);
+  wear a soft thing (dry grass bundle halves warmth loss, wet helps less);
+  fruit lying where it's below 5 degrees ages 4x slower (a cold store);
+  a spot scooped 5 times becomes a hollow: out of the wind and 3 degrees warmer,
+  filling back in by one scoop every 6 days. Plus already: warm stones from a fire.
 
 ## North star: Adam's real-world home (far future, Dennis's idea, Nov 19)
 - Adam doesn't need the internet to run: he's a Python program and his brain is a file

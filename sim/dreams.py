@@ -54,6 +54,9 @@ def have_dream(world, bot):
     for h in (0, 1):
         if bot.hands[h] is not None:
             world.add_item(here, bot.hands[h])
+    if getattr(bot, "worn", None) is not None:
+        world.add_item(here, bot.worn)
+        bot.worn = None
     bot.lives.append({"life": bot.life, "days": bot.age // TICKS_PER_DAY,
                       "ticks": bot.age, "cause": bot.cause_of_death,
                       "died_tick": world.tick, "x": bot.x, "y": bot.y})
