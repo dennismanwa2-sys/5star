@@ -8,6 +8,7 @@
   python -m sim fetch-books                   download the two books' text (Project Gutenberg)
   python -m sim words                         Adam's word memory, reading level, skill library
   python -m sim add-ai / add-listener         add an AI-powered bot / a rule-based listener
+  python -m sim ready [save ...]              is Adam ready for a partner? (Dennis's checklist)
 """
 import argparse
 import datetime
@@ -211,6 +212,14 @@ def cmd_add_listener(args):
     return 0
 
 
+def cmd_ready(args):
+    from . import ready
+    paths = args.saves or [args.save]
+    worlds = [engine.load(p) for p in paths]
+    print(ready.report(worlds, [os.path.basename(p) for p in paths]))
+    return 0
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="python -m sim")
     p.add_argument("--save", default=SAVE)
@@ -235,6 +244,8 @@ def main(argv=None):
     sub.add_parser("exams")
     sub.add_parser("fetch-books")
     sub.add_parser("words")
+    rd = sub.add_parser("ready")
+    rd.add_argument("saves", nargs="*", help="several saves = several islands")
     li = sub.add_parser("add-listener")
     li.add_argument("--name", default="Eve")
     ai = sub.add_parser("add-ai")
@@ -242,7 +253,7 @@ def main(argv=None):
     args = p.parse_args(argv)
     return {"new": cmd_new, "run": cmd_run, "story": cmd_story, "book": cmd_book,
             "exams": cmd_exams, "fetch-books": cmd_fetch_books, "add-ai": cmd_add_ai,
-            "words": cmd_words, "add-listener": cmd_add_listener}[args.cmd](args)
+            "words": cmd_words, "add-listener": cmd_add_listener, "ready": cmd_ready}[args.cmd](args)
 
 
 if __name__ == "__main__":

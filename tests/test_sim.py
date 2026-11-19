@@ -213,3 +213,23 @@ class PutTests(unittest.TestCase):
         warm = felt_temperature(w, a)
         self.assertLess(cold, 5)
         self.assertGreater(warm - cold, 20)
+
+
+class ReadyTests(unittest.TestCase):
+    def test_a_new_world_is_not_ready_and_says_why(self):
+        from sim import ready
+        w = engine.new_world(7, 48, "learning")
+        r = ready.check(w)
+        self.assertEqual(set(r), {k for k, _, _ in ready.CHECKS})
+        self.assertFalse(r["year"][0])
+        self.assertIsNone(r["dreams"][0])          # too early to tell
+        self.assertIn("0 of 7", ready.report([w], ["new"]))
+
+    def test_a_long_life_passes_the_year_check(self):
+        from sim import ready
+        from sim.world import TICKS_PER_DAY
+        w = engine.new_world(7, 48, "learning")
+        a = w.bots[0]
+        a.lives.append({"life": 1, "days": 130, "ticks": 130 * TICKS_PER_DAY, "cause": "cold",
+                        "died_tick": 0, "x": 0, "y": 0})
+        self.assertTrue(ready.check(w)["year"][0])

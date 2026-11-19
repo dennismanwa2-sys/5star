@@ -16,6 +16,7 @@ python -m sim run --until 07:00   # run until 7am, then save and stop (bedtime)
 python -m sim story               # print the history log
 python -m sim book                # print Adam's knowledge book
 python -m sim words               # Adam's word memory, reading level, skill library
+python -m sim ready                           # is Adam ready for a partner? (7 checks)
 ```
 
 `run` saves every 1000 ticks and when it stops (Ctrl+C included), and the next

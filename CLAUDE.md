@@ -250,6 +250,12 @@ Long-term goal: the main bot's knowledge can later move into a real-world body
 5. Talking and reading (v1, see above).
 6. Milestones before the second bot: survives a full year incl. winter, makes fire
    on purpose more than once, passes physics exams, has found a few reactions.
+   Readiness checklist (Nov 19, Dennis approved the pass marks; `python -m sim ready`,
+   sim/ready.py; with several saves a check passes on 3 of every 4 islands):
+   1 a life of 120+ days (a sim year is 120 days); 2 fire with a skill 10+ times;
+   3 latest exam 75+; 4 3+ new materials made in his own hands; 5 fewer than 3 bad
+   dreams in the last 120 days; 6 12+ learned words incl. water, fire, stick (words.json
+   has only 19 different words); 7 fewer than 3 bad dreams in each of the last 2 years.
    Reproduction/interaction design options: notes/reproduction-research.md.
 
 ## Feelings are numbers (be honest about it)
