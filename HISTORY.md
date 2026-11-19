@@ -418,3 +418,11 @@ Each entry: what Dennis asked → what was answered and why.
     "what I'm wearing" sense added to every choice confused his learning: island 2,
     120 days: 26 bad dreams (17 thirst, he wore soil lumps) vs 9 without it (0 thirst,
     he wore dry grass bundles by himself). Removed.
+
+52. Full test after the fixes (winter help + abilities, drinking instinct, no worn
+    sense), 4 islands x 625 days. Normal world: 46 / 52 / 38 / 42 bad dreams (before all
+    the winter work: 49 / 43 / 47 / 49; the broken run before the fixes: 81 / 45 / 73 /
+    104). Thirst and sickness nearly gone (0-9 per island); cold is now almost the only
+    cause (34-40). Longest life 93-98 days: still no winter survived. Fire-rich island 2:
+    28 sticks onto a fire, 89 hours by fires. Next: the training island (winters that
+    start mild and grow with him).
