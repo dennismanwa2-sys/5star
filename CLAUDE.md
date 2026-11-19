@@ -367,8 +367,8 @@ discoveries his own.
 | Abilities (e.g. shelter, wrapping, digging in, storing food) | Yes: he still finds out what's useful |
 | How his brain learns (memory, curiosity, aftermath memory) | Yes: like evolution giving a better brain |
 | Shaping his world (training island, winters that grow with him) | Yes: like a parent picking a safe place to learn |
-| Instincts (a pull, e.g. when cold, warm spots pull at him a little) | Only if he's still stuck after the "yes" steps; a pull, never a plan |
-| Demonstrations (the teacher shows e.g. a stick going onto a fire, like a book picture) | Only if he's still stuck after the "yes" steps; copying is his choice |
+| Instincts (a pull, e.g. when cold, warm spots pull at him a little) | Yes, allowed now (Dennis): a pull he can ignore, never a plan |
+| Demonstrations (the teacher shows e.g. a stick going onto a fire, like a book picture) | Yes, allowed now (Dennis): copying is his choice |
 | Scripts ("when winter comes, build a fire and feed it") | No |
 | Pasting knowledge into his brain | No |
 - Winter plan (in order): 1 aftermath memory (after a specific event, e.g. he got sick
