@@ -1,0 +1,206 @@
+import os
+import tempfile
+import unittest
+
+from sim import engine, items
+from sim.bots import Bot, apply_action, reach
+from sim.world import WATER, GRASS, World
+
+
+class WorldTests(unittest.TestCase):
+    def test_world_has_land_water_plants_and_adam(self):
+        w = engine.new_world(1)
+        self.assertTrue(any(g in WATER for g in w.ground))
+        self.assertTrue(any(w.plant))
+        adam = w.bots[0]
+        self.assertEqual(adam.name, "Adam")
+        self.assertTrue(w.walkable(w.idx(adam.x, adam.y)))
+        self.assertEqual(adam.skill_library, {})   # knows nothing
+
+    def test_body_failure_is_a_bad_dream_and_he_wakes_where_life_began(self):
+        w = engine.new_world(2)
+        adam = w.bots[0]
+        start = list(adam.life_start)
+        for _ in range(5000):
+            engine.step(w)
+            if adam.life > 1:
+                break
+        self.assertEqual(adam.life, 2)
+        self.assertTrue(adam.alive)
+        self.assertEqual([adam.x, adam.y], start)
+        self.assertEqual(len(adam.dreams), 1)
+        self.assertGreater(adam.fear, 0.4)
+        self.assertEqual(adam.health, 1.0)
+        kinds = [e["kind"] for e in w.history]
+        self.assertIn("dream", kinds)
+        self.assertIn("wake", kinds)
+        self.assertNotIn("death", kinds)
+
+    def test_brain_survives_the_dream(self):
+        w = engine.new_world(4)
+        adam = w.bots[0]
+        engine.step(w)
+        brain = adam.brain
+        while adam.life == 1:
+            engine.step(w)
+        self.assertIs(adam.brain, brain)
+
+    def test_rivers_come_from_rain_and_connect(self):
+        from sim.world import RIVER, LAKE, OCEAN, DIRS8
+        for seed in (1, 2, 3):
+            w = engine.new_world(seed)
+            rivers = [i for i, g in enumerate(w.ground) if g == RIVER]
+            self.assertTrue(rivers, "rain should carve at least one river")
+            for i in rivers:
+                x, y = w.xy(i)
+                near = [w.ground[w.idx(x + dx, y + dy)] for dx, dy in DIRS8
+                        if w.inside(x + dx, y + dy)]
+                self.assertTrue(any(g in (RIVER, LAKE, OCEAN) for g in near),
+                                "every river tile joins other water")
+
+    def test_save_load_continues_identically(self):
+        a = engine.new_world(3)
+        for _ in range(100):
+            engine.step(a)
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "w.json.gz")
+            engine.save(a, path)
+            b = engine.load(path)
+        for _ in range(200):
+            engine.step(a)
+            engine.step(b)
+        self.assertEqual(a.to_dict(), b.to_dict())
+
+
+class BooksAndExamsTests(unittest.TestCase):
+    def test_books_are_left_where_adam_goes_and_exams_run(self):
+        from sim import exams
+        w = engine.new_world(6)
+        for _ in range(4 * 96):
+            engine.step(w)
+        self.assertTrue(any(e["kind"] == "book" for e in w.history))
+        adam = w.bots[0]
+        result = exams.take_exam(w, adam)
+        from sim import experiments
+        self.assertEqual(len(result["rows"]), len(experiments.EXPERIMENTS))
+        self.assertTrue(0 <= result["score"] <= 100)
+
+    def test_exam_does_not_change_his_brain_or_the_world(self):
+        from sim import exams
+        w = engine.new_world(8)
+        for _ in range(200):
+            engine.step(w)
+        adam = w.bots[0]
+        before_brain = adam.brain.to_dict()
+        before_world = w.to_dict()
+        exams.take_exam(w, adam)
+        w.exams.pop()
+        w.history.pop()
+        self.assertEqual(adam.brain.to_dict(), before_brain)
+        self.assertEqual(w.to_dict(), before_world)
+
+
+class RuleTests(unittest.TestCase):
+    """Fire is not a button: it only happens through the world rules."""
+
+    def _flat_world(self):
+        w = World(5, 5, 5)
+        bot = Bot(w.new_id(), "T", 2, 2)
+        w.bots.append(bot)
+        return w, bot
+
+    def test_spark_stones_over_dry_grass_can_start_fire(self):
+        w, bot = self._flat_world()
+        for i in range(25):
+            w.set_plant(i, GRASS)
+            w.dry[i] = 1.0
+        bot.hands = [items.stone(w, flint=True), items.stone(w, flint=True)]
+        for _ in range(200):
+            apply_action(w, bot, ("hit", 0, 1))   # hit hand 0 against hand 1
+            if w.fires:
+                break
+        self.assertTrue(w.fires)
+        self.assertIn("made_fire", bot.firsts)
+
+    def test_plain_stones_never_start_fire(self):
+        w, bot = self._flat_world()
+        for i in range(25):
+            w.set_plant(i, GRASS)
+            w.dry[i] = 1.0
+        bot.hands = [items.stone(w, flint=False), items.stone(w, flint=False)]
+        for _ in range(500):
+            apply_action(w, bot, ("hit", 0, 1))
+        self.assertFalse(w.fires)
+
+    def test_salt_water_makes_sick_fresh_does_not(self):
+        from sim.world import OCEAN, LAKE
+        w, bot = self._flat_world()
+        w.ground[w.idx(2, 2)] = OCEAN
+        target = 2 + [t for t, _, _ in reach(w, bot)].index("water")
+        apply_action(w, bot, ("eat", target))
+        self.assertGreater(bot.sick, 0)
+        bot.sick = 0
+        w.ground[w.idx(2, 2)] = LAKE
+        apply_action(w, bot, ("eat", target))
+        self.assertEqual(bot.sick, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class PutTests(unittest.TestCase):
+    """drop with a target: put a held thing onto a thing next to him."""
+
+    def _world_with_fire(self):
+        w = engine.new_world(7, 48, "learning")
+        a = w.bots[0]
+        w.weather = "clear"
+        i = w.idx(a.x + 1, a.y)
+        w.fires[i] = 0.3
+        return w, a, i
+
+    def _fire_index(self, w, a):
+        return [r[0] for r in reach(w, a)].index("fire") + 2
+
+    def test_drop_onto_a_fire_lands_on_the_fire(self):
+        w, a, i = self._world_with_fire()
+        stick = items.stick(w, 1.0)
+        a.hands[0] = stick
+        apply_action(w, a, ("drop", 0, self._fire_index(w, a)))
+        self.assertIsNone(a.hands[0])
+        self.assertIn(stick, w.items[i])
+
+    def test_plain_drop_still_lands_underfoot(self):
+        w, a, _ = self._world_with_fire()
+        stick = items.stick(w, 1.0)
+        a.hands[1] = stick
+        apply_action(w, a, ("drop", 1))
+        self.assertIn(stick, w.items[w.idx(a.x, a.y)])
+
+    def test_feeding_sticks_keeps_a_fire_going(self):
+        w, a, i = self._world_with_fire()
+        for t in range(600):
+            if t % 30 == 0:
+                a.hands[0] = items.stick(w, 1.0)
+                apply_action(w, a, ("drop", 0, self._fire_index(w, a)))
+            w._fires(w.rng)
+            w._items()
+            w.weather = "clear"
+        self.assertIn(i, w.fires)
+
+    def test_unfed_fire_goes_out(self):
+        w, a, i = self._world_with_fire()
+        for _ in range(100):
+            w._fires(w.rng)
+            w._items()
+            w.weather = "clear"
+        self.assertNotIn(i, w.fires)
+
+    def test_learning_brain_can_choose_to_put(self):
+        from sim.bots import observe
+        w, a, _ = self._world_with_fire()
+        a.hands[0] = items.stick(w, 1.0)
+        from sim.learning import LearningBrain
+        acts = [c[0] for c in LearningBrain()._candidates(observe(w, a), w.rng)]
+        self.assertIn(("drop", 0, self._fire_index(w, a)), acts)

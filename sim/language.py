@@ -1,0 +1,290 @@
+"""Words: the teacher, word memory, and reading.
+
+THE TEACHER (Dennis's voice in the world, words from words.json)
+  - Only answers `ask`: says the name of the thing asked about. Never names
+    things on its own, never repeats a word over and over.
+  - A correct use = the learner `say`s the right word while looking at the
+    right thing. After LEARN_AFTER correct uses the word is learned and the
+    teacher stops saying it.
+  - Spaced repetition: if a learned word hasn't been used for REVIEW_AFTER and
+    the learner calls that thing something else, the teacher says the right word
+    ONCE to refresh it.
+  - After a correct use of a not-yet-learned word, the teacher says the praise
+    word ("yes" in words.json; null switches it off).
+
+WORD MEMORY (inside Adam's own brain; grounding)
+  - Links each word to what the thing looked like to him when he heard it, in
+    his own senses (colour, hardness, size...). Not a label Claude gives him.
+  - Saved the first time he hears it. Each word tracks how often he's heard and
+    used it and when he last did. It fades unless used; practice makes it fade
+    more slowly. A fading word can come out wrong.
+
+READING (inside Adam's own brain)
+  - Each world has its own letter shapes. He only sees shapes.
+  - He links shapes to sounds by noticing the same shapes keep turning up
+    under pictures of things whose word he knows. Simplification: in this world
+    one letter makes one sound.
+  - Then he can sound out written words he's never seen, and words he knows
+    from his word memory mean something to him.
+"""
+import json
+import math
+import os
+import random
+
+from .world import FRESH, GROUND_NAMES, PLANT_NAMES, TICKS_PER_DAY
+
+VOCAB_FILE = os.path.join(os.path.dirname(os.path.dirname(__file__)), "words.json")
+LEARN_AFTER = 3
+REVIEW_AFTER = 15 * TICKS_PER_DAY
+HEAR_RANGE = 7
+FADE = 2 * TICKS_PER_DAY          # base time for a word to fade (in his own steps)
+_vocab = None
+
+
+def vocab():
+    global _vocab
+    if _vocab is None:
+        with open(VOCAB_FILE, encoding="utf-8") as f:
+            _vocab = json.load(f)
+    return _vocab
+
+
+# ---------------- what things are called (world side) ----------------
+def true_name(world, tgt):
+    """The teacher's word for a thing. tgt as from bots._target()."""
+    if tgt is None:
+        return None
+    things = vocab()["things"]
+    kind = tgt[0]
+    if kind in ("hand", "item"):
+        item = tgt[2]
+        if item is None:
+            return None
+        return things.get(item["kind"])
+    i = tgt[1]
+    if kind == "water":
+        return things.get("fresh water" if world.ground[i] in FRESH else "sea")
+    if kind == "plant":
+        p = PLANT_NAMES[world.plant[i]]
+        return things.get("grass plant" if p == "grass" else p)
+    if kind == "fire":
+        return things.get("fire")
+    if kind == "ground":
+        return things.get(GROUND_NAMES[world.ground[i]])
+    if kind == "bot":
+        return tgt[2].name                # creatures are called by their names
+    return None
+
+
+# ---------------- sounds ----------------
+def make_sound(world, x, y, who, word, to=None):
+    world.sounds.append({"x": x, "y": y, "who": who, "word": word, "to": to})
+
+
+def heard_by(world, bot):
+    out = []
+    for s in world.sounds:
+        if s["who"] == bot.id:
+            continue
+        if s["to"] is not None:
+            if s["to"] == bot.id:
+                out.append({"word": s["word"], "from": "teacher" if s["who"] == "teacher" else "someone"})
+        elif max(abs(s["x"] - bot.x), abs(s["y"] - bot.y)) <= HEAR_RANGE:
+            out.append({"word": s["word"], "from": "teacher" if s["who"] == "teacher" else "someone"})
+    return out
+
+
+# ---------------- the teacher ----------------
+def _record(world, bot, word):
+    return world.teacher.setdefault(str(bot.id), {}).setdefault(
+        word, {"correct": 0, "learned": False, "last": world.tick, "refreshed": False, "taught": 0})
+
+
+def on_ask(world, bot, tgt):
+    name = true_name(world, tgt)
+    if not name:
+        return
+    rec = _record(world, bot, name)
+    if rec["learned"]:
+        return                           # learned: the teacher stops saying it
+    rec["taught"] += 1
+    make_sound(world, bot.x, bot.y, "teacher", name, to=bot.id)
+
+
+def on_say(world, bot, word, tgt):
+    make_sound(world, bot.x, bot.y, bot.id, word)          # everyone nearby hears it
+    name = true_name(world, tgt)
+    if not name:
+        return
+    if word == name:
+        rec = _record(world, bot, name)
+        rec["correct"] += 1
+        rec["last"] = world.tick
+        rec["refreshed"] = False
+        if not rec["learned"]:
+            if rec["correct"] >= LEARN_AFTER:
+                rec["learned"] = True
+                world.log(f"{bot.name} learned the word '{name}' (used it right {rec['correct']} times). "
+                          f"The teacher stops saying it.", who=bot.id, kind="word_learned")
+            elif vocab().get("praise"):
+                make_sound(world, bot.x, bot.y, "teacher", vocab()["praise"], to=bot.id)
+        return
+    rec = world.teacher.get(str(bot.id), {}).get(name)
+    if rec and rec["learned"] and world.tick - rec["last"] > REVIEW_AFTER and not rec["refreshed"]:
+        rec["refreshed"] = True
+        make_sound(world, bot.x, bot.y, "teacher", name, to=bot.id)
+        days = (world.tick - rec["last"]) // TICKS_PER_DAY
+        world.log(f"Teacher reminded {bot.name}: '{name}' (he called it '{word}'; "
+                  f"he hadn't used it for {days} days).", who=bot.id, kind="word_review")
+
+
+# ---------------- word memory (Adam's own) ----------------
+def _looks(desc, ntypes):
+    return desc[ntypes:]
+
+
+def _similar(a, b):
+    d = sum((x - y) ** 2 for x, y in zip(a, b))
+    return math.exp(-d / 0.5)
+
+
+class WordMemory:
+    def __init__(self, ntypes):
+        self.ntypes = ntypes
+        self.words = {}
+
+    def to_dict(self):
+        return self.words
+
+    @classmethod
+    def from_dict(cls, d, ntypes):
+        m = cls(ntypes)
+        m.words = d or {}
+        return m
+
+    def strength(self, word, now):
+        e = self.words[word]
+        span = FADE * (1 + e["used"] + 0.5 * e["heard"])
+        return math.exp(-max(0, now - e["last"]) / span)
+
+    def knows(self, word):
+        return bool(self.words.get(word, {}).get("senses"))
+
+    def hear(self, word, kind, desc, now):
+        """Returns True the first time he ever hears this word."""
+        e = self.words.get(word)
+        new = e is None
+        if new:
+            e = self.words[word] = {"senses": {}, "heard": 0, "used": 0, "last": now, "first": now}
+        if kind is not None and desc is not None:
+            looks = _looks(desc, self.ntypes)
+            s = e["senses"].get(kind)
+            if s is None:
+                e["senses"][kind] = {"proto": list(looks), "n": 1}
+            else:
+                n = min(s["n"] + 1, 50)
+                s["proto"] = [p + (v - p) / n for p, v in zip(s["proto"], looks)]
+                s["n"] = n
+        e["heard"] += 1
+        e["last"] = now
+        return new
+
+    def use(self, word, now):
+        """Returns True the first time he ever says this word."""
+        e = self.words[word]
+        first = e["used"] == 0
+        e["used"] += 1
+        e["last"] = now
+        return first
+
+    def recall(self, kind, desc, now, rng=None):
+        """Which word does this thing bring to mind? (word, strength) or None.
+        A fading word comes out noisier, so it can be the wrong one."""
+        looks = _looks(desc, self.ntypes)
+        best, best_score = None, 0.3
+        for word, e in self.words.items():
+            s = e["senses"].get(kind)
+            if not s:
+                continue
+            sim = _similar(s["proto"], looks)
+            st = self.strength(word, now)
+            score = sim * (0.5 + 0.5 * st)
+            if rng is not None:
+                score += rng.gauss(0.0, 0.25 * (1 - st))
+            if score > best_score:
+                best, best_score = word, score
+        if best is None:
+            return None
+        return best, self.strength(best, now)
+
+    def summary(self, now, limit=40):
+        rows = []
+        for word, e in self.words.items():
+            rows.append({"word": word, "heard": e["heard"], "used": e["used"],
+                         "strength": round(self.strength(word, now), 2),
+                         "means": sorted(e["senses"]) or ["(only a sound so far)"]})
+        rows.sort(key=lambda r: -r["used"] - r["heard"])
+        return rows[:limit]
+
+
+# ---------------- letters (world side) ----------------
+def glyphs(world):
+    """This world's letter shapes: each letter gets a shape number, different per world."""
+    if not world.glyphs:
+        letters = list("abcdefghijklmnopqrstuvwxyz")
+        shapes = list(range(100, 126))
+        random.Random(world.seed * 7 + 3).shuffle(shapes)
+        world.glyphs = dict(zip(letters, shapes))
+    return world.glyphs
+
+
+def write(world, word):
+    g = glyphs(world)
+    return [g[c] for c in word.lower() if c in g]
+
+
+# ---------------- reading (Adam's own) ----------------
+def new_reading():
+    return {"level": 0, "captions": 0, "letters": {}, "sight": {}, "read": [],
+            "sentences": 0, "comp": [], "events": {}, "text_words": 0, "text_known": 0}
+
+
+def letter_guess(reading, g):
+    counts = reading["letters"].get(str(g))
+    if not counts:
+        return None
+    sound, n = max(counts.items(), key=lambda kv: kv[1])
+    if n >= 3 and n / sum(counts.values()) >= 0.8:
+        return sound
+    return None
+
+
+def letters_known(reading):
+    return sum(1 for g in reading["letters"] if letter_guess(reading, g))
+
+
+def learn_caption(reading, written, spoken):
+    """He sees a written word under a picture of a thing whose word he knows."""
+    reading["captions"] += 1
+    key = "-".join(map(str, written))
+    sight = reading["sight"].setdefault(key, {})
+    sight[spoken] = sight.get(spoken, 0) + 1
+    if len(written) == len(spoken):
+        for g, sound in zip(written, spoken):
+            c = reading["letters"].setdefault(str(g), {})
+            c[sound] = c.get(sound, 0) + 1
+
+
+def recognize(reading, memory, written):
+    """Try to read a written word. Returns (sound, how) or (None, None)."""
+    key = "-".join(map(str, written))
+    sight = reading["sight"].get(key)
+    if sight:
+        word, n = max(sight.items(), key=lambda kv: kv[1])
+        if n >= 3:
+            return word, "by sight"
+    sounds = [letter_guess(reading, g) for g in written]
+    if written and None not in sounds:
+        return "".join(sounds), "by sounding it out"
+    return None, None

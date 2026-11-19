@@ -1,0 +1,778 @@
+"""The learning brain (version 1).
+
+What it gets each tick: the same numbers every brain gets (needs, fear, what it
+sees and touches, its own position). Afterwards it feels whether each need got
+better or worse. Nothing tells it what water, fruit or fire are.
+
+How it learns (reinforcement learning):
+  - It has a separate sense per feeling ("heads"): hunger, thirst, warmth,
+    energy, health, calm (less fear) and curiosity. Each head learns, from
+    experience only, which actions make ITS feeling better soon, e.g. the
+    thirst head may learn that "eating" the blue thing helps.
+  - To choose, it asks every head about every possible action and weighs the
+    answers by how urgent each feeling is right now. Very thirsty means the
+    thirst head gets the biggest say. It mostly picks the best, and sometimes
+    tries something random (more often if it's curious).
+  - After acting, each head compares its guess with what really happened and
+    nudges its numbers toward the truth. The credit also flows back along the
+    recent path ("traces"), so a long walk that ends at water gets credit too.
+    These numbers ARE the brain. Learning = changing them.
+  (Separate heads per reward: "Hybrid Reward Architecture", van Seijen et al. 2017.)
+
+Two built-in abilities (not knowledge):
+  - Place memory: it remembers where a need suddenly got better and can sense
+    which direction those places are. Animals have this too.
+  - Guessing (world model, worldmodel.py): before every action it guesses what
+    will happen, then checks. Being surprised feels interesting (curiosity,
+    scaled by the curiosity trait), so it is drawn to experiments it can't
+    predict yet, like hitting stones together. Being somewhere new does too.
+
+This is a small brain (under 1,000 numbers). It's a start: a bigger neural
+network can replace it later with the same decide/feedback methods.
+"""
+import math
+
+from . import language
+from . import worldmodel as wm
+from .brain_base import Brain
+
+TYPES, DESC, ITEM = wm.TYPES, wm.DESC, wm.ITEM   # what targets and things look like
+MOVE = 16                       # what a direction looks like
+STATE = 5                       # a little about its situation: bias, dark, sick, cold, fear
+BLOCKS = {"move": MOVE, "rest": 1, "drop": DESC, "combine": 2 * ITEM,
+          "grab": DESC, "eat": DESC, "hit": DESC + ITEM,
+          "ask": DESC + 1, "say": DESC + 1,       # new blocks go at the end (old saves still fit)
+          "skill": 15, "put": DESC + ITEM}
+SKILL_OUTCOMES = ("flash", "fire", "sharper", "lit", "changed")
+NEED_NAMES = ("hunger", "thirst", "warmth", "energy", "health")
+OUTCOME_KINDS = SKILL_OUTCOMES + NEED_NAMES          # what a skill can be "for"
+# How much a need must improve in one tick for a place to be remembered (per need:
+# warmth comes back slowly, so a small gain already counts).
+PLACE_GAIN = (0.05, 0.05, 0.004, 0.05, 0.01)
+HELP_WINDOW = 24          # how long after using a skill he notices what it did for him
+COMBO_WINDOW = 8          # how soon after a skill a next step counts as part of a bigger one
+MAX_RECIPE = 6
+SKILL_ACTS = ("grab", "hit", "combine", "drop", "eat", "put")   # steps a skill is made of
+NEW_WORD_JOY = 2.0                # hearing a brand-new word is interesting (curiosity)
+LEVEL_WORDS = {1: "started seeing words under the pictures",
+               2: "started noticing that letter shapes go with sounds",
+               3: "can sound out words; started reading short sentences",
+               4: "started reading the real book text"}
+DIRS8 = ((0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1))
+NEEDS = 5                       # hunger, thirst, warmth, energy, health
+HEADS = ("hunger", "thirst", "warmth", "energy", "health", "calm", "curiosity")
+MEMORY_PER_NEED = 8
+GAMMA = 0.95
+LAMBDA = 0.9                    # how far back along its recent path credit flows
+LEARN_RATE = 0.2
+ALPHA = LEARN_RATE * (1 - GAMMA * LAMBDA)
+CURIOSITY_SCALE = 0.2
+
+OFFSETS = {}
+_o = 0
+for _name, _size in BLOCKS.items():
+    OFFSETS[_name] = _o
+    _o += _size + STATE
+N_WEIGHTS = _o
+
+
+def _hue(h):
+    return [math.sin(2 * math.pi * h), math.cos(2 * math.pi * h)]
+
+
+def _item_desc(f):
+    # visible props: hard, sharp, burn, dry, length, weight, hue, lit, heat
+    if f is None:
+        return [0.0] * ITEM
+    hard, sharp, burn, dry, length, weight = f[:6]
+    warm = f[8] if len(f) > 8 else 15.0
+    # Senses saturate: a very long, heavy or hot thing just feels "long"/"heavy"/"hot".
+    return ([hard, sharp, burn, dry, length / (1 + length), weight / (1 + weight)]
+            + _hue(f[6]) + [min(1.0, f[7] / 30.0), max(0.0, min(1.0, (warm - 15.0) / 300.0))])
+
+
+def _thing_desc(kind, f):
+    onehot = [1.0 if t == kind else 0.0 for t in TYPES]
+    if kind in ("item", "hand"):
+        feats = _item_desc(f)
+    elif kind == "plant":   # size, growth, green, fruit, fruit hue
+        feats = list(f[:4]) + (_hue(f[4]) if f[3] > 0 else [0.0, 0.0])
+    else:
+        feats = list(f or [])
+    feats = (feats + [0.0] * 10)[:10]
+    return onehot + feats
+
+
+def _state(obs):
+    temp = obs["felt_temp"]
+    return [1.0, 1 - obs["light"], obs["sick"], max(0.0, min(1.0, (15 - temp) / 20)), obs["fear"]]
+
+
+def _urges(obs):
+    """How much each head gets a say right now."""
+    n = obs["needs"]
+    u = [0.05 + 3 * (1 - n[k]) ** 2 for k in range(4)]   # hunger, thirst, warmth, energy
+    u.append(1.0 + 2 * (1 - n[4]))                        # health always matters
+    u.append(obs["fear"])                                 # calm
+    u.append(0.3 * obs["curiosity"])                      # curiosity
+    return u
+
+
+def _cos(ax, ay, bx, by):
+    la, lb = math.hypot(ax, ay), math.hypot(bx, by)
+    if la == 0 or lb == 0:
+        return 0.0
+    return (ax * bx + ay * by) / (la * lb)
+
+
+def act_name(action):
+    """His own name for an action: a drop onto something next to him is a "put"."""
+    return "put" if action[0] == "drop" and len(action) > 2 else action[0]
+
+
+def action_parts(obs, action):
+    """What an action touches and what it's done with: (target, tool)."""
+    hands = obs["hands"]
+    targets = [("hand", hands[0]), ("hand", hands[1])] + [(r["type"], r["f"]) for r in obs["reach"]]
+    name = action[0]
+    if name == "hit":
+        t = action[2]
+        return (targets[t] if t < len(targets) else None), hands[action[1] % 2]
+    if name == "drop" and len(action) > 2:
+        t = action[2]
+        return (targets[t] if t < len(targets) else None), hands[action[1] % 2]
+    if name in ("grab", "eat", "drop"):
+        t = action[1]
+        return (targets[t] if t < len(targets) else None), None
+    if name == "combine":
+        return targets[0], hands[1]
+    return None, None
+
+
+def model_inputs(act, target, tool):
+    """What the guessing brain notices about an action."""
+    if act == "move" or not target:
+        tdesc = [0.0] * DESC
+    else:
+        kind, f = target
+        tdesc = _thing_desc(kind, f) if (kind != "hand" or f is not None) else [0.0] * DESC
+    return wm.inputs(tdesc, _item_desc(tool))
+
+
+class LearningBrain(Brain):
+    kind = "learning"
+
+    def __init__(self):
+        self.w = [[0.0] * N_WEIGHTS for _ in HEADS]
+        self.trace = [{} for _ in HEADS]
+        self.places = [[] for _ in range(NEEDS)]   # where each need got better
+        self.model = wm.WorldModel()               # its own guesses about how the world works
+        self.news = []                             # new beliefs for the history log
+        self.words = language.WordMemory(len(TYPES))   # word memory (grounding)
+        self.reading = language.new_reading()
+        self.skills = {}                           # skill library: step-chains that worked
+        self.pictures = []                         # patterns from book pictures he has seen
+        self.recent = []                           # his last few actions, described
+        self.recent_steps = []                     # ...and in a form he can repeat
+        self.plan = []                             # steps left of a skill he's using
+        self.plan_key = None
+        self.plan_check = None                     # skill whose last step he just did
+        self.fire_on_purpose = 0
+        self.tracking = None                       # [skill, ticks left, need changes]
+        self.after_skill = None                    # [skill, ticks left] for bigger skills
+        self.word_news = []                        # (kind, text) for the history log
+        self.visits = {}                           # how often it has been in each area
+        self.steps = 0
+        self.pending = None      # [features, head rewards, terminal] waiting for the next guess
+        self.last = None         # [features, obs, action, target type, target, tool]
+
+    # ---------- saving ----------
+    def to_dict(self):
+        return {"w": self.w, "places": self.places, "model": self.model.to_dict(),
+                "visits": self.visits, "words": self.words.to_dict(), "reading": self.reading,
+                "skills": self.skills, "pictures": self.pictures, "recent": self.recent,
+                "recent_steps": self.recent_steps, "plan": self.plan, "plan_key": self.plan_key,
+                "plan_check": self.plan_check, "fire_on_purpose": self.fire_on_purpose,
+                "tracking": self.tracking, "after_skill": self.after_skill,
+                "steps": self.steps, "pending": self.pending, "last": self.last,
+                "trace": [{str(k): v for k, v in t.items()} for t in self.trace]}
+
+    @classmethod
+    def from_dict(cls, d):
+        b = cls()
+        if d and isinstance(d.get("w", [None])[0], list):
+            b.w = d["w"]
+            b.places = d["places"]
+            b.model = wm.WorldModel.from_dict(d.get("model"))
+            b.words = language.WordMemory.from_dict(d.get("words"), len(TYPES))
+            b.reading = d.get("reading") or language.new_reading()
+            b.skills = d.get("skills", {})
+            b.pictures = [tuple(p) for p in d.get("pictures", [])]
+            b.recent = d.get("recent", [])
+            b.recent_steps = d.get("recent_steps", [])
+            b.plan = d.get("plan", [])
+            b.plan_key = d.get("plan_key")
+            b.plan_check = d.get("plan_check")
+            b.fire_on_purpose = d.get("fire_on_purpose", 0)
+            b.tracking = d.get("tracking")
+            b.after_skill = d.get("after_skill")
+            for wk in b.w:                         # saves from before new blocks existed
+                wk.extend([0.0] * (N_WEIGHTS - len(wk)))
+            b.visits = d.get("visits", {})
+            b.steps = d["steps"]
+            b.pending = d.get("pending")
+            b.last = d.get("last")
+            b.trace = [{int(k): v for k, v in t.items()} for t in d.get("trace", [{} for _ in HEADS])]
+        return b
+
+    # ---------- features ----------
+    @staticmethod
+    def _features(block, state, desc):
+        desc = [max(-1.0, min(1.0, d)) for d in desc]
+        off = OFFSETS[block]
+        out = [(off + j, d) for j, d in enumerate(desc) if d]
+        off += len(desc)
+        out += [(off + j, v) for j, v in enumerate(state) if v]
+        return out
+
+    @staticmethod
+    def _dot(w, feats):
+        return sum(w[i] * v for i, v in feats)
+
+    def _move_descs(self, obs):
+        """What each of the 8 directions looks like, in one pass over the view."""
+        acc = [[0.0] * 6 for _ in DIRS8]
+        total = [0.0] * 8
+        nxt = [[0.0, 0.0, 0.0] for _ in DIRS8]
+        for v in obs["view"]:
+            vx, vy = v["dx"], v["dy"]
+            if vx == 0 and vy == 0:
+                continue
+            dist = max(abs(vx), abs(vy))
+            look = v["look"]
+            vals = (look[0], look[1], look[2], v["plant"], v["fire"], min(1.0, v["things"]))
+            for d, (dx, dy) in enumerate(DIRS8):
+                if dist == 1 and (vx, vy) == (dx, dy):
+                    nxt[d] = list(look)
+                c = _cos(dx, dy, vx, vy)
+                if c <= 0.5:
+                    continue
+                wgt = c / dist
+                total[d] += wgt
+                a = acc[d]
+                for k in range(6):
+                    a[k] += wgt * vals[k]
+        px, py = obs["pos"]
+        nearest = []
+        for need in range(NEEDS):
+            best, bd = None, 1e9
+            for x, y in self.places[need]:
+                dd = abs(x - px) + abs(y - py)
+                if 0 < dd < bd:
+                    best, bd = (x, y), dd
+            nearest.append(best)
+        out = []
+        for d, (dx, dy) in enumerate(DIRS8):
+            a = [x / total[d] for x in acc[d]] if total[d] else acc[d]
+            mem = [_cos(dx, dy, b[0] - px, b[1] - py) if b else 0.0 for b in nearest]
+            dream = sum(dr["strength"] * _cos(dx, dy, dr["dx"], dr["dy"]) for dr in obs["dreams"])
+            # How unexplored that way is (curiosity about places).
+            region = self._region(px + 3 * dx, py + 3 * dy)
+            new = 1.0 / math.sqrt(1 + self.visits.get(region, 0))
+            out.append(a + nxt[d] + mem + [dream, new])
+        return out
+
+    @staticmethod
+    def _region(x, y):
+        return f"{x // 3},{y // 3}"
+
+    def _candidates(self, obs, rng=None):
+        """Every action it could take now: (action, target type, features, target, tool)."""
+        st = _state(obs)
+        reach = obs["reach"]
+        hands = obs["hands"]
+        targets = [("hand", hands[0]), ("hand", hands[1])] + [(r["type"], r["f"]) for r in reach]
+        descs = [_thing_desc(k, f) if (k != "hand" or f is not None) else _thing_desc("none", None)
+                 for k, f in targets]
+        out = []
+        for d, desc in enumerate(self._move_descs(obs)):
+            out.append((("move", d), "move", self._features("move", st, desc), None, None))
+        out.append((("rest",), "rest", self._features("rest", st, [1.0]), None, None))
+        for h in (0, 1):
+            if hands[h] is not None:
+                out.append((("drop", h), "hand", self._features("drop", st, descs[h]),
+                            targets[h], None))
+                held = _item_desc(hands[h])
+                for t in range(2, len(targets)):            # put it onto a thing next to him
+                    if targets[t][0] not in ("ground", "bot"):
+                        out.append((("drop", h, t), targets[t][0],
+                                    self._features("put", st, descs[t] + held), targets[t], hands[h]))
+        if hands[0] is not None and hands[1] is not None:
+            out.append((("combine",), "hand",
+                        self._features("combine", st, _item_desc(hands[0]) + _item_desc(hands[1])),
+                        targets[0], hands[1]))
+        if hands[0] is None or hands[1] is None:
+            for t in range(2, len(targets)):
+                out.append((("grab", t), targets[t][0], self._features("grab", st, descs[t]),
+                            targets[t], None))
+        for t in range(len(targets)):
+            if t < 2 and hands[t] is None:
+                continue
+            out.append((("eat", t), targets[t][0], self._features("eat", st, descs[t]),
+                        targets[t], None))
+        for h in (0, 1):
+            tool = _item_desc(hands[h])
+            for t in range(len(targets)):
+                if t != h:
+                    out.append((("hit", h, t), targets[t][0],
+                                self._features("hit", st, descs[t] + tool), targets[t], hands[h]))
+        # Words: ask about a thing, or say the word it brings to mind.
+        for t in range(len(targets)):
+            kind, f = targets[t]
+            if kind == "hand":
+                if f is None:
+                    continue
+                kind = "item"
+            recalled = self.words.recall(kind, descs[t], self.steps, rng)
+            strength = recalled[1] if recalled else 0.0
+            out.append((("ask", t), targets[t][0], self._features("ask", st, descs[t] + [strength]),
+                        targets[t], None))
+            if recalled:
+                out.append((("say", recalled[0], t), targets[t][0],
+                            self._features("say", st, descs[t] + [strength]), targets[t], None))
+        return out
+
+    # ---------- learning ----------
+    def _learn(self, k, feats, target, terminal):
+        """Nudge head k's numbers toward what really happened.
+
+        The trace remembers which numbers were used recently, so a good (or bad)
+        surprise also credits the steps that led up to it, not just the last one.
+        """
+        w, trace = self.w[k], self.trace[k]
+        err = target - self._dot(w, feats)
+        norm = sum(v * v for _, v in feats) or 1.0
+        step = max(-1.0, min(1.0, ALPHA * err / norm))
+        decay = GAMMA * LAMBDA
+        for i in list(trace):
+            t = trace[i] * decay
+            if -0.02 < t < 0.02:
+                del trace[i]
+            else:
+                trace[i] = t
+        for i, v in feats:
+            if abs(v) > abs(trace.get(i, 0.0)):
+                trace[i] = v
+        for i, t in trace.items():
+            w[i] += step * t
+        if terminal:
+            trace.clear()
+
+    # ---------- using skills ----------
+    def _match(self, step, cands):
+        for i, c in enumerate(cands):
+            if act_name(c[0]) != step["act"]:
+                continue
+            t, u = self._coarse(c[3], c[4])
+            if self._same(t, step["t"]) and self._same(u, step["tool"]):
+                return i
+        return None
+
+    def _skill_candidates(self, st, cands, obs=None):
+        out = []
+        self._skill_keys = []
+        for key, sk in self.skills.items():
+            recipe = sk.get("recipe")
+            if not recipe:
+                continue
+            matches = [self._match(step, cands) for step in recipe]
+            if all(m is None for m in matches):
+                continue                        # nothing of it can be done here
+            onehot = [1.0 if sk["outcome"] == o else 0.0 for o in OUTCOME_KINDS]
+            track = (sk.get("worked", 0) + 1) / (sk.get("used", 0) + 2)   # his own track record
+            # Has this skill helped with what he needs right now? (his own experience)
+            helps_now = 0.0
+            if obs is not None and sk.get("helps"):
+                urg = [(1 - v) ** 2 for v in obs["needs"]]
+                helps_now = max(-1.0, min(1.0, sum(h * u for h, u in zip(sk["helps"], urg))))
+            desc = [1.0] + onehot + [min(1.0, sk["times"] / 10), 1.0 if matches[-1] is not None else 0.0,
+                                     track, helps_now]
+            out.append((("skill", len(self._skill_keys)), "skill", self._features("skill", st, desc),
+                        None, None))
+            self._skill_keys.append(key)
+        return out
+
+    def _next_step(self, cands):
+        """The next step of the skill he's using that can be done now (skipping ones
+        already done). None if the skill can't be finished here."""
+        while self.plan:
+            step = self.plan.pop(0)
+            i = self._match(step, cands)
+            if i is not None:
+                if not self.plan:
+                    self.plan_check = self.plan_key       # that was the last step
+                return i
+            if not self.plan:
+                break                                     # the last step can't be done
+        self.plan, self.plan_key = [], None
+        return None
+
+    def decide(self, obs, rng):
+        cands = self._candidates(obs, rng)
+        n_plain = len(cands)
+        if not self.plan:
+            cands += self._skill_candidates(_state(obs), cands, obs)
+        # Every head's guess for every action.
+        q = [[self._dot(w, c[2]) for c in cands] for w in self.w]
+        self.steps += 1
+        urges = _urges(obs)
+        totals = [sum(urges[k] * q[k][a] for k in range(len(HEADS))) for a in range(len(cands))]
+        explore = 0.02 + 0.08 * obs["curiosity"]
+        a = self._next_step(cands) if self.plan else None
+        if a is None:
+            if rng.random() < explore:
+                a = rng.randrange(len(cands))
+            else:
+                best = max(totals)
+                a = rng.choice([i for i, v in enumerate(totals) if v >= best - 1e-9])
+        if self.pending is not None:
+            # Each head checks its last guess against the action he actually takes now
+            # (not the best imaginable one, which makes guesses inflate).
+            feats, rewards, terminal = self.pending
+            for k in range(len(HEADS)):
+                self._learn(k, feats, rewards[k] + GAMMA * q[k][a], False)
+            self.pending = None
+        action, ttype, feats, target, tool = cands[a]
+        if action[0] == "skill":
+            # He chose to use a saved skill: start its steps (credit goes to the choice).
+            key = self._skill_keys[action[1]]
+            sk = self.skills[key]
+            self.plan, self.plan_key = [dict(s) for s in sk["recipe"]], key
+            sk["used"] = sk.get("used", 0) + 1
+            self._finish_tracking()
+            self.tracking = [key, HELP_WINDOW, [0.0] * NEEDS]
+            if sk["used"] == 1:
+                self.word_news.append(("skill_used", f"used his skill on purpose for the first "
+                                                     f"time: {key}"))
+            i = self._next_step(cands[:n_plain])
+            if i is None:
+                i = max(range(n_plain), key=lambda j: totals[j])
+            action, ttype, _, target, tool = cands[i]
+        self.last = [feats, obs, list(action), ttype, target, tool]
+        # Replay a surprising memory now and then; more while resting.
+        self.model.replay(rng, 3 if action[0] == "rest" else 1)
+        return action
+
+    def feedback(self, reward, obs, terminal=False):
+        """`reward` is only used for the bad dream; each head reads its own feeling."""
+        if self.last is None:
+            return
+        feats, before, action, ttype, target, tool = self.last
+        if terminal:
+            # The bad dream: only the health head feels it; nothing else is comparable.
+            rewards = [0.0] * len(HEADS)
+            rewards[4] = reward
+            for k in range(len(HEADS)):
+                self._learn(k, feats, rewards[k], True)
+            self.pending = None
+            return
+        rewards = [(obs["needs"][k] - before["needs"][k]) * 10 for k in range(NEEDS)]
+        rewards.append(-(obs["fear"] - before["fear"]) * 10)
+        # Guess vs reality: how surprised is it? Surprise feels interesting.
+        surprise = self._check_guess(act_name(action), target, tool, before, obs)
+        new_words = self._words(action, target, obs)
+        self._check_skill()
+        self._track_skill()
+        self._bigger_skill()
+        region = self._region(*obs["pos"])
+        v = self.visits.get(region, 0) + 1
+        self.visits[region] = v
+        rewards.append(CURIOSITY_SCALE * (2.0 * surprise + 0.3 / math.sqrt(v)
+                                          + NEW_WORD_JOY * new_words))
+        # Place memory: remember where a need suddenly got better.
+        for k in range(NEEDS):
+            if obs["needs"][k] - before["needs"][k] > PLACE_GAIN[k]:
+                mem = self.places[k]
+                pos = list(obs["pos"])
+                if pos not in mem:
+                    mem.append(pos)
+                    del mem[:-MEMORY_PER_NEED]
+        self.pending = [feats, rewards, False]
+
+    def _check_guess(self, act, target, tool, before, after):
+        x = model_inputs(act, target, tool)
+        y = wm.outcome(before, after)
+        surprise = self.model.learn(act, x, y)
+        self.last_y = y
+        tname = wm.describe(target[0], target[1]) if target else None
+        toolname = wm.describe("item", tool) if tool else None
+        self.news += self.model.record(act, tname, toolname, y)
+        self._remember_skill(act, target, tool, tname, toolname, y)
+        return surprise
+
+    # ---------- skill library ----------
+    @staticmethod
+    def _pattern(act, target, tool, outcome):
+        return (act, target[0] if target else None, tool is not None, outcome)
+
+    @staticmethod
+    def _plain(name):
+        """A thing described without its colour (skills are about kinds of things)."""
+        if not name:
+            return name
+        return " ".join(w for w in name.split() if w not in wm.COLOURS)
+
+    @staticmethod
+    def _coarse(target, tool):
+        """A step in his own terms: kind of thing, hard?, woody?, and its colour."""
+        t = None
+        if target is not None:
+            kind, f = target
+            if kind in ("hand", "item") and f is not None:
+                t = [kind, f[0] > 0.5, f[2] > 0.5, round(f[6], 3)]
+            elif kind not in ("hand", "item"):
+                t = [kind, None, None, None]
+        u = [tool[0] > 0.5, tool[2] > 0.5, round(tool[6], 3)] if tool is not None else None
+        return t, u
+
+    @staticmethod
+    def _same(a, b):
+        """Same kind of thing: same type/hard/woody, and a similar colour."""
+        if a is None or b is None:
+            return a is b
+        if a[:-1] != b[:-1]:
+            return False
+        if a[-1] is None or b[-1] is None:
+            return a[-1] is b[-1]
+        d = abs(a[-1] - b[-1]) % 1.0
+        return min(d, 1 - d) < 0.06
+
+    def _remember_skill(self, act, target, tool, tname, toolname, y):
+        step = act + (f" {tname}" if tname else "") + (f" with {toolname}" if toolname else "")
+        self.recent = (self.recent + [step])[-3:]
+        if act in SKILL_ACTS:
+            t, u = self._coarse(target, tool)
+            self.recent_steps = (self.recent_steps + [{"act": act, "t": t, "tool": u}])[-3:]
+        plain = act + (f" {self._plain(tname)}" if tname else "") + \
+            (f" with {self._plain(toolname)}" if toolname else "")
+        for name in SKILL_OUTCOMES:
+            if y[wm.OUTCOMES.index(name)] <= 0.5:
+                continue
+            if name == "changed" and not (target and target[0] == "fire"):
+                continue        # a change only counts as a skill when heat did it
+            key = f"{wm.YES_WORDS[name]} <- {plain}"
+            if key in self.skills:
+                self.skills[key]["times"] += 1
+                continue
+            source = "copied from a book picture" if self._pattern(act, target, tool, name) in \
+                self.pictures else "his own discovery"
+            self.skills[key] = {"steps": list(self.recent), "times": 1, "from": source,
+                                "outcome": name, "recipe": self._recipe(),
+                                "used": 0, "worked": 0}
+            self.word_news.append(("skill", f"saved a skill in his skill library: {key} ({source})"))
+
+    def _recipe(self):
+        """The step that did it, plus the grabs just before it that fetched its things."""
+        steps = list(self.recent_steps)
+        if not steps:
+            return []
+        last = steps[-1]
+        before = [s for s in steps[:-1] if s["act"] == "grab"]
+        return before + [last]
+
+    @staticmethod
+    def _did(y, outcome):
+        v = y[wm.OUTCOMES.index(outcome)]
+        return v > 0.05 if outcome in NEED_NAMES else v > 0.5
+
+    def _check_skill(self):
+        """Did the skill he just finished do what it did before?"""
+        key, self.plan_check = self.plan_check, None
+        y = getattr(self, "last_y", None)
+        if not key or key not in self.skills or y is None:
+            return
+        sk = self.skills[key]
+        self.after_skill = [key, COMBO_WINDOW]
+        if self._did(y, sk["outcome"]):
+            sk["worked"] = sk.get("worked", 0) + 1
+            if sk["worked"] in (1, 10, 100):
+                self.word_news.append(("skill_worked", f"his skill worked on purpose "
+                                                       f"({sk['worked']}x): {key}"))
+        if y[wm.OUTCOMES.index("fire")] > 0.5:
+            self.fire_on_purpose += 1
+            if self.fire_on_purpose in (1, 2, 10):
+                extra = " (milestone: fire on purpose more than once)" if self.fire_on_purpose == 2 else ""
+                self.word_news.append(("milestone", f"made fire on purpose with a skill "
+                                                    f"({self.fire_on_purpose}x){extra}"))
+
+    def _track_skill(self):
+        """What a skill did for his feelings over the next few hours."""
+        y = getattr(self, "last_y", None)
+        if not self.tracking or y is None:
+            return
+        self.tracking[1] -= 1
+        for k in range(NEEDS):
+            self.tracking[2][k] += y[wm.BINARY + k]
+        if self.tracking[1] <= 0:
+            self._finish_tracking()
+
+    def _finish_tracking(self):
+        if not self.tracking:
+            return
+        key, _, sums = self.tracking
+        self.tracking = None
+        sk = self.skills.get(key)
+        if sk is None:
+            return
+        n = min(sk.get("helps_n", 0) + 1, 20)
+        old = sk.get("helps", [0.0] * NEEDS)
+        sk["helps"] = [o + (v - o) / n for o, v in zip(old, sums)]
+        sk["helps_n"] = n
+
+    def _bigger_skill(self):
+        """Right after a skill, a next step that made a feeling better: save both
+        together as one bigger skill (skills built from skills)."""
+        if not self.after_skill or self.plan:
+            return
+        key, left = self.after_skill
+        self.after_skill = [key, left - 1] if left > 1 else None
+        y = getattr(self, "last_y", None)
+        last = act_name(self.last[2]) if self.last else None
+        if y is None or last not in SKILL_ACTS or not self.recent_steps or key not in self.skills:
+            return
+        if self.skills[key].get("from", "").startswith("built from"):
+            return                       # one level for now: built skills don't grow further
+        # The next step has to use what the skill made or used: a fire, or what's in hand.
+        target = self.last[4]
+        if not target or target[0] not in ("fire", "hand"):
+            return
+        gains = [y[wm.BINARY + k] for k in range(NEEDS)]
+        k = max(range(NEEDS), key=lambda i: gains[i])
+        if gains[k] <= 0.08:
+            return
+        base = self.skills[key]
+        recipe = (base["recipe"] + [self.recent_steps[-1]])[-MAX_RECIPE:]
+        step_words = self._plain(self.recent[-1]) if self.recent else last
+        new_key = f"{wm.BETTER[NEED_NAMES[k]]} <- [{key}] then {step_words}"
+        self.after_skill = None
+        if new_key in self.skills:
+            self.skills[new_key]["times"] += 1
+            return
+        self.skills[new_key] = {"steps": base.get("steps", []) + self.recent[-1:], "times": 1,
+                                "from": f"built from his skill '{key}'", "outcome": NEED_NAMES[k],
+                                "recipe": recipe, "used": 0, "worked": 0}
+        self.word_news.append(("skill", f"built a bigger skill from a smaller one: {new_key}"))
+
+    # ---------- words ----------
+    def _words(self, action, target, obs):
+        """Hear words; remember saying them. Returns how many brand-new words he heard."""
+        now = self.steps
+        act = action[0]
+        kind, desc = None, None
+        if target is not None and not (target[0] == "hand" and target[1] is None):
+            kind = "item" if target[0] == "hand" else target[0]
+            desc = _thing_desc(target[0], target[1])
+        if act == "say":
+            word = action[1]
+            if word in self.words.words and self.words.use(word, now):
+                self.word_news.append(("word_said", f"said the word '{word}' for the first time"))
+        new = 0
+        for h in obs.get("heard", []):
+            word = h["word"]
+            # An answer to "what's that?" names the thing he asked about.
+            # Other words he hears are kept as sounds (linked to what he's looking at
+            # only if someone else said them while he looked at something).
+            link = (act == "ask") or (h["from"] == "someone" and act != "say")
+            if self.words.hear(word, kind if link else None, desc if link else None, now):
+                new += 1
+                about = f" (asked about {wm.describe(target[0], target[1])})" if act == "ask" and target else ""
+                self.word_news.append(("word_heard", f"heard the word '{word}' for the first time{about}"))
+        self._update_level()
+        return new
+
+    def see_page(self, before, action, y, page=None):
+        """Looking at a book page: a picture (like watching someone else do an
+        experiment), and, once he's ready, words under it, sentences, or text.
+        A surprising picture is interesting."""
+        target, tool = action_parts(before, action)
+        act = act_name(action)
+        surprise = self.model.learn(act, model_inputs(act, target, tool), y)
+        if self.pending is not None:
+            self.pending[1][-1] += CURIOSITY_SCALE * 2.0 * surprise
+        for name in SKILL_OUTCOMES:
+            if y[wm.OUTCOMES.index(name)] > 0.5:
+                pat = self._pattern(act, target, tool, name)
+                if pat not in self.pictures:
+                    self.pictures = (self.pictures + [pat])[-50:]
+        if page:
+            self._read(page, target, tool, y)
+        return surprise
+
+    # ---------- reading ----------
+    def _note_read(self, word, how):
+        if word and self.words.knows(word) and word not in self.reading["read"]:
+            self.reading["read"].append(word)
+            self.word_news.append(("word_read", f"read the word '{word}' for the first time ({how})"))
+
+    def _read(self, page, target, tool, y):
+        R, now = self.reading, self.steps
+        if page.get("caption"):
+            main = ("item", tool) if page.get("main") == "tool" and tool else target
+            if main is not None:
+                kind = "item" if main[0] == "hand" else main[0]
+                spoken = self.words.recall(kind, _thing_desc(main[0], main[1]), now)
+                if spoken:
+                    language.learn_caption(R, page["caption"], spoken[0])
+            word, how = language.recognize(R, self.words, page["caption"])
+            self._note_read(word, how)
+        if page.get("sentence"):
+            read = [language.recognize(R, self.words, gw) for gw in page["sentence"]]
+            words = [w for w, _ in read if w]
+            for w, how in read:
+                self._note_read(w, how)
+            truth = y[:wm.BINARY]
+            known = [R["events"][w] for w in words if w in R["events"]]
+            if known:   # what does he expect from the sentence alone, before the picture?
+                guess = [sum(k[1][i] for k in known) / sum(k[0] for k in known) for i in range(wm.BINARY)]
+                score = 1 - sum(abs(g - t) for g, t in zip(guess, truth)) / wm.BINARY
+                R["comp"] = (R["comp"] + [round(score, 3)])[-50:]
+            for w in words:
+                n, sums = R["events"].get(w, [0, [0.0] * wm.BINARY])
+                R["events"][w] = [n + 1, [a + b for a, b in zip(sums, truth)]]
+            R["sentences"] += 1
+        if page.get("text"):
+            for gw in page["text"]:
+                w, how = language.recognize(R, self.words, gw)
+                R["text_words"] += 1
+                if w and self.words.knows(w):
+                    R["text_known"] += 1
+                    self._note_read(w, how)
+        self._update_level()
+
+    def _update_level(self):
+        R = self.reading
+        level = R["level"]
+        known = [w for w in self.words.words if self.words.knows(w)]
+        if level == 0 and known:
+            level = 1
+        if level == 1 and R["captions"] >= 20:
+            level = 2
+        if level == 2:
+            needed = {c for w in known for c in w}
+            if language.letters_known(R) >= max(8, int(0.7 * len(needed))):
+                level = 3
+        if level == 3 and R["sentences"] >= 50 and len(R["comp"]) >= 30 \
+                and sum(R["comp"][-30:]) / 30 >= 0.75:
+            level = 4
+        while R["level"] < level:
+            R["level"] += 1
+            self.word_news.append(("reading", f"reading level {R['level']}: {LEVEL_WORDS[R['level']]}"))
+
+    def reading_summary(self):
+        R = self.reading
+        comp = R["comp"][-30:]
+        return {"level": R["level"], "words_read": len(R["read"]),
+                "letters_known": language.letters_known(R), "captions_seen": R["captions"],
+                "sentences_seen": R["sentences"],
+                "sentence_understanding": round(sum(comp) / len(comp), 2) if comp else None,
+                "book_words_seen": R["text_words"], "book_words_known": R["text_known"]}

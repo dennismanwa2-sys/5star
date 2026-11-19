@@ -1,0 +1,371 @@
+# AI Civilization Sim — Project Plan
+
+## What this is
+A simulation that runs on Dennis's laptop. It starts with one founder bot ("Adam")
+in a stone age world. The main bot discovers everything itself (fire, tools,
+language) and gets smarter over time. Nobody adds discoveries for it.
+Long-term goal: the main bot's knowledge can later move into a real-world body
+(sim-to-real).
+
+## Core principles
+- Discovery, not given: the world has rules, but no ready-made inventions. Fire only
+  happens if a bot does the right steps under the world rules.
+- Its own brain: the main bot runs on a learning brain that it grows itself, not a
+  borrowed AI-powered brain.
+- Nothing hand-placed: features come from processes, not from Claude placing them.
+  Rivers and lakes come from rain running downhill (sim/water.py); the same goes for
+  anything added later (soil from erosion, forests from seeds spreading, etc.).
+- A different world, not a copy of ours: the world rules can differ from Earth so the
+  world becomes its own place, like another planet.
+- Dennis is the moderator: any real code a bot writes goes into a moderator queue and
+  Dennis approves it before it goes live.
+
+## Where it runs
+- Hardware: ASUS Zenbook, no separate GPU. This is enough for the first version.
+  World, rules and rule-based brains run on the CPU.
+- It's a Python program on the laptop (not Roblox, not Minecraft).
+  - Roblox was dropped because servers close when empty, idle players get kicked
+    after about 20 minutes, and automated accounts may break Roblox rules.
+  - Minecraft was dropped because it's a block world, and Dennis wants real-world-like rules.
+- Night schedule (Windows Task Scheduler):
+  - Night, while plugged in: the sim runs.
+  - Morning: it saves, then sleeps ("bedtime").
+  - Rest tasks after shutdown: back up the save, encrypt files, clean up logs.
+- Separate Windows user: the sim runs under its own standard (NOT administrator)
+  Windows user, never Dennis's user, and it never gets access to his files. A virtual
+  machine is a later option for stronger walls.
+- If the bot ever gets an email, Dennis creates it (bots can't make accounts themselves).
+
+## How the program works
+1. World: a 2D top-down map, stored as data. The world rules live here.
+2. Bots: data plus a brain (name, age, needs, traits, memories, skill library).
+3. Time loop: each loop is one tick. Every tick, bots act, the world rules decide
+   what happens, needs/age/birth/death update, and important things go in the
+   history log.
+4. Saving: the whole world saves to a file regularly, and a run resumes where it left off.
+5. Viewer: a simple window or Chrome page that draws the map. Click a bot to see
+   its life story.
+
+## Starting world (ingredients only; the layout is randomly generated)
+- Ground: soil, rock (hard, sharp, some give sparks), sand, clay; hidden metals underground.
+- Water: ocean at the edges, rivers, lakes. Fresh water is drinkable, salt water makes bots
+  sick. Water flows downhill, floods and dries up.
+- Air/weather: temperature (time of day, season, height), wind, clouds, rain,
+  storms, lightning (which can start fires on its own).
+- Sun: day/night and seasons.
+- Plants: grass, bushes, trees. They grow, spread and die. Some fruit is safe and some is
+  poisonous, and fruit rots. Dry plants burn.
+- Animals: small prey, bigger animals that fight back, fish, predators. They breed and move
+  around with the seasons.
+- Founder (Adam): spawns at a random spot and knows nothing (no words, tools or fire). Has
+  needs (hunger, thirst, warmth, energy), a lifespan, random traits (curiosity,
+  bravery) and an empty skill library.
+- Hidden: the canon event file (encrypted).
+
+## Bots and brains
+- Main bot (the founder): the ONLY bot with a learning brain. It gets most of the
+  laptop's power, so its brain can be big.
+- Everyone else: rule-based brains. They eat, sleep, work, have kids, copy skills
+  they see the main bot use, and follow whoever is strongest. They're cheap, so the world stays fast.
+- Reason: running a learning brain for every bot slows the sim down as it grows.
+  Dennis only wants the main bot to be smart (a ruler, like the timekeeper figure in Loki).
+
+## The learning brain (version 1, sim/learning.py)
+- Reinforcement learning, pure Python, no borrowed AI. Under 1,000 numbers for now;
+  a bigger neural network can replace it later with the same decide/feedback methods.
+- One "head" per feeling: hunger, thirst, warmth, energy, health, calm, curiosity.
+  Each head learns from experience which actions make its feeling better. To choose,
+  the heads vote, weighted by how urgent each feeling is (Hybrid Reward Architecture).
+- Senses are numbers only (colours, sizes, hardness). Senses saturate (0..1).
+- Built-in abilities, not knowledge: place memory (where a need got better) and
+  curiosity (new outcomes and new places feel a little good, scaled by the curiosity trait).
+- Results (Nov 16): vs the random brain, about half as many bad dreams, longest life
+  about 95 days vs 5–10. He learned to drink and lives through spring/summer.
+  Winter cold now kills him every year: fire or warmth is the next wall to beat.
+- About 380 ticks/sec on CPU, roughly 900 sim years per 8-hour night.
+
+## Understanding physics: the world model (sim/worldmodel.py)
+- Before every action, his brain automatically guesses what will happen, then checks.
+  Claude built the habit of guessing; every guess comes from his own experience.
+  World rules stay hidden in code; he only sees results.
+- He can notice: things moving in/out of his hand, appearing/disappearing, flashes,
+  fire starting, edges getting sharper, held things glowing, feeling sick, and each need.
+- He guesses from looks (hard, sharp, colour, size), so learning carries over to
+  things he has never touched. That carry-over is what the physics exams will test.
+- Surprise feels interesting (curiosity), so he's drawn to experiments he can't predict.
+  No restrictions on experiments; mistakes = wrong guesses and bad dreams.
+- Surprising events that DID happen stick harder, and he replays surprising
+  memories (more while resting). Real brains do both.
+- Knowledge book: his experiments in words for Dennis (`python -m sim book`, viewer).
+- Results (Nov 18), on his own:
+  - object permanence
+  - rotten food makes him sick
+  - knapping: stone on stone sharpens an edge (predicts 26%, real about 30%)
+  - stone-and-stick bundles hit together flash; he made his first fires on 1 of 4 worlds
+  - he doesn't yet expect plain stones to spark; discovery depends on luck and on the world
+- Rivers carry pebbles (including spark stones) down from rocky land, so stones
+  reach where he lives (a natural process, part of sim/water.py).
+
+## Physics exams (sim/exams.py, sim/experiments.py)
+- Every 30 sim days: 10 experiments with things he has never touched (new spark
+  stones, plain stones, dry vs wet grass, stick into fire, safe/poison fruit colours,
+  fresh vs sea water). His brain is asked what it expects (read only, never trained),
+  then each experiment runs 30x in a tiny scratch world to see what really happens.
+  The real world is never touched. Score 100 = expectations match reality; "newborn"
+  = a brain expecting nothing (about 40).
+- Results (Nov 18, 625 days, 3 worlds): scores 51–71 vs newborn ~40. Best: stick into
+  fire (expects 90–95%, real 100%), knapping (expects ~20%, real ~20%). Mistakes are
+  his own, e.g. expecting sparks to light WET grass (53%, real 0%).
+- `python -m sim exams` shows results.
+
+## The two books (sim/books.py): Dennis's deliberate exception
+- Michael Faraday, "The Chemical History of a Candle" (1861) and "On the Various
+  Forces of Nature" (1860): public-domain lectures for young people (Project Gutenberg;
+  ebook numbers 14474/14986 still to be confirmed by `python -m sim fetch-books`).
+- From day 3 each book is left on the spot he has walked on most lately. If he hasn't
+  picked it up within 3 days, it moves to another often-visited spot. Never forced.
+  Once picked up it's an ordinary thing: carry, drop, lose, or burn it.
+- He can't read yet, so he gets the PICTURES: while holding a book, every 4 ticks a page
+  shows an experiment from this world's rules on the book's topic; his brain learns
+  from watching it, and surprising pictures are interesting. The real text is kept
+  in books/*.txt for when he can read.
+- Results: he picked up both books on all 3 test worlds (day 3 to day 46). On one
+  world his spark prediction matched reality after he started looking at the forces book.
+
+## Chemistry (sim/chemistry.py)
+- This world's own periodic table, hidden from Adam: flare (burns fast with flames),
+  ember (burns slow and very hot), mist (water), grit (earth/stone), rust (metal locked
+  in rock), metal, brine (salt). Every thing is a mix of these, by amount, plus a
+  temperature. He only senses what they make a thing look/feel like (incl. how warm).
+- General rules only (no recipes): things warm toward their surroundings; mist dries
+  above 100°; dry burnables catch above 260° (flare burns on its own, ember only while
+  very hot); burnt-out stuff leaves ash; clay above 650° long enough fuses hard; above
+  950° rust + ember in the same thing gives metal; heat breaks down fruit poison.
+  A fire is as hot as what burns in it: grass ~550, wood ~750, charcoal ~1100.
+- So, discoverable: charcoal (a stick burning out in hand), ash, dried clay, pottery
+  (clay in a wood fire), metal (ore + charcoal mixed, in a charcoal fire), cooked
+  (safe) fruit, warm stones to hold in winter. New ability: scoop a handful of ground
+  (clay, sand, soil). Hot things hurt to hold, except long things (cool end).
+- Fallen sticks/grass rot away in about 2 months (keeps the world from filling up).
+- First appearance of each material is logged ("Chemistry: the first charcoal ...").
+- Tests: tests/test_chemistry.py proves each reaction is reachable by the rules alone.
+- Results (Nov 18, 3 worlds × 625 days): see HISTORY.md entry 40.
+
+## AI-powered bot (sim/aibot.py): Dennis's experiment
+- `python -m sim add-ai --name Nova` puts a creature with a borrowed brain (Claude)
+  a few steps from where Adam wakes. Same body, needs, physics and chemistry.
+- About once a sim day (or when a need gets urgent) it gets its situation in plain
+  words and answers with a plan of basic actions, a private note, and optional speech.
+  Between thoughts it runs on simple habits. Speech is logged and heard by bots within
+  7 tiles (Adam can't understand words yet).
+- Told to stay inside this world (never explain anything from outside it). A borrowed
+  brain can still be persuaded; that's the experiment. Everything it plans/says is logged.
+- Cost control: `python -m sim run --ai-calls N` (default 50 per run). Model from
+  SIM_AI_MODEL (default claude-opus-5-5; claude-haiku-5-5 is about 40x cheaper),
+  effort from SIM_AI_EFFORT (default low). Server-side refusal fallback is on.
+- Needs ANTHROPIC_API_KEY on the laptop. Cloud sessions can't hold Anthropic keys as
+  network secrets (only as a plain environment variable everyone in the env can read).
+- With no key or once the budget is used up, it lives on habits alone.
+
+## Talking and reading (sim/language.py, words.json)
+- Basic actions: `say` (one word from his word memory, while looking at a thing),
+  `ask` (look at a thing: "what's that?"). `hear`: words said within 7 tiles, or by the
+  teacher to him. Curiosity drives asking (a new word is a surprise and feels interesting).
+- Word memory (in Adam's own brain, grounding): word -> what the thing looked like to him,
+  in his own senses. Saved on first hearing. Tracks times heard/used and last use; fades
+  unless used, practice slows fading; a fading word can come out wrong.
+- The teacher (Dennis's voice; words from words.json, which Dennis edits: those words
+  become the world's language): only answers `ask`; a correct use = saying the right word
+  while looking at the right thing; learned after 3 correct uses, then it stops saying it.
+  Spaced repetition: a learned word unused for 15 days and then used wrong gets said ONCE.
+  After a correct use of a not-yet-learned word it says "yes" (praise; null in words.json
+  turns it off; added because alone, saying a word otherwise gets him nothing).
+- Signaling: rule-based listener brain (sim/rulebrain.py): links sounds to what it looks
+  at, repeats sounds that worked, goes toward/away from things whose words it linked to
+  good/bad, drops a held thing when a nearby creature names it. Not in the world unless
+  Dennis runs `python -m sim add-listener` (milestone: Adam first). The AI bot also hears.
+  Dennis's test (HISTORY 42) showed ~4x more bad dreams with Eve on one island, but over
+  8 islands (HISTORY 43) she's neutral to slightly helpful (138-140 vs 152 bad dreams).
+  Single-island comparisons mislead: compare over several islands.
+  Listener v2 rules: walks to water/food it sees, remembers where it drank, avoids water
+  that made it sick, searches in straight lines, rests when exhausted, follows others,
+  carries fruit, shares what a nearby creature names, asks the teacher, warns near
+  things that hurt it. Lives 13-53 days on most islands (dies of hunger). Sharing hasn't
+  happened yet in tests. Main world stays Adam-only for now (Dennis's milestone).
+- Skill library: when his own action makes a flash, fire, sharper edge, glow, or (with
+  fire) a change, the steps are saved, named by kinds of things (no colours); marked
+  "copied from a book picture" if a picture showed the same thing first.
+- Reading levels (his own skill, never by time): 0 pictures; 1 picture + one written word
+  he already knows; 2 letters (each world has its own letter shapes; he links shapes to
+  sounds; simplification: one letter = one sound); 3 short sentences ("stone hit stone
+  spark"), scored by predicting the picture from the sentence alone; 4 the real book text,
+  sounded out (words in his word memory count as understood).
+- History log (first time per word): heard, said, learned, read; plus reminders,
+  reading levels, skills. `python -m sim words` shows it all.
+- Results (Nov 18, 3 worlds x 625 days): about 10 words learned per world ("tree",
+  "bush", "grass", "dirt", "stone", "fruit", "water", "sea", "stick", "clay"...);
+  8–15 teacher reminders per world; first words read by sight on day 24 (world 5), reading
+  level 2 there, level 1 elsewhere. No sentences or Faraday text yet.
+
+## Using skills (sim/learning.py)
+- A saved skill keeps a recipe in his own terms: the step that worked (act + kind of
+  thing: type, hard?, woody?, colour) plus the grabs just before it that fetched its things.
+- "Use a skill" is one of his choices whenever any of its steps can be done here. His
+  brain learns when that pays off (e.g. warmth when cold). It also senses each skill's
+  own track record (how often it worked when he used it). Once chosen, he does the steps
+  in order, skipping ones already done; if the last step can't be done, he gives up.
+- Colour matters when repeating (spark stones look different), not in skill names.
+- What a skill did for him: for 24 ticks after using one, his brain notes how each
+  feeling changed; "this skill helped with what I feel now" is a sense when choosing.
+- Bigger skills (skills built from skills): if right after a skill, a step that uses
+  what it made or used (the fire, or what's in hand) makes a feeling better, both are
+  saved as one bigger skill ("warmer <- [a flash <- ...] then hit fire with stick").
+  One level for now (built skills don't grow further). Unrelated steps (e.g. drinking
+  after a spark) don't count.
+- Place memory now records warm spots (warmth returns slowly, so a smaller gain counts).
+- Logged: first use on purpose, when it works (1x/10x/100x), fire made on purpose
+  (milestone at 2x).
+- Results (Nov 18, 4 islands x 625 days): on world 42 he made fire on purpose 11 times
+  (milestone "fire on purpose more than once" reached on day 231); his best flash skills
+  work about half the time (47/98, 39/71). Worlds 5 and 2: never discovered sparks, so
+  no fire skills. No winter survived yet (longest life 75-95 days): making fire isn't
+  enough, he'd have to stay by it and keep it fed.
+- After skill helps + bigger skills (same 4 islands): fire on purpose milestone on 2 of
+  4 islands (42 on day 45, 5 on day 579). Still no winter survived; cold is the top cause.
+  World-rule limit noticed: there's no way to put fuel INTO a fire next to him (dropping
+  goes on his own tile; standing in fire burns him), so he can't keep a fire going.
+- Put (Nov 19): `drop` takes an optional target, so he can put a held thing onto a fire,
+  bush, water or item next to him ("put" in his brain, book and skills). A stick on a fire
+  burns ~35 ticks and keeps it going; burning things no longer rot. Results (4 islands):
+  ~1,000 puts per island but only 4 onto a fire, never a stick; no winter survived yet.
+
+## Roadmap: smart before anyone else arrives
+1. World model + knowledge book (done, v1).
+2. Physics exams (done, v1) + the two books.
+3. Chemistry (done, v1). Not yet: something explosive, salt from sea water.
+4. Skill library: saving and reusing (v1, see "Using skills" below).
+5. Talking and reading (v1, see above).
+6. Milestones before the second bot: survives a full year incl. winter, makes fire
+   on purpose more than once, passes physics exams, has found a few reactions.
+   Reproduction/interaction design options: notes/reproduction-research.md.
+
+## Feelings are numbers (be honest about it)
+- Adam doesn't have human feelings. Pain/pleasure = his body's needs going up or down;
+  fear = a number. They work like feelings (they change what he does), but the log
+  uses numbers, not human words he hasn't earned ("after a bad dream (fear 0.8)").
+- Grief later: give bots the ABILITY to form a bond (a number that grows with time
+  spent near someone and feels good). Losing that someone then hurts by itself. Add it
+  when other bots exist. Never script grief.
+
+## Skills (how the bot "rewrites its own code")
+- Learning brain: rewrites itself by adjusting its internal numbers as it learns.
+- Basic actions given to every bot: move, grab, hit, drop (optionally onto a thing next to
+  it), combine, eat, rest, say, ask
+  (hear is a sense: words said nearby show up in what a bot perceives).
+- When a set of steps works, the bot saves it as a skill in its skill library, e.g.
+  makeFire = grab rock → grab rock → hit together near dry grass
+- Skills can be built from other skills. Kids learn skills from their parents.
+- Real code (new skills, new things in the world) only after the bot can read and
+  write. Every piece of code goes to the moderator queue first.
+
+## Mood and conflict (rule-based bots)
+- Rule-based bots copy skills they see the main bot use. They copy the steps
+  only; they don't understand why it works or improve on it.
+- Every bot has a mood based on its needs: food, land, safety, fairness.
+  - Needs not met for a long time → mood drops.
+  - Unhappy bots pay attention to other unhappy bots nearby.
+  - Enough unhappy bots together → they group up, follow someone new, or push back.
+- Never script events like "rebel when X happens." Give bots the ABILITY (e.g. the
+  basic action hit, grouping up), never the REASON. Conflict should come from needs,
+  mood, limited resources and what the main bot does.
+  Example: main bot takes land for a data center → farmers lose food → mood
+  drops → they group up → rebellion. Nobody scripted it.
+- Reference: Sugarscape (1996). The basic rules (move to the most sugar, eat, die when out)
+  produced competition, inequality and migration with no fighting rule. Fighting only
+  happened after a combat rule was added that allowed attacks but never said who,
+  when or where. Wars and borders came out of that.
+- Limit: rule-based rebellions stay simple (refusing to work, crowding, following a new
+  leader). Real strategy needs a learning brain. Option: switch on a learning
+  brain for a rebellion leader ("smart only when it matters"), which would make it the
+  main bot's first real challenger.
+
+## Can other bots become as smart as the main bot later?
+The laptop is the limit, not the idea. Ways it could happen:
+- Better hardware or a rented cloud server can run more learning brains.
+- Taking turns: many bots have learning brains, but only a few are awake and thinking at a time.
+- Smart only when it matters: rule-based brains for everyday stuff, with the learning
+  brain switched on for big moments (discovery, fights, choices).
+- Through the main bot: copying a learning brain is just saving a file, so the main
+  bot could teach others or pass a copy to a kid or follower. This ties to the
+  keep-vs-share choice.
+
+## Bad dreams (unlimited lives for the main bot)
+- When the main bot's body fails, it does NOT know it died. To it, it was a bad
+  dream or a vision. It wakes up where that life began, with a new body and the
+  SAME brain (like Jumanji, but unlimited lives). The world keeps going.
+- Only the history log shows Dennis the truth ("body failed from thirst, life 3").
+- It keeps a fuzzy memory of the dream in its own senses (place, what it held,
+  colour of the last thing it ate, which need was worst), and it feels fear.
+- Its reaction is NOT scripted (same rule as conflict: the ability, not the reason). Fear
+  rises near the dream place or dream fruit, fades with time, and fades faster
+  when it faces those things without getting hurt. The bravery trait changes how strong.
+  Avoiding, going back, superstition, or "cursed/sacred places" can all come out of this.
+- Log moments: the dream, waking, going back to a dream place, facing a fear,
+  avoiding a place for 30 days, 3 dreams in the same area.
+- Later: when other bots exist, decide what they see when his body collapses
+  (could become myth: "he can't die").
+
+## Canon event
+- Core is fixed: at some point, the main bot gets access to outside knowledge.
+- Where/when: picked randomly when the world is created, stored encrypted, and hidden
+  from Dennis too. Found only by chance (like a farmer striking gold).
+- What it looks like: invented on the spot at trigger time, based on the moment.
+- Gated: it sits somewhere bots can only reach after growing (deep digging, boats).
+- It may never be found. That's allowed.
+- Dennis finds out when it shows up in the history log.
+
+## Language (needed before the bot can use the internet)
+- A prompt can't teach reading, because a prompt is made of words.
+- Plan: train the main bot's own brain on English from scratch (guess-the-next-word),
+  using curriculum learning:
+  1. Kids' stories (like Microsoft's TinyStories study)
+  2. Simple English Wikipedia
+  3. Regular Wikipedia (likely needs a stronger GPU)
+- Grounding: link words to things it already knows from the sim ("fire" ↔ the fire
+  it discovered).
+- Bots may also invent their own language inside the sim first.
+- Once it can read: give it built-in computer skills (mouse, click, scroll, search)
+  and let it schedule its own learning. Good starting pages: "Outline of ___" and
+  Simple English Wikipedia.
+- Fallback option: plug in a small language model as "eyes" (a borrowed part).
+- Research (notes/talking-research.md):
+  - Alone, Adam has no reason to invent words. Every emergent-language setup needs a
+    partner and a shared goal, and rule-based bots can't be partners because they don't learn.
+  - Recommended order:
+    1. A symbol action.
+    2. Dennis names things while Adam sees them; words become things his world model predicts.
+    3. Later, TinyStories training. That needs numpy/PyTorch (not pure Python) and one to a
+       few nights on CPU. The stories are GPT-written, so that knowledge is "given".
+  - Speech from audio isn't realistic on this laptop: use text symbols.
+
+## Open decisions
+- Main bot lifespan: never ages, or its brain passes into a chosen kid when its body dies?
+  (Partly decided: body failure is a bad dream and it wakes with the same brain.
+  Old age is still open.)
+- What other bots see when the main bot's body fails and it wakes up elsewhere.
+- Canon event: does it wait for the main bot, or can a regular bot find it and the main
+  bot has to notice and take it?
+- Keep vs share: Dennis leans toward the main bot keeping the knowledge and ruling.
+  Undecided whether that's set by Dennis or left for the bot to choose.
+- What the internet filter allows (science/how things work vs history/politics/culture).
+- Do other bots ever get learning brains, and how (better hardware, taking turns,
+  smart only when it matters, or the main bot sharing its brain)?
+- Should a rebellion leader get a learning brain switched on?
+- The AI-powered bot (built, see above): whether a leak of outside knowledge counts as
+  a canon event; whether Adam can learn by watching it; whether it stays after testing.
+
+## Terms (use these consistently)
+rule-based brain, learning brain, AI-powered brain, world rules, tick, time loop,
+history log, skill library, basic actions, founder, main bot, canon event,
+moderator queue, curriculum learning, grounding, sim-to-real, bad dream, life,
+say, hear, ask, word memory, teacher, spaced repetition, signaling.

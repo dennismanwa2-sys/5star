@@ -1,0 +1,2 @@
+# Only needed for the optional AI-powered bot (sim/aibot.py).
+anthropic

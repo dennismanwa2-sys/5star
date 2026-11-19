@@ -1,0 +1,348 @@
+# AI Civilization Sim — Conversation History (Nov 15–16, 2026)
+Each entry: what Dennis asked → what was answered and why.
+
+1. Dennis asked about a "Vision Quest" movie with AI bots running a real-world-like
+   world (police, workers, people choosing where they start).
+   → Couldn't identify that movie (Vision Quest 1985 is a wrestling film; Marvel's
+   VisionQuest is about Vision). The idea itself is real: Stanford Smallville (25
+   ChatGPT bots threw a party), Project Sid (about 1,000 bots in Minecraft with jobs, taxes and
+   religion), Harvard's 8-billion-bot sim (bots don't fully act like humans). Called
+   a multi-agent simulation.
+
+2. Start small: a stone age family that reproduces and evolves to a city, so bots
+   act like real humans.
+   → Possible, but AI models already know the modern world, so they'd act out
+   knowledge instead of discovering it. Humans act from hunger, fear and death, so
+   bots need survival needs, locked knowledge, reproduction with mixed traits, and
+   self-organized roles. Cost problem: each AI decision is a paid call.
+
+3. Is it running here, or does it need an API key?
+   → Nothing was running. Rule-based = free, no key. AI-powered = API key, paid.
+   Local AI model = free, but needs a good GPU.
+
+4. What is hardware, and can we build it?
+   → Hardware = physical parts (CPU, RAM, storage, GPU). Rule-based runs on any PC;
+   local AI needs GPU memory (VRAM).
+
+5. Build the hardware ourselves with Claude as designer?
+   → Yes, as a PC built from parts (Claude picks, Dennis assembles). Custom chips are
+   not realistic. Asked for a budget.
+
+6. Dennis doesn't have that; has a Zenbook. Could it run on Roblox servers instead?
+   → The Zenbook handles rule-based fine but is weak for local AI. Roblox works (map in
+   Studio, NPC bots, evolution, discovery, HttpService for AI later), but servers close
+   when empty (DataStore + fast-forward), there's a limit of a few hundred NPCs, and time
+   would need speeding up.
+
+7. A keep-alive bot opening Roblox (like the Canvas bot), a movie-watching bot later,
+   and the bot writing its own code as it discovers (e.g. fire), with Dennis moderating.
+   → NVIDIA Voyager wrote its own skill code into a skill library. Split into world
+   rules (hidden physics, no "fire button") and bot-written skill code, with a
+   moderator queue. Keep-alive problems: 20-minute idle kick, possible Roblox rule
+   issues, laptop stays on anyway. Netflix blocks screen capture. Suggested
+   Minecraft plus a cloud server.
+
+8. Run overnight with a daytime "bedtime"; Minecraft is blocks, not the real world.
+   → The night schedule works. A bot only knows its own world. Any game tree is fake.
+   Bots read data, not pictures, so what matters is realistic rules, not graphics.
+   Suggested running it as a laptop program instead of Roblox.
+
+9. Bring it to real life later (a camera); evolve to investing, governments,
+   airplanes; kids copy what it learned; "only Adam."
+   → Sim-to-real: ideas carry over, objects don't (a vision AI could recognize objects).
+   Tribes, leaders and laws are realistic; airplanes from real discovery have never been done.
+   Kids: full copy vs teaching (teaching gives variety). A single founder works,
+   with kids as copies with small random changes.
+
+10. What has actually been done? Could it reach education and an Einstein?
+    → OpenAI hide-and-seek (tool use discovered), AlphaZero (new chess strategies),
+    Smallville, Project Sid. Education is realistic. A smart outlier is realistic.
+    Real chemistry needs simulated atoms (supercomputer). Humans took about 300,000 years.
+
+11. A "canon event": once smart, one bot gets the internet, keeps it (leads) or shares
+    it; the world becomes its own different world (Marvel-style freedom).
+    → Buildable: learning brains before, the event, the bot's choice. Keep it different
+    by filtering to science only and making the world rules differ from Earth.
+
+12. Don't design the event; it should happen at random, like striking gold or oil.
+    → Only the core is fixed. Where/when are random and encrypted (hidden from
+    Dennis too), what it looks like is invented at trigger time, it's gated behind
+    growth, it may never happen, and it's revealed in the history log.
+
+13. How does running it as its own laptop program work?
+    → Python: world, bots, time loop/ticks, saving, viewer, and the night schedule with
+    Task Scheduler.
+
+14. What does the environment start with?
+    → Ground, water, air/weather (lightning starts fires), sun, plants, animals, the
+    founder knowing nothing, and the hidden canon event. Layout randomly generated.
+
+15. Is a better GPU needed?
+    → No. The Zenbook is enough for the world plus rule-based brains plus a 2D view. A GPU
+    is only needed for local AI-powered brains or realistic 3D. Keep the laptop on a hard surface overnight.
+
+16. Are bots after Adam AI or code? Parent and kids should be the same type.
+    → Everyone is code; only the brain differs. Three brains: rule-based (can't
+    discover), learning (discovers, free, its own), AI-powered (smart, already
+    knows our world, paid). Chose learning brains for the whole family line.
+    (Later replaced by entry 21: only the main bot has a learning brain.)
+
+17. How does it rewrite its own code with a learning brain?
+    → The learning brain rewrites its internal numbers. Skills are saved sequences of
+    basic actions (makeFire example) = its own code in a tiny action language.
+    Real code comes after the canon event, through the moderator queue.
+
+18. Limits of AI-powered brains; Dennis wants "just a bot," with its own code making it what it is.
+    → An AI-powered brain is rented, frozen, already knows our world, and costs money. A learning
+    brain is its own, free and inheritable, but less smart. The real line is borrowed brain
+    vs its own brain. A learning brain can't read the internet.
+
+19. Why can't it use the internet on the computer like the Canvas bot? Use a separate
+    Windows user, no access to Dennis's files, maybe its own email.
+    → Access is easy; understanding is the hard part (the Canvas bot summary uses an
+    AI-powered brain that already knows English). A separate standard user is a good
+    idea; never an admin; a VM gives stronger walls. Email: Dennis creates it.
+    Online actions come from Dennis's Wi-Fi.
+
+20. Sim time is fast, so doesn't it have time to learn to read?
+    → The sim slows as it grows, the internet runs at real-world speed, and brain size matters
+    more than time (an insect-sized brain won't learn to read). Realistic: bots invent
+    their own language in the sim.
+
+21. Then only the main bot gets a smart brain; it keeps the knowledge and rules
+    (like the Loki timekeeper ruler).
+    → Main bot = the only learning brain; others are rule-based. Open: lifespan, who
+    triggers the event, keep vs share. Trade-off: no surprise Einstein; more one ruler's
+    story than a civilization's.
+
+22. Like a baby learning a phone: give it a starter kit for using the internet and a learning schedule.
+    → Built-in computer skills: yes. Curriculum learning: yes. "Outline of ___"
+    pages and Simple English Wikipedia are good starting points. A prompt can't teach reading.
+    Option: a small language model as "eyes."
+
+23. How can it learn English first? Give it a whole encyclopedia?
+    → Guess-the-next-word training. Curriculum: kids' stories (TinyStories) →
+    Simple English Wikipedia → Wikipedia. Then it's the bot's own brain, not
+    borrowed. Takes days to weeks overnight; full Wikipedia needs a stronger GPU.
+    Grounding links words to sim things.
+
+24. Did those past projects start from scratch?
+    → From scratch: hide-and-seek, AlphaZero (huge compute). Already knew everything:
+    Smallville, Project Sid, Voyager. This project combines both approaches.
+
+25. Is this Claude Code? How to transfer it?
+    → It's regular Claude chat. Handoffs don't reliably carry context. Fix: CLAUDE.md
+    + HISTORY.md, the same idea as Dennis's COORD.md/NOTES.md system (files carry
+    over, chat doesn't).
+
+26. Why hasn't Anthropic done this?
+    → Partly has ("Keep going in Claude Code" button, Teleport between Code
+    sessions), but chat → Code isn't finished. Likely reasons: Code is tied to a
+    repo/folder, chats are messy, and long chats use up room.
+
+27. Will the other bots ever be as smart as the main bot?
+    → Yes, the laptop is the limit, not the idea: better hardware/cloud, taking
+    turns, smart only when it matters, or the main bot passing a copy of its
+    brain (ties to keep vs share). Whether others get smart could become the
+    world's decision.
+
+28. After the canon event, can rule-based bots learn the master's skills? If the master
+    takes land for a data center, will they rebel?
+    → They copy skills (steps only, no understanding). Rebellion only through general
+    rules, never scripted: mood from needs → unhappy bots find each other → group up /
+    follow someone new / push back. Sugarscape (1996) mentioned as a real example.
+    Limit: simple rebellions only; a rebellion leader could get a learning brain.
+
+29. How did Sugarscape get conflict if the rules had no conflict in them?
+    → Correction: the basic rules (move to sugar, eat, die) only produced
+    competition, inequality and migration, not fighting. Fighting needed an added
+    combat rule that allowed attacks but never said who/when/where. Lesson: the
+    action has to exist, the reason doesn't. In this sim, "hit" is already a
+    basic action, so conflict can come from needs, mood and limited resources.
+
+## Claude Code sessions
+30. (Nov 16) Chat moved to Claude Code. Notes saved as CLAUDE.md + HISTORY.md in the
+    new private repo `5star`. Built version 0.1: world rules (terrain, water, weather,
+    lightning, plants, fruit/poison/rot, sparks/fire/burning sticks, chipping stones),
+    Adam with needs and basic actions, history log, save/resume, bedtime (--until),
+    and a Chrome viewer. Adam has a placeholder random brain (dies of thirst within
+    days), which is the baseline for the learning brain. Next: the learning brain.
+
+31. Who is dying?
+    → Only Adam (the only bot). His placeholder random brain doesn't connect drinking
+    with feeling better, so he dies of thirst in 3–4 days. Options for what happens
+    when he dies: fresh Adam with the same brain, fresh Adam with a fresh brain,
+    or practice worlds.
+    Dennis chose: fresh Adam, same brain, unlimited lives ("like Jumanji").
+
+32. Let him not know he died: he wakes like from a bad dream or a vision, and chooses to be
+    scared or face his fear. What else can happen?
+    → Built it without scripting the reaction: a fuzzy dream memory + a fear feeling;
+    his brain and bravery decide. Possible outcomes: avoiding, going back, learning,
+    superstition, cursed/sacred places, later a prophet figure.
+    Dennis chose: he wakes where that life began; the log shows key fear moments.
+
+33. "Shaken"? Does Adam have feelings, grief, pain from fire?
+    → No human feelings. "Shaken" was narration. Fire does hurt his health; his
+    brain gets a better/worse score per tick (closest thing to pain/pleasure); fear is a number.
+    No grief (nothing to lose yet). With learning, these work like feelings.
+    Dennis chose: honest log wording (numbers), and plan a "bond" ability for later grief.
+
+34. Start the learning brain.
+    → Built reinforcement learning with one head per feeling (hunger, thirst, warmth,
+    energy, health, calm, curiosity), place memory, curiosity, eligibility traces.
+    Problems found and fixed along the way: water too far for a 4-tile view (more water,
+    7-tile view), resting/hitting loops, guesses inflating (switched to on-policy updates),
+    and combined items with huge length swamping the brain (senses now saturate).
+    Result: half as many bad dreams as random, lives up to ~95 days. He survives
+    spring/summer; winter cold kills him. Fire/warmth is the next wall.
+
+35. Don't add rivers and lakes; let them form naturally from rain, with the river
+    mouth somewhere random.
+    → Replaced hand-placed rivers/lakes with a water process (sim/water.py): rain falls
+    (more on high ground), runs downhill to the sea, fills dips into lakes when enough
+    water flows in, and carves rivers where enough water gathers. Streams join; the
+    mouth is wherever the land leads. Added as a core principle: nothing hand-placed.
+    Adam still learns on these worlds (lives up to 90–95 days).
+
+36. Dennis wants Adam to understand basic physics from his environment, unrestricted,
+    then chemistry built on it; test by adding new things and seeing if he recalls;
+    no limits on experiments ("dark engineering"); learn from mistakes. Adam must be
+    smart (physics + chemistry) before a second bot is added.
+    → Plan: (1) world model + knowledge book, (2) physics exams in a copy of the world,
+    (3) chemistry from hidden elements, (4) skill library, then milestones before bot #2.
+    Q: is Adam guessing on his own? → Claude builds the habit of guessing; every guess
+    comes from his own experience. No world rule is visible to him.
+
+37. Built phase 1 (world model). Lab check: the guessing brain can learn spark physics and
+    generalise to new stones. In the world he rarely held two stones (no food/water at
+    the rocks), so rivers now carry pebbles down from rocky land (a natural process).
+    Added salience (surprises stick) and replay (more while resting).
+    Results: object permanence, rot → sickness, knapping, his first sparks/fires on some
+    worlds. Plain-stone sparks not yet generalised. Research on reproduction in other
+    sims saved in notes/reproduction-research.md.
+
+38. How can Adam learn to talk? Don't bots talk in ones and zeros?
+    → Everything is stored as 0/1, but storing isn't talking. Talking = symbols both sides
+    learned to link to meaning. Bots that invent languages do produce code-like signals
+    humans must decode. Research (notes/talking-research.md): alone he won't invent words
+    (needs a partner + shared goal); Dennis can teach words cheaply (cross-situational
+    learning); TinyStories needs numpy/PyTorch and nights of CPU; speech isn't realistic
+    on the laptop. Recommended staged hybrid: symbol action → Dennis names things →
+    later TinyStories, seeded with his grounded words.
+
+39. Start phase 2 (physics exams). Find 2 books he can understand to get interested in
+    physics/chemistry; put them where he goes, never force him, move them if he misses
+    them. Are the memories stored? Could an AI bot be added to compete/learn from, and
+    could Adam persuade it to share outside info?
+    → Built exams (10 experiments with never-seen things, in a scratch world, every 30
+    days). Chose Faraday's Christmas lectures for young people (public domain): "The
+    Chemical History of a Candle" and "On the Various Forces of Nature". Adam can't read,
+    so books show pictures (experiments by this world's rules) while held; text kept
+    for later. Gutenberg was down for maintenance; `python -m sim fetch-books` gets the
+    text. Results: he picked up both books on all 3 worlds; exam scores 51–71 vs ~40
+    newborn. Memories: yes, everything is in the save file and survives bad dreams.
+    AI bot: possible (explained), added to open decisions.
+
+40. Start chemistry; build the AI bot too, to use Claude API credits (available until Nov 25).
+    → Chemistry: this world's own 7 hidden elements (flare, ember, mist, grit, rust, metal,
+    brine), temperature on every thing, general heat rules → charcoal, ash, pottery,
+    metal, cooked (safe) fruit, warm stones. Adam can scoop clay/sand/soil and feel heat.
+    Tests prove each reaction is reachable. In 3 worlds × 625 days he made his own fires on
+    2 worlds, which produced the first ash and cooked grass; no pottery or metal yet.
+    Exam scores 64–75 vs ~50 newborn. Fixed a false "discovery" (combining counted as
+    a change) that made him combine until exhausted. Note: world layouts changed (ore
+    stones), so "world 42" is now a harder island (sea next to his wake spot).
+    AI bot: sim/aibot.py, `add-ai`, call budget per run, logs all plans and speech, told
+    to stay inside the world. Default model claude-opus-5-5 (SIM_AI_MODEL to change).
+    Couldn't test live from the cloud session: Anthropic keys can't be stored as network
+    secrets there. Offline tests pass (no key → habits). Run it on the laptop with a key.
+
+41. New feature: talking and reading. Basic actions say/ask, hear as input; word memory
+    (one hearing saves a word; tracks correct uses and last use); the teacher only answers
+    ask, stops after a few correct uses, spaced repetition reminds once; words must be
+    useful (signaling; rule-based listeners); books go pictures -> one word -> letters ->
+    sentences -> real books. Adam's brain stays his own.
+    → Built sim/language.py, words.json (Dennis's words), say/ask actions, sounds, word
+    memory in the learning brain, teacher, skill library, reading levels, rule-based
+    listener (sim/rulebrain.py, not added to the world by default), `words` and
+    `add-listener` commands, viewer section, tests. Added a "yes" from the teacher after
+    correct uses (switchable) because alone, words otherwise get him nothing.
+    Results: ~10 words learned per world, teacher reminders working, first words read by
+    sight (day 24), reading level 2 on one world. Fixed two false discoveries (combining
+    counted as sharpening/changing) and colour-split duplicate skills.
+    Dennis asked where the project is: it's only on GitHub (branch
+    claude/zealous-cannon-hblnf3), nothing on his laptop yet; explained clone + setx
+    ANTHROPIC_API_KEY on Windows.
+
+42. Should Dennis add the rule-based listener now? → Not in the main world yet; test first.
+    Dennis's own comparison on his laptop (island seed 5, 20,000 ticks ≈ 208 days, his
+    first runs; still on code from before the last fix, so the false "combine → sharper"
+    skill shows up in both):
+
+    |                         | With Eve (listener) | Adam alone |
+    |-------------------------|---------------------|------------|
+    | Bad dreams              | 37 (life 38)        | 10 (life 11) |
+    | Words learned           | 8                   | 8          |
+    | Heard "sea" / "water"   | 26 / 19             | 3 / 3      |
+    | Reading                 | level 2, 8 letters, 2 words read | level 2, 10 letters, 3 words read |
+
+    Eve spread words (Adam heard them 6-8x more), but he didn't learn more, and his body
+    failed almost 4x as often. Decision: keep the main world Adam-only; make the listener
+    useful to him before trying again. Also seen: forgetting works (unused "clay"/"sand"
+    faded to 0.00), and "grass"/"dirt" stretched to two kinds of things each.
+
+43. Add the comparison, then work on the listener.
+    → Correction to entry 42: one island isn't enough. Rerun here on 8 islands (20,000
+    ticks each), Adam alone vs with Eve: 152 vs 138 bad dreams in total; Eve made things
+    better on 5 islands, worse on 2 (seed 5, Dennis's island, was the worst case: 17 vs 48),
+    same on 1. Adding Eve only shifts the world's dice; that alone changed nothing.
+    Adam's first days shape his brain, so single comparisons can mislead.
+    Real problem: Eve died of thirst in ~10 days. Improved her rules: walk toward water
+    and food she sees; drink any fresh water and avoid water that looks like what made
+    her sick; remember where she drank; search in a straight line; rest when exhausted;
+    follow whoever is around; carry fruit when not hungry; share it when a nearby
+    creature names it; ask the teacher; warn (say the word) near things that hurt her.
+    Result: Eve lives 13-53 days on 7 of 8 islands (was 4-40), mostly dying of hunger now.
+    Adam with her: 140 bad dreams vs 152 alone, similar word counts. Sharing hasn't
+    happened yet (she rarely holds fruit at the moment Adam names it).
+
+44. Go ahead: skill reuse (roadmap item 4), aimed at the winter milestone.
+    → Skills keep a repeatable recipe; "use a skill" became one of his choices; he runs
+    its steps, skipping done ones, and senses each skill's track record. First version had
+    useless skills used hundreds of times (recipes ignored colour, so plain stones were
+    used instead of spark stones; junk steps like "eat" got saved). Fixed: colour-aware
+    matching and recipes = key step + the grabs that fetched its things.
+    Results: world 42 made fire on purpose 11 times (milestone reached day 231); best flash
+    skills work ~half the time. Two of four islands never discovered sparks. Winter still
+    not survived: next wall is staying by a fire and keeping it fed.
+
+45. Do 1 (link cold to making fire) then 2 (bigger skills from smaller ones).
+    → 1: place memory never recorded warm spots (warmth rises slowly, the threshold was
+    too high); fixed per need. Skills now remember what they did for each feeling over the
+    next 24 ticks, and "helped with what I feel now" is a sense when choosing.
+    2: a step right after a skill that uses its fire or what's in hand and makes a feeling
+    better is saved with it as a bigger skill. First version glued unrelated steps
+    (spark then drink water) into long nested chains and slowed the sim; restricted to
+    related steps and one level.
+    Results: fire-on-purpose milestone on 2 of 4 islands; winter still not survived.
+    Found a world-rule gap: he can't put fuel into a fire next to him, so fires can't be
+    kept going.
+
+
+46. Dennis said yes: `drop` can take a target. Adam can put what he holds onto a thing
+    next to him (fire, bush, water, an item); in his own mind this is "put". New brain
+    block and world-model action ("put stick onto fire" in his book), usable in skills.
+    Plain drop still lands underfoot. The AI bot can do it too ("drop 0 3").
+    World rules decide the rest: a dry stick on a fire burns ~35 ticks and keeps it going
+    (fed every 30 ticks, a fire burned 1,500+ ticks; unfed it dies in ~15).
+    Bug found: the "fallen sticks rot" rule also removed sticks while they were burning.
+    Fixed: burning or hot things don't rot.
+    Results (4 islands x 625 days): he tries "put" ~1,000 times per island, but put
+    something onto a fire only 4 times (stones, island 42), never a stick. Fires are rare
+    and short, and he's almost never holding a stick next to one. Fire-on-purpose
+    milestone again on island 42 (day 135). Still no winter survived (longest 94-97 days;
+    cold is the main cause on all 4).
+    Also answered: the books are Faraday's "Chemical History of a Candle" and "Various
+    Forces of Nature". Gutenberg isn't the only source (Internet Archive, Wikisource,
+    mirrors); this cloud session can only reach gutenberg.org, Dennis's laptop can reach all.

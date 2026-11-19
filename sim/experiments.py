@@ -1,0 +1,164 @@
+"""Small experiments, run in a tiny separate scratch world (never the real one).
+
+Used by:
+  - exams.py: ask Adam what he expects, then run the experiment many times to
+    see what really happens, and compare.
+  - books.py: a book's pictures are experiments shown to him.
+
+Every experiment uses fresh objects (new stones, new fruit, ...) made by the same
+world rules as the real world, so they're things Adam has never touched.
+"""
+import random
+
+from . import chemistry
+from . import items as it
+from . import language
+from . import worldmodel as wm
+from .bots import Bot, _target, apply_action, observe, reach
+from .world import GRASS, LAKE, OCEAN, World
+
+
+def _scratch(world, rng):
+    sw = World(rng.randrange(1 << 30), 5, 5)
+    sw.rng = rng
+    sw.flashes = set()
+    sw.safe_hue, sw.poison_hue = world.safe_hue, world.poison_hue   # same rules as his world
+    bot = Bot(0, "test", 2, 2)
+    bot.traits = {"curiosity": 0.5, "bravery": 0.5}
+    sw.bots.append(bot)
+    return sw, bot
+
+
+def _reach_index(sw, bot, kind):
+    obs = observe(sw, bot)
+    for k, r in enumerate(obs["reach"]):
+        if r["type"] == kind:
+            return 2 + k
+    return None
+
+
+def _grass_all_around(sw, dry):
+    for i in range(sw.w * sw.h):
+        sw.set_plant(i, GRASS)
+        sw.growth[i] = 1.0
+        sw.dry[i] = dry
+
+
+# Each setup builds the scene and returns the action to try.
+def _spark(sw, bot):
+    bot.hands = [it.stone(sw, True), it.stone(sw, True)]
+    return ("hit", 0, 1)
+
+
+def _plain_knock(sw, bot):
+    bot.hands = [it.stone(sw, False), it.stone(sw, False)]
+    return ("hit", 0, 1)
+
+
+def _spark_on_dry_grass(sw, bot):
+    _grass_all_around(sw, 1.0)
+    bot.hands = [it.stone(sw, True), it.stone(sw, True)]
+    return ("hit", 0, 1)
+
+
+def _spark_on_wet_grass(sw, bot):
+    _grass_all_around(sw, 0.0)
+    bot.hands = [it.stone(sw, True), it.stone(sw, True)]
+    return ("hit", 0, 1)
+
+
+def _stick_into_fire(sw, bot):
+    sw.set_plant(sw.idx(3, 2), GRASS)
+    sw.fires[sw.idx(3, 2)] = 1.0
+    bot.hands = [it.stick(sw, 0.9), None]
+    return ("hit", 0, _reach_index(sw, bot, "fire"))
+
+
+def _eat_safe_fruit(sw, bot):
+    bot.hunger = 0.5
+    bot.hands = [it.fruit(sw, False, sw.safe_hue), None]
+    return ("eat", 0)
+
+
+def _eat_poison_fruit(sw, bot):
+    bot.hunger = 0.5
+    bot.hands = [it.fruit(sw, True, sw.poison_hue), None]
+    return ("eat", 0)
+
+
+def _drink_fresh(sw, bot):
+    bot.thirst = 0.4
+    sw.ground[sw.idx(3, 2)] = LAKE
+    return ("eat", _reach_index(sw, bot, "water"))
+
+
+def _drink_sea(sw, bot):
+    bot.thirst = 0.4
+    sw.ground[sw.idx(3, 2)] = OCEAN
+    return ("eat", _reach_index(sw, bot, "water"))
+
+
+def _clay_into_fire(sw, bot):
+    sw.set_plant(sw.idx(3, 2), GRASS)
+    sw.fires[sw.idx(3, 2)] = 1.0
+    bot.hands = [it.lump(sw, "clay"), None]
+    return ("hit", 0, _reach_index(sw, bot, "fire"))
+
+
+def _stick_burns_out(sw, bot):
+    return _stick_into_fire(sw, bot)
+
+
+# name: (setup, what to watch, words for Dennis)
+EXPERIMENTS = {
+    "spark": (_spark, "flash", "hit two new spark stones together"),
+    "plain_knock": (_plain_knock, "flash", "hit two new plain stones together (should NOT flash)"),
+    "knapping": (_plain_knock, "sharper", "hit two new stones together: does an edge get sharper?"),
+    "spark_on_dry_grass": (_spark_on_dry_grass, "fire", "spark stones over dry grass"),
+    "spark_on_wet_grass": (_spark_on_wet_grass, "fire", "spark stones over wet grass (should NOT burn)"),
+    "stick_into_fire": (_stick_into_fire, "lit", "push a dry stick into a fire"),
+    "eat_safe_fruit": (_eat_safe_fruit, "hunger", "eat a new fruit of the safe colour"),
+    "eat_poison_fruit": (_eat_poison_fruit, "sick", "eat a new fruit of the poison colour"),
+    "drink_fresh": (_drink_fresh, "thirst", "drink from fresh water"),
+    "drink_sea": (_drink_sea, "sick", "drink from the sea"),
+    "clay_into_fire": (_clay_into_fire, "changed", "hold wet clay in a fire for a while"),
+    "stick_burns_out": (_stick_burns_out, "changed", "a stick held in fire until it burns down"),
+}
+# How long to wait after the action before looking (things that take time).
+SETTLE = {"stick_into_fire": 1, "clay_into_fire": 8, "stick_burns_out": 40}
+# Which thing a picture is mainly about (for the word under it): the target or the tool.
+MAIN = {"spark": "target", "plain_knock": "target", "knapping": "target",
+        "spark_on_dry_grass": "target", "spark_on_wet_grass": "target",
+        "stick_into_fire": "target", "eat_safe_fruit": "target", "eat_poison_fruit": "target",
+        "drink_fresh": "target", "drink_sea": "target", "clay_into_fire": "tool",
+        "stick_burns_out": "tool"}
+
+
+def run(world, name, seed):
+    """Run one experiment once in a fresh scratch world.
+    Returns (obs before, action, outcome vector)."""
+    page = run_page(world, name, seed)
+    return page["before"], page["action"], page["y"]
+
+
+def run_page(world, name, seed):
+    """Run one experiment and describe it as a picture: what was done, what happened,
+    and (for the book's words) what the teacher calls the things in it."""
+    rng = random.Random(seed)
+    sw, bot = _scratch(world, rng)
+    setup = EXPERIMENTS[name][0]
+    action = setup(sw, bot)
+    before = observe(sw, bot)
+    things = reach(sw, bot)
+    tool_item = bot.hands[action[1] % 2] if action[0] == "hit" else None
+    tgt = _target(bot, things, action[-1]) if action[0] in ("hit", "eat", "grab") else None
+    names = {"target": language.true_name(sw, tgt),
+             "tool": language.true_name(sw, ("hand", 0, tool_item)) if tool_item else None}
+    apply_action(sw, bot, action)
+    for _ in range(SETTLE.get(name, 0)):
+        for h in (0, 1):
+            if bot.hands[h] is not None and not chemistry.step(sw, bot.hands[h], 15.0):
+                bot.hands[h] = None
+    after = observe(sw, bot)
+    return {"name": name, "before": before, "action": action, "y": wm.outcome(before, after),
+            "names": names, "main": MAIN.get(name, "target")}

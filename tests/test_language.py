@@ -1,0 +1,236 @@
+"""Words: the teacher, word memory, spaced repetition, reading, listeners."""
+import random
+import unittest
+
+from sim import engine, items as it, language
+from sim.bots import Bot, apply_action, observe, reach
+from sim.learning import LearningBrain, _thing_desc
+from sim.world import LAKE, World
+
+
+def scene():
+    w = World(1, 5, 5)
+    adam = Bot(w.new_id(), "Adam", 2, 2, is_main=True)
+    w.bots.append(adam)
+    w.ground[w.idx(3, 2)] = LAKE
+    return w, adam
+
+
+def water_target(w, bot):
+    return 2 + [t for t, _, _ in reach(w, bot)].index("water")
+
+
+def teacher_words(w):
+    return [s["word"] for s in w.sounds if s["who"] == "teacher"]
+
+
+class TeacherTests(unittest.TestCase):
+    def test_teacher_only_names_things_when_asked(self):
+        w, adam = scene()
+        t = water_target(w, adam)
+        apply_action(w, adam, ("rest",))
+        self.assertEqual(teacher_words(w), [])
+        apply_action(w, adam, ("ask", t))
+        self.assertEqual(teacher_words(w), ["water"])
+
+    def test_three_correct_uses_and_the_teacher_stops(self):
+        w, adam = scene()
+        t = water_target(w, adam)
+        for _ in range(3):
+            w.sounds = []
+            apply_action(w, adam, ("say", "water", t))
+        self.assertTrue(w.teacher[str(adam.id)]["water"]["learned"])
+        self.assertTrue(any(e["kind"] == "word_learned" for e in w.history))
+        w.sounds = []
+        apply_action(w, adam, ("ask", t))
+        self.assertEqual(teacher_words(w), [])          # learned: no more naming
+
+    def test_spaced_repetition_reminds_once_only_when_forgetting(self):
+        w, adam = scene()
+        t = water_target(w, adam)
+        for _ in range(3):
+            apply_action(w, adam, ("say", "water", t))
+        w.sounds = []
+        apply_action(w, adam, ("say", "sea", t))         # wrong, but recently used: no review
+        self.assertEqual(teacher_words(w), [])
+        w.tick += language.REVIEW_AFTER + 1
+        apply_action(w, adam, ("say", "sea", t))         # wrong after a long time: reminded
+        self.assertEqual(teacher_words(w), ["water"])
+        w.sounds = []
+        apply_action(w, adam, ("say", "sea", t))         # only ONCE
+        self.assertEqual(teacher_words(w), [])
+
+
+class WordMemoryTests(unittest.TestCase):
+    def test_one_hearing_is_enough_and_words_fade_without_use(self):
+        w, adam = scene()
+        mem = language.WordMemory(8)
+        stone = it.stone(w, False)
+        desc = _thing_desc("item", it.visible(stone))
+        self.assertTrue(mem.hear("stone", "item", desc, now=0))
+        self.assertEqual(mem.recall("item", desc, now=1)[0], "stone")
+        fresh = mem.strength("stone", 1)
+        later = mem.strength("stone", 2000)
+        self.assertLess(later, fresh)
+        mem.use("stone", 2000)
+        self.assertGreater(mem.strength("stone", 2400), later)
+
+    def test_new_word_saved_on_first_hearing_and_logged(self):
+        w = engine.new_world(4)
+        adam = w.bots[0]
+        engine.step(w)
+        brain = adam.brain
+        obs = observe(w, adam)
+        stone = it.stone(w, False)
+        adam.hands = [stone, None]
+        brain.last = [[], observe(w, adam), ["ask", 0], "hand", ("hand", it.visible(stone)), None]
+        obs["heard"] = [{"word": "stone", "from": "teacher"}]
+        brain.feedback(0.0, obs)
+        self.assertIn("stone", brain.words.words)
+        self.assertTrue(any(k == "word_heard" for k, _ in brain.word_news))
+
+
+class ReadingTests(unittest.TestCase):
+    def test_letters_learned_from_captions_let_him_sound_out_new_words(self):
+        w = World(3, 5, 5)
+        R = language.new_reading()
+        mem = language.WordMemory(8)
+        for word in ("stone", "fire", "water", "ash", "clay", "metal", "pot", "sea", "dirt"):
+            for _ in range(3):
+                language.learn_caption(R, language.write(w, word), word)
+        mem.hear("rest", None, None, 0)
+        sound, how = language.recognize(R, mem, language.write(w, "rest"))   # never seen written
+        self.assertEqual((sound, how), ("rest", "by sounding it out"))
+
+
+class ListenerTests(unittest.TestCase):
+    def test_listener_links_a_heard_word_to_what_it_looks_at(self):
+        from sim.rulebrain import RuleBrain
+        w, adam = scene()
+        eve = Bot(w.new_id(), "Eve", 2, 3)
+        eve.brain = RuleBrain()
+        w.bots.append(eve)
+        language.make_sound(w, 2, 2, adam.id, "water")
+        eve.brain.decide(observe(w, eve), random.Random(1))
+        self.assertIn("water", eve.brain.links)
+        self.assertEqual(eve.brain.links["water"]["kind"], "water")
+
+
+class ListenerRuleTests(unittest.TestCase):
+    def _eve(self):
+        from sim.rulebrain import RuleBrain
+        w, adam = scene()
+        eve = Bot(w.new_id(), "Eve", 2, 3)
+        eve.brain = RuleBrain()
+        w.bots.append(eve)
+        return w, adam, eve
+
+    def test_thirsty_listener_drinks_water_in_reach(self):
+        w, adam, eve = self._eve()
+        eve.thirst = 0.2
+        act = eve.brain.decide(observe(w, eve), random.Random(1))
+        self.assertEqual(act[0], "eat")
+        self.assertEqual(reach(w, eve)[act[1] - 2][0], "water")
+
+    def test_listener_shares_what_a_nearby_creature_names(self):
+        w, adam, eve = self._eve()
+        fruit = it.fruit(w, False, w.safe_hue)
+        eve.hands = [fruit, None]
+        eve.brain._link("fruit", "item", _thing_desc("item", it.visible(fruit))[8:])
+        language.make_sound(w, 2, 2, adam.id, "fruit")
+        act = eve.brain.decide(observe(w, eve), random.Random(1))
+        self.assertEqual(act, ("drop", 0))
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class SkillReuseTests(unittest.TestCase):
+    def test_a_saved_skill_skips_done_steps_and_does_the_last_one(self):
+        w = World(9, 5, 5)
+        adam = Bot(w.new_id(), "Adam", 2, 2, is_main=True)
+        w.bots.append(adam)
+        adam.hands = [it.stone(w, True), it.stone(w, True)]     # already holding two stones
+        brain = LearningBrain()
+        hue = round(adam.hands[0]["hue"], 3)
+        brain.skills["a flash <- hit hard thing with hard thing"] = {
+            "steps": [], "times": 3, "from": "his own discovery", "outcome": "flash",
+            "used": 0, "worked": 0,
+            "recipe": [{"act": "grab", "t": ["item", True, False, hue], "tool": None},
+                       {"act": "hit", "t": ["hand", True, False, hue], "tool": [True, False, hue]}]}
+        obs = observe(w, adam)
+        cands = brain._candidates(obs, random.Random(1))
+        brain.plan = [dict(s) for s in brain.skills["a flash <- hit hard thing with hard thing"]["recipe"]]
+        brain.plan_key = "a flash <- hit hard thing with hard thing"
+        i = brain._next_step(cands)
+        self.assertEqual(cands[i][0][0], "hit")          # grab skipped: hands already full
+        self.assertEqual(brain.plan_check, brain.plan_key)
+
+    def test_skill_is_offered_only_where_it_can_be_done(self):
+        w = World(9, 5, 5)
+        adam = Bot(w.new_id(), "Adam", 2, 2, is_main=True)
+        w.bots.append(adam)
+        brain = LearningBrain()
+        brain.skills["x"] = {"steps": [], "times": 1, "from": "own", "outcome": "flash",
+                             "recipe": [{"act": "hit", "t": ["hand", True, False, 0.15],
+                                         "tool": [True, False, 0.15]}]}
+        obs = observe(w, adam)                            # empty hands: can't hit stone on stone
+        from sim.learning import _state
+        self.assertEqual(brain._skill_candidates(_state(obs), brain._candidates(obs)), [])
+        adam.hands = [it.stone(w, True), it.stone(w, True)]
+        obs = observe(w, adam)
+        self.assertEqual(len(brain._skill_candidates(_state(obs), brain._candidates(obs))), 1)
+        adam.hands = [it.stone(w, False), it.stone(w, False)]   # plain stones: other colour
+        obs = observe(w, adam)
+        self.assertEqual(brain._skill_candidates(_state(obs), brain._candidates(obs)), [])
+
+
+class SkillGrowthTests(unittest.TestCase):
+    def _brain_with_skill(self):
+        brain = LearningBrain()
+        brain.skills["a flash <- hit hard thing with hard thing"] = {
+            "steps": ["hit hard orange thing with hard orange thing"], "times": 5, "from": "own",
+            "outcome": "flash", "used": 1, "worked": 1,
+            "recipe": [{"act": "hit", "t": ["hand", True, False, 0.15], "tool": [True, False, 0.15]}]}
+        return brain, "a flash <- hit hard thing with hard thing"
+
+    def test_skill_remembers_what_it_did_for_his_feelings(self):
+        from sim import worldmodel as wm
+        brain, key = self._brain_with_skill()
+        brain.tracking = [key, 2, [0.0] * 5]
+        y = [0.0] * len(wm.OUTCOMES)
+        y[wm.OUTCOMES.index("warmth")] = 0.3
+        brain.last_y = y
+        brain._track_skill()
+        brain._track_skill()
+        self.assertAlmostEqual(brain.skills[key]["helps"][2], 0.6)    # warmth helped
+
+    def test_a_good_next_step_makes_a_bigger_skill(self):
+        from sim import worldmodel as wm
+        brain, key = self._brain_with_skill()
+        brain.after_skill = [key, 8]
+        brain.recent = ["hit fire with dry woody long teal thing"]
+        brain.recent_steps = [{"act": "hit", "t": ["fire", None, None, None], "tool": [False, True, 0.55]}]
+        brain.last = [[], None, ["hit", 0, 3], "fire", ("fire", [1.0]), None]
+        y = [0.0] * len(wm.OUTCOMES)
+        y[wm.OUTCOMES.index("warmth")] = 0.2
+        brain.last_y = y
+        brain._bigger_skill()
+        big = [k for k in brain.skills if k.startswith("warmer <- [")]
+        self.assertEqual(len(big), 1)
+        self.assertEqual(len(brain.skills[big[0]]["recipe"]), 2)
+        self.assertEqual(brain.skills[big[0]]["outcome"], "warmth")
+
+    def test_unrelated_next_step_does_not_join_the_skill(self):
+        from sim import worldmodel as wm
+        brain, key = self._brain_with_skill()
+        brain.after_skill = [key, 8]
+        brain.recent = ["eat still water"]
+        brain.recent_steps = [{"act": "eat", "t": ["water", None, None, None], "tool": None}]
+        brain.last = [[], None, ["eat", 3], "water", ("water", [0.0]), None]
+        y = [0.0] * len(wm.OUTCOMES)
+        y[wm.OUTCOMES.index("thirst")] = 1.0          # drinking helps, but not because of the spark
+        brain.last_y = y
+        brain._bigger_skill()
+        self.assertEqual([k for k in brain.skills if k.startswith("less thirsty")], [])

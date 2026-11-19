@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>5star World</title>
+<style>
+  :root { --bg:#111418; --panel:#1b2027; --text:#e6e8eb; --muted:#9aa3ad; --accent:#ffb347; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px system-ui, sans-serif; }
+  header { padding:10px 16px; color:var(--muted); }
+  header b { color:var(--text); }
+  main { display:flex; gap:16px; padding:0 16px 16px; flex-wrap:wrap; }
+  canvas { background:#000; image-rendering:pixelated; max-width:100%; cursor:crosshair; border-radius:6px; }
+  #panel { flex:1; min-width:260px; background:var(--panel); border-radius:6px; padding:12px 14px; }
+  .bar { height:8px; background:#333; border-radius:4px; margin:2px 0 8px; overflow:hidden; }
+  .bar > div { height:100%; background:var(--accent); }
+  .story { max-height:420px; overflow:auto; margin:0; padding-left:18px; }
+  .story li { margin:4px 0; }
+  .muted { color:var(--muted); }
+</style>
+</head>
+<body>
+<header id="clock">loading…</header>
+<main>
+  <canvas id="map"></canvas>
+  <div id="panel"><span class="muted">Click a bot (red dot) to see its life story.</span></div>
+</main>
+<script>
+const GROUND_COLORS = ["#1d3f73", "#2f5f94", "#3a74b0", "#d8c78c", "#6b5232", "#8a4c36", "#7c7c7c"];
+const PLANT_COLORS = [null, "#5e8f3a", "#2f7a3a", "#1d5226"];
+const S = 7;
+let W = 0, H = 0, ground = [], state = null, selected = null;
+const cv = document.getElementById("map"), ctx = cv.getContext("2d");
+
+async function init() {
+  const g = await (await fetch("/ground")).json();
+  W = g.w; H = g.h; ground = g.ground;
+  cv.width = W * S; cv.height = H * S;
+  loop();
+}
+
+async function loop() {
+  try {
+    state = await (await fetch("/state")).json();
+    draw();
+    if (selected !== null) showBot(selected);
+  } catch (e) {
+    document.getElementById("clock").textContent = "Sim stopped (it saved). Run it again to continue.";
+    return;
+  }
+  setTimeout(loop, 1000);
+}
+
+function draw() {
+  for (let i = 0; i < ground.length; i++) {
+    ctx.fillStyle = GROUND_COLORS[ground[i]];
+    ctx.fillRect((i % W) * S, Math.floor(i / W) * S, S, S);
+  }
+  for (const [i, kind, growth, fruit] of state.plants) {
+    const x = (i % W) * S, y = Math.floor(i / W) * S;
+    const r = kind === 1 ? 1.5 : kind === 2 ? 2.5 : 3.2;
+    ctx.fillStyle = PLANT_COLORS[kind];
+    ctx.beginPath(); ctx.arc(x + S / 2, y + S / 2, r * (0.5 + growth / 2), 0, 7); ctx.fill();
+    if (fruit > 0) { ctx.fillStyle = "#e0c341"; ctx.fillRect(x + S - 3, y + 1, 2, 2); }
+  }
+  ctx.fillStyle = "#cfcfcf";
+  for (const i of state.items) ctx.fillRect((i % W) * S + 1, Math.floor(i / W) * S + S - 3, 2, 2);
+  ctx.fillStyle = "#ff6a00";
+  for (const i of state.fires) ctx.fillRect((i % W) * S, Math.floor(i / W) * S, S, S);
+  const dark = 0.65 * (1 - state.light);
+  if (dark > 0.01) { ctx.fillStyle = `rgba(5,8,20,${dark})`; ctx.fillRect(0, 0, cv.width, cv.height); }
+  for (const b of state.bots) {
+    ctx.fillStyle = !b.alive ? "#666" : b.brain === "ai" ? "#3bb4ff" : "#ff3b3b";
+    ctx.beginPath(); ctx.arc(b.x * S + S / 2, b.y * S + S / 2, b.main ? 5 : 3.5, 0, 7); ctx.fill();
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5; ctx.stroke();
+  }
+  const hh = String(Math.floor(state.hour)).padStart(2, "0");
+  document.getElementById("clock").innerHTML =
+    `<b>Year ${state.year}, ${state.season} day ${state.day}, ${hh}:00</b> · ${state.weather} · tick ${state.tick}` +
+    ` · fires: ${state.fires.length}`;
+}
+
+cv.addEventListener("click", (ev) => {
+  if (!state) return;
+  const rect = cv.getBoundingClientRect();
+  const x = (ev.clientX - rect.left) * (cv.width / rect.width) / S;
+  const y = (ev.clientY - rect.top) * (cv.height / rect.height) / S;
+  let best = null, bd = 9;
+  for (const b of state.bots) {
+    const d = (b.x + 0.5 - x) ** 2 + (b.y + 0.5 - y) ** 2;
+    if (d < bd) { bd = d; best = b; }
+  }
+  if (best) { selected = best.id; showBot(best.id); }
+});
+
+async function showBot(id) {
+  const b = await (await fetch("/bot?id=" + id)).json();
+  const bars = Object.entries({...b.needs, fear: b.fear}).map(([k, v]) =>
+    `<div>${k} <span class="muted">${Math.round(v * 100)}%</span></div><div class="bar"><div style="width:${v * 100}%"></div></div>`).join("");
+  const story = b.story.map(e => `<li><span class="muted">day ${Math.floor(e.tick / 96)}</span> ${e.text}</li>`).join("");
+  document.getElementById("panel").innerHTML =
+    `<h3 style="margin:0 0 4px">${b.name}${b.alive ? "" : " †"} <span class="muted">· life ${b.life}</span></h3>` +
+    `<div class="muted">age ${b.age_days} days · brain: ${b.brain} · ${b.sick ? "sick · " : ""}` +
+    `curiosity ${b.traits.curiosity}, bravery ${b.traits.bravery}</div>` +
+    `<div class="muted" style="margin-bottom:8px">hands: ${b.hands.map(h => h || "empty").join(", ")} · skills: ${b.skills.length || "none"}</div>` +
+    bars + livesChart(b.lives) + wordList(b.words, b.reading) + bookList(b.book) +
+    `<h4 style="margin:10px 0 4px">Life story</h4><ol class="story">${story}</ol>`;
+}
+
+function wordList(words, reading) {
+  if (!words || !words.length) return "";
+  const rows = words.map(w => `<li><b>${w.word}</b> <span class="muted">(${w.means.join(", ")}; heard ${w.heard}, said ${w.used}, strength ${w.strength})</span></li>`).join("");
+  const lvl = reading && reading.level !== undefined ? ` · reading level ${reading.level}` : "";
+  return `<h4 style="margin:10px 0 4px">Word memory <span class="muted">(${words.length} words${lvl})</span></h4><ol class="story" style="max-height:160px">${rows}</ol>`;
+}
+
+function bookList(book) {
+  if (!book || !book.length) return "";
+  const rows = book.map(r => `<li>${r.what} → ${r.then.slice(0, 2).join("; ")} <span class="muted">(${r.tries}x)</span></li>`).join("");
+  return `<h4 style="margin:10px 0 4px">Knowledge book <span class="muted">(what he has figured out)</span></h4><ol class="story" style="max-height:200px">${rows}</ol>`;
+}
+
+function livesChart(lives) {
+  if (!lives.length) return "";
+  const max = Math.max(...lives.map(l => l.ticks), 1);
+  const cols = lives.map(l =>
+    `<div title="life ${l.life}: ${l.days} days, ${l.cause}" style="flex:1;align-self:flex-end;` +
+    `height:${Math.max(4, 60 * l.ticks / max)}px;background:var(--accent);border-radius:2px"></div>`).join("");
+  return `<h4 style="margin:10px 0 4px">How long each life lasted <span class="muted">(last ${lives.length})</span></h4>` +
+    `<div style="display:flex;gap:2px;height:60px">${cols}</div>`;
+}
+
+init();
+</script>
+</body>
+</html>

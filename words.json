@@ -1,0 +1,46 @@
+{
+  "_about": "Dennis's words. The teacher uses these names when someone asks 'what's that?'. Change any word here and that becomes the word in the world. A thing with no entry has no name yet. 'praise' is what the teacher says after a correct use (until the word is learned); set it to null to switch that off.",
+  "praise": "yes",
+  "things": {
+    "fresh water": "water",
+    "sea": "sea",
+    "grass plant": "grass",
+    "bush": "bush",
+    "tree": "tree",
+    "fire": "fire",
+    "stone": "stone",
+    "stick": "stick",
+    "fruit": "fruit",
+    "grass": "grass",
+    "clay": "clay",
+    "dried clay": "clay",
+    "sand": "sand",
+    "soil": "dirt",
+    "pottery": "pot",
+    "ash": "ash",
+    "charcoal": "coal",
+    "metal": "metal",
+    "metal-bearing lump": "ore",
+    "book": "book",
+    "cooked fruit": "food"
+  },
+  "events": {
+    "flash": "spark",
+    "fire": "burn",
+    "sharper": "sharp",
+    "lit": "glow",
+    "sick": "sick",
+    "changed": "change",
+    "hunger": "full",
+    "thirst": "drink",
+    "warmth": "warm",
+    "health": "hurt"
+  },
+  "actions": {
+    "hit": "hit",
+    "eat": "eat",
+    "grab": "take",
+    "drop": "drop",
+    "combine": "join"
+  }
+}
