@@ -405,7 +405,7 @@ def _eat(world, bot, things, t):
             bot.thirst += 0.35
             first(world, bot, "drank", "drank fresh water.")
         else:
-            bot.thirst += 0.05
+            bot.thirst -= 0.1          # salt water makes him thirstier, at once
             bot.sick = max(bot.sick, 20)
             first(world, bot, "salt_water", "drank salt water and felt sick.")
     elif kind == "plant":

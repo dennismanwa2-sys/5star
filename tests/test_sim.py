@@ -233,3 +233,26 @@ class ReadyTests(unittest.TestCase):
         a.lives.append({"life": 1, "days": 130, "ticks": 130 * TICKS_PER_DAY, "cause": "cold",
                         "died_tick": 0, "x": 0, "y": 0})
         self.assertTrue(ready.check(w)["year"][0])
+
+
+class LookAlikeTests(unittest.TestCase):
+    def test_old_fruit_looks_brown(self):
+        w = engine.new_world(7, 48, "learning")
+        f = items.fruit(w, False, w.safe_hue)
+        fresh = f["hue"]
+        f["age"] = 3 * items.ROT_TICKS
+        items.ripen(f)
+        self.assertNotAlmostEqual(f["hue"], fresh, places=2)
+        self.assertAlmostEqual(f["hue"], items.BROWN, places=3)
+
+    def test_sea_water_makes_him_thirstier(self):
+        from sim.world import OCEAN
+        w = engine.new_world(7, 48, "learning")
+        a = w.bots[0]
+        i = w.idx(a.x + 1, a.y)
+        w.ground[i] = OCEAN
+        a.thirst = 0.5
+        k = [r[1] for r in reach(w, a)].index(i)
+        apply_action(w, a, ("eat", k + 2))
+        self.assertLess(a.thirst, 0.5)
+        self.assertGreater(a.sick, 0)

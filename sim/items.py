@@ -105,3 +105,20 @@ def book(world, hue):
 
 def visible(item):
     return [item[k] for k in VISIBLE_PROPS]
+
+
+BROWN = 0.07
+
+
+def ripen(item):
+    """Fruit browns as it gets old: from half its fresh time on, its colour slides
+    toward brown, fully brown a while after it has gone bad. (Age itself stays hidden;
+    he can only see the colour.)"""
+    if item.get("kind") != "fruit":
+        return                      # cooked fruit etc. keep their own colour
+    if "fresh_hue" not in item:
+        item["fresh_hue"] = item["hue"]
+    f = max(0.0, min(1.0, (item["age"] - 0.5 * ROT_TICKS) / ROT_TICKS))
+    h0 = item["fresh_hue"]
+    d = (BROWN - h0 + 0.5) % 1.0 - 0.5          # the short way round the colour wheel
+    item["hue"] = (h0 + f * d) % 1.0

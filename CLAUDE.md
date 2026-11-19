@@ -49,12 +49,13 @@ Long-term goal: the main bot's knowledge can later move into a real-world body
 ## Starting world (ingredients only; the layout is randomly generated)
 - Ground: soil, rock (hard, sharp, some give sparks), sand, clay; hidden metals underground.
 - Water: ocean at the edges, rivers, lakes. Fresh water is drinkable, salt water makes bots
-  sick. Water flows downhill, floods and dries up.
+  sick and thirstier (Nov 19; before, a sip helped thirst a little, which baited Adam).
+  Water in reach shows its colour and waves (sea has waves, lakes are calm). Water flows downhill, floods and dries up.
 - Air/weather: temperature (time of day, season, height), wind, clouds, rain,
   storms, lightning (which can start fires on its own).
 - Sun: day/night and seasons.
 - Plants: grass, bushes, trees. They grow, spread and die. Some fruit is safe and some is
-  poisonous, and fruit rots. Dry plants burn.
+  poisonous, and fruit rots (and browns as it does, from half its fresh time on). Dry plants burn.
 - Animals: small prey, bigger animals that fight back, fish, predators. They breed and move
   around with the seasons.
 - Founder (Adam): spawns at a random spot and knows nothing (no words, tools or fire). Has

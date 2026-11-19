@@ -358,6 +358,7 @@ class World:
             for item in list(lst):
                 if item["food"] > 0:
                     item["age"] += 1
+                    it.ripen(item)
                 if soak:
                     chemistry.weather(item, wet)
                     # Dead plant stuff lying around slowly rots away (about 2 months).
