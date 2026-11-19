@@ -385,3 +385,16 @@ Each entry: what Dennis asked → what was answered and why.
     rewards scaled to keep guesses the same size). Result (4 islands x 625 days): worse.
     More bad dreams on most islands (normal world 47-88 vs 43-49 before), more sickness,
     no sticks put on fires, no winter survived. Reverted.
+
+50. Tried Adam's own guesses (sick, fire, each need) as extra senses when choosing:
+    alone, a bit worse; together with the water fix, mixed (2 islands better, 2 worse)
+    and the sim 2-3x slower. Switched off (EXPECT_SENSE = False), code kept.
+    Found the water look-alike bug (the research agent found it too): at drinking time,
+    sea and lake water felt identical to him (only "flowing or still"), and the exam
+    asked him to tell them apart. Water in reach now shows its colour and waves.
+    But he STILL drinks sea water (~350 times in 400 days on island 5), and 226 of 253
+    times he wasn't even thirsty, with no fresh water in reach. The bait: a sip of sea
+    water still quenches thirst a little (+0.05) right away; the sickness comes later.
+    Research note added: notes/research-adam-stages.md (prior work; failure modes,
+    tests and ideas per stage). It also spotted that rotten fruit looks exactly like
+    fresh fruit (age is hidden and nothing visible changes).

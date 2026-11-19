@@ -37,7 +37,7 @@ from . import worldmodel as wm
 from .brain_base import Brain
 
 TYPES, DESC, ITEM = wm.TYPES, wm.DESC, wm.ITEM   # what targets and things look like
-EXPECT_SENSE = True             # his own guesses as a sense when choosing (see _with_expectation)
+EXPECT_SENSE = False            # his own guesses as a sense when choosing: off (tested Nov 19: no better, 2-3x slower)
 MOVE = 16                       # what a direction looks like
 STATE = 5                       # a little about its situation: bias, dark, sick, cold, fear
 BLOCKS = {"move": MOVE, "rest": 1, "drop": DESC, "combine": 2 * ITEM,
