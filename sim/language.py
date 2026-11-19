@@ -288,3 +288,23 @@ def recognize(reading, memory, written):
     if written and None not in sounds:
         return "".join(sounds), "by sounding it out"
     return None, None
+
+
+DEMO_EVERY = 48           # at most one demonstration every ~12 hours
+DEMO_WHEN_WARMTH = 0.5    # ...and only while he's cold
+
+
+def demonstrate(world, bot):
+    """The teacher (Dennis, Nov 19) sometimes SHOWS him something, like a book picture:
+    a dry stick put onto a small fire on a cold night, and how much warmer it kept the
+    one who did it. He only watches; copying it is his choice."""
+    if not bot.is_main or bot.brain is None or not hasattr(bot.brain, "watch"):
+        return
+    if bot.warmth >= DEMO_WHEN_WARMTH or world.tick % DEMO_EVERY:
+        return
+    from . import experiments
+    before, action, gain = experiments.demo_feed_fire(world, world.tick)
+    bot.brain.watch(before, action, gain)
+    if bot.brain.watched in (1, 10, 100):
+        world.log(f"The teacher showed {bot.name} a stick being put onto a fire "
+                  f"({bot.brain.watched}x so far).", who=bot.id, kind="teacher")

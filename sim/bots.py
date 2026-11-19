@@ -127,7 +127,9 @@ def _thing_features(world, kind, i, thing):
         return [PLANT_SIZE[world.plant[i]], world.growth[i], 1 - world.dry[i],
                 world.fruit[i] / 5.0, fruit_hue]
     if kind == "fire":
-        return [world.fires[i]]
+        # how big it looks: its own fuel plus whatever is burning on it
+        burning = sum(1 for t in world.items.get(i, []) if t["lit"] > 0)
+        return [min(1.0, world.fires[i] + 0.25 * burning)]
     if kind == "item":
         return it.visible(thing)
     if kind == "bot":

@@ -14,7 +14,7 @@ from . import chemistry
 from . import items as it
 from . import language
 from . import worldmodel as wm
-from .bots import Bot, _target, apply_action, observe, reach
+from .bots import Bot, _target, apply_action, observe, reach, update_body
 from .world import GRASS, LAKE, OCEAN, World
 
 
@@ -162,3 +162,38 @@ def run_page(world, name, seed):
     after = observe(sw, bot)
     return {"name": name, "before": before, "action": action, "y": wm.outcome(before, after),
             "names": names, "main": MAIN.get(name, "target")}
+
+
+DEMO_TICKS = 40
+
+
+def demo_feed_fire(world, seed):
+    """The teacher's demonstration: on a cold night, a dry stick put onto a small fire
+    next to someone, and how warm they stay over the next hours, compared with the same
+    night without the stick. Runs in scratch worlds by the same world rules.
+    Returns (obs before, action, warmth gained by feeding)."""
+    from .world import DAYS_PER_SEASON, TICKS_PER_DAY
+    out = []
+    for feed in (True, False):
+        rng = random.Random(seed)
+        sw, bot = _scratch(world, rng)
+        sw.tick = 3 * DAYS_PER_SEASON * TICKS_PER_DAY + 2 * TICKS_PER_DAY // 24   # winter, 02:00
+        sw.weather = "clear"
+        sw.set_plant(sw.idx(3, 2), GRASS)
+        sw.fires[sw.idx(3, 2)] = 0.1                      # a fire about to go out
+        bot.warmth = 0.4
+        bot.hands = [it.stick(sw, 1.0), None]
+        before = observe(sw, bot)
+        action = ("drop", 0, _reach_index(sw, bot, "fire"))
+        if feed:
+            apply_action(sw, bot, action)
+        total = 0.0
+        for _ in range(DEMO_TICKS):
+            sw._fires(sw.rng)
+            sw._items()
+            sw.weather = "clear"
+            update_body(sw, bot, "rest")
+            total += bot.warmth
+        out.append((before, action, total / DEMO_TICKS))
+    (before, action, fed), (_, _, unfed) = out
+    return before, action, fed - unfed

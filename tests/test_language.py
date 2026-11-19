@@ -247,3 +247,33 @@ class FalseSkillTests(unittest.TestCase):
         brain._remember_skill("hit", ("hand", [1, 0, 0, 0, 0.2, 0.3, 0.1, 0, 15, 15]),
                               [1, 0, 0, 0, 0.2, 0.3, 0.1, 0, 15, 15], "hard thing", "hard thing", y)
         self.assertEqual(len(brain.skills), 1)
+
+
+class WinterHelpTests(unittest.TestCase):
+    def test_feeding_a_fire_keeps_you_warmer_in_the_demonstration(self):
+        from sim import engine, experiments
+        w = engine.new_world(7, 48, "learning")
+        before, action, gain = experiments.demo_feed_fire(w, 1)
+        self.assertEqual(action[0], "drop")
+        self.assertGreater(gain, 0.1)
+
+    def test_watching_teaches_the_warmth_feeling_only(self):
+        from sim import engine, experiments
+        w = engine.new_world(7, 48, "learning")
+        brain = LearningBrain()
+        before, action, gain = experiments.demo_feed_fire(w, 1)
+        brain.watch(before, action, gain)
+        self.assertEqual(brain.watched, 1)
+        k = 2   # warmth head
+        self.assertTrue(any(brain.w[k]))
+        self.assertFalse(any(brain.w[0]))   # hunger head untouched
+
+    def test_an_event_learns_what_it_is_worth_over_the_next_hours(self):
+        from sim import learning
+        brain = LearningBrain()
+        brain.after_windows = [["sick", 1, [0.0, 0.0, -0.05, 0.0, -0.08]]]
+        brain.last_y = [0.0] * 15
+        obs = {"needs": [0.5] * 5, "reach": []}
+        brain._aftermath(obs, obs, [0.0] * 6)
+        self.assertLess(brain.event_worth["sick"][4], 0)
+        self.assertEqual(brain.after_windows, [])

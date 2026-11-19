@@ -37,6 +37,14 @@ from . import worldmodel as wm
 from .brain_base import Brain
 
 TYPES, DESC, ITEM = wm.TYPES, wm.DESC, wm.ITEM   # what targets and things look like
+# Aftermath memory: after a noticed event, how each need goes over the next hours,
+# compared with usual; that learned worth is felt the moment the event happens.
+AFTER_EVENTS = ("sick", "fire", "flash", "lit", "fire_grew")
+AFTER_TICKS = 48          # about 12 hours
+AFTER_WEIGHT = 0.5
+# Instinct (Dennis, Nov 19): when a need is urgent, places/things that helped it before
+# pull at him a little. A pull he can ignore, never a plan.
+INSTINCT = 0.5
 EXPECT_SENSE = False            # his own guesses as a sense when choosing: off (tested Nov 19: no better, 2-3x slower)
 MOVE = 16                       # what a direction looks like
 STATE = 5                       # a little about its situation: bias, dark, sick, cold, fear
@@ -182,6 +190,10 @@ class LearningBrain(Brain):
         self.fire_on_purpose = 0
         self.tracking = None                       # [skill, ticks left, need changes]
         self.after_skill = None                    # [skill, ticks left] for bigger skills
+        self.event_worth = {}                      # event -> what it was worth to each need
+        self.after_windows = []                    # [event, ticks left, need sums]
+        self.need_trend = [0.0] * NEEDS            # how needs usually change per tick
+        self.watched = 0                           # demonstrations seen
         self.word_news = []                        # (kind, text) for the history log
         self.visits = {}                           # how often it has been in each area
         self.steps = 0
@@ -196,6 +208,8 @@ class LearningBrain(Brain):
                 "recent_steps": self.recent_steps, "plan": self.plan, "plan_key": self.plan_key,
                 "plan_check": self.plan_check, "fire_on_purpose": self.fire_on_purpose,
                 "tracking": self.tracking, "after_skill": self.after_skill,
+                "event_worth": self.event_worth, "after_windows": self.after_windows,
+                "need_trend": self.need_trend, "watched": self.watched,
                 "steps": self.steps, "pending": self.pending, "last": self.last,
                 "trace": [{str(k): v for k, v in t.items()} for t in self.trace]}
 
@@ -218,6 +232,10 @@ class LearningBrain(Brain):
             b.fire_on_purpose = d.get("fire_on_purpose", 0)
             b.tracking = d.get("tracking")
             b.after_skill = d.get("after_skill")
+            b.event_worth = d.get("event_worth", {})
+            b.after_windows = d.get("after_windows", [])
+            b.need_trend = d.get("need_trend", [0.0] * NEEDS)
+            b.watched = d.get("watched", 0)
             for wk in b.w:                         # saves from before new blocks existed
                 wk.extend([0.0] * (N_WEIGHTS - len(wk)))
             b.visits = d.get("visits", {})
@@ -399,6 +417,88 @@ class LearningBrain(Brain):
         if terminal:
             trace.clear()
 
+    # ---------- aftermath memory ----------
+    @staticmethod
+    def _fire_size(o):
+        return sum(r["f"][0] for r in o["reach"] if r["type"] == "fire")
+
+    def _aftermath(self, before, obs, rewards):
+        """Events he noticed get the worth he has learned for them, felt at once; and a
+        new window starts to learn (again) what this event is worth over the next hours."""
+        y = getattr(self, "last_y", None)
+        if y is None:
+            return
+        deltas = [obs["needs"][k] - before["needs"][k] for k in range(NEEDS)]
+        for k in range(NEEDS):
+            self.need_trend[k] += 0.001 * (deltas[k] - self.need_trend[k])
+        done = []
+        for w in self.after_windows:
+            for k in range(NEEDS):
+                w[2][k] += deltas[k] - self.need_trend[k]
+            w[1] -= 1
+            if w[1] <= 0:
+                done.append(w)
+        for e, _, sums in done:
+            old = self.event_worth.get(e, [0.0] * NEEDS)
+            self.event_worth[e] = [max(-2.0, min(2.0, o + 0.1 * (10 * v - o))) for o, v in zip(old, sums)]
+        self.after_windows = [w for w in self.after_windows if w[1] > 0]
+        events = [n for n in AFTER_EVENTS[:4] if y[wm.OUTCOMES.index(n)] > 0.5]
+        if not events and self._fire_size(obs) > self._fire_size(before) + 0.1 \
+                and len([r for r in obs["reach"] if r["type"] == "fire"]) == \
+                len([r for r in before["reach"] if r["type"] == "fire"]):
+            events.append("fire_grew")
+        for e in events:
+            worth = self.event_worth.get(e)
+            if worth:
+                for k in range(NEEDS):
+                    rewards[k] += AFTER_WEIGHT * worth[k]
+            if len(self.after_windows) < 20:
+                self.after_windows.append([e, AFTER_TICKS, [0.0] * NEEDS])
+
+    # ---------- instinct ----------
+    def _instinct(self, obs, cands, totals):
+        """When thirst, hunger or cold is urgent, places that helped it before (and for
+        cold, fires he can see close by) pull at him a little."""
+        px, py = obs["pos"]
+        pulls = []
+        for k in (0, 1, 2):
+            u = max(0.0, 0.5 - obs["needs"][k]) * 2
+            if u <= 0:
+                continue
+            spots = [(x - px, y - py) for x, y in self.places[k]]
+            if k == 2:
+                spots += [(v["dx"], v["dy"]) for v in obs["view"]
+                          if v.get("fire") and max(abs(v["dx"]), abs(v["dy"])) <= 3]
+            if spots:
+                pulls.append((u, min(spots, key=lambda d: max(abs(d[0]), abs(d[1])))))
+        for u, (dx, dy) in pulls:
+            for i, c in enumerate(cands):
+                if c[0][0] != "move":
+                    continue
+                mx, my = DIRS8[c[0][1] % 8]
+                if dx == 0 and dy == 0:
+                    totals[i] -= INSTINCT * u * 0.5        # already there: moving away pulls back
+                else:
+                    totals[i] += INSTINCT * u * _cos(mx, my, dx, dy)
+
+    # ---------- demonstrations ----------
+    def watch(self, before, action, warmth_gain):
+        """The teacher showed him something (Dennis, Nov 19): he sees what was done and
+        how warm it kept the one who did it. His warmth feeling takes note; whether he
+        ever does it himself is up to him."""
+        target, tool = action_parts(before, action)
+        if target is None:
+            return
+        desc = _thing_desc(target[0], target[1]) + _item_desc(tool)
+        feats = self._features("put", _state(before), desc)
+        k = HEADS.index("warmth")
+        err = 10 * warmth_gain - self._dot(self.w[k], feats)
+        norm = sum(v * v for _, v in feats) or 1.0
+        step = max(-1.0, min(1.0, LEARN_RATE * err / norm))
+        for i, v in feats:
+            self.w[k][i] += step * v
+        self.watched += 1
+
     # ---------- using skills ----------
     def _match(self, step, cands):
         for i, c in enumerate(cands):
@@ -458,6 +558,7 @@ class LearningBrain(Brain):
         self.steps += 1
         urges = _urges(obs)
         totals = [sum(urges[k] * q[k][a] for k in range(len(HEADS))) for a in range(len(cands))]
+        self._instinct(obs, cands, totals)
         explore = 0.02 + 0.08 * obs["curiosity"]
         a = self._next_step(cands) if self.plan else None
         if a is None:
@@ -511,6 +612,7 @@ class LearningBrain(Brain):
         rewards.append(-(obs["fear"] - before["fear"]) * 10)
         # Guess vs reality: how surprised is it? Surprise feels interesting.
         surprise = self._check_guess(act_name(action), target, tool, before, obs)
+        self._aftermath(before, obs, rewards)
         new_words = self._words(action, target, obs)
         self._check_skill()
         self._track_skill()
