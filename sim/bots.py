@@ -15,7 +15,7 @@ from . import chemistry
 from . import items as it
 from . import language
 from .dreams import dream_senses
-from .world import (DIRS8, FRESH, GROUND_LOOK, GROUND_NAMES, PLANT_SIZE, TICKS_PER_DAY,
+from .world import (DIRS8, FRESH, GROUND_LOOK, WAVES, GROUND_NAMES, PLANT_SIZE, TICKS_PER_DAY,
                     SOIL, CLAY, SAND,
                     WATER, BUSH, GRASS, TREE, NO_PLANT, RIVER, clamp)
 
@@ -117,7 +117,9 @@ def reach(world, bot):
 
 def _thing_features(world, kind, i, thing):
     if kind == "water":
-        return [1.0 if world.ground[i] == RIVER else 0.0]   # flowing or still
+        # flowing?, waves (big open water has waves, a lake is calm), and its colour
+        g = world.ground[i]
+        return [1.0 if g == RIVER else 0.0, WAVES[g]] + list(GROUND_LOOK[g])
     if kind == "plant":
         fruit_hue = 0.0
         if world.fruit[i] > 0:

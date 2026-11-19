@@ -37,6 +37,7 @@ from . import worldmodel as wm
 from .brain_base import Brain
 
 TYPES, DESC, ITEM = wm.TYPES, wm.DESC, wm.ITEM   # what targets and things look like
+EXPECT_SENSE = True             # his own guesses as a sense when choosing (see _with_expectation)
 MOVE = 16                       # what a direction looks like
 STATE = 5                       # a little about its situation: bias, dark, sick, cold, fear
 BLOCKS = {"move": MOVE, "rest": 1, "drop": DESC, "combine": 2 * ITEM,
@@ -352,7 +353,7 @@ class LearningBrain(Brain):
         each need better/worse) as one more sense. Only his own learned guesses; this
         lets a consequence that comes later (sickness, warmth) count when choosing."""
         action, ttype, feats, target, tool = c
-        if action[0] in ("say", "ask"):
+        if not EXPECT_SENSE or action[0] in ("say", "ask"):
             return c
         if LearningBrain._EXPECT_IDX is None:
             LearningBrain._EXPECT_IDX = [wm.OUTCOMES.index(n) for n in LearningBrain.EXPECT]

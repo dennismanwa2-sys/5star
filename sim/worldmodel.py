@@ -144,7 +144,9 @@ def describe(kind, f):
             return f"{name} with {COLOURS[int(f[4] * 8) % 8]} fruit"
         return name
     if kind == "water":
-        return "flowing water" if f and f[0] else "still water"
+        if f and f[0]:
+            return "flowing water"
+        return "wavy water" if f and len(f) > 1 and f[1] > 0.5 else "still water"
     if kind == "fire":
         return "fire"
     if kind == "ground":
