@@ -234,3 +234,16 @@ class SkillGrowthTests(unittest.TestCase):
         brain.last_y = y
         brain._bigger_skill()
         self.assertEqual([k for k in brain.skills if k.startswith("less thirsty")], [])
+
+
+class FalseSkillTests(unittest.TestCase):
+    def test_walking_when_a_fire_happens_to_start_is_not_a_skill(self):
+        from sim import worldmodel as wm
+        brain = LearningBrain()
+        y = [0.0] * len(wm.OUTCOMES)
+        y[wm.OUTCOMES.index("fire")] = 1.0
+        brain._remember_skill("move", None, None, None, None, y)
+        self.assertEqual(brain.skills, {})
+        brain._remember_skill("hit", ("hand", [1, 0, 0, 0, 0.2, 0.3, 0.1, 0, 15, 15]),
+                              [1, 0, 0, 0, 0.2, 0.3, 0.1, 0, 15, 15], "hard thing", "hard thing", y)
+        self.assertEqual(len(brain.skills), 1)

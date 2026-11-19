@@ -555,6 +555,8 @@ class LearningBrain(Brain):
             self.recent_steps = (self.recent_steps + [{"act": act, "t": t, "tool": u}])[-3:]
         plain = act + (f" {self._plain(tname)}" if tname else "") + \
             (f" with {self._plain(toolname)}" if toolname else "")
+        if act not in SKILL_ACTS:
+            return              # walking, resting or talking can't be the step that made it
         for name in SKILL_OUTCOMES:
             if y[wm.OUTCOMES.index(name)] <= 0.5:
                 continue

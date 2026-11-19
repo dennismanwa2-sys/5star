@@ -204,3 +204,12 @@ class PutTests(unittest.TestCase):
         from sim.learning import LearningBrain
         acts = [c[0] for c in LearningBrain()._candidates(observe(w, a), w.rng)]
         self.assertIn(("drop", 0, self._fire_index(w, a)), acts)
+
+    def test_a_fire_next_to_him_keeps_him_warm_on_a_winter_night(self):
+        from sim.bots import felt_temperature
+        w, a, _ = self._world_with_fire()
+        w.tick = 3 * 30 * 96 + 2 * 4          # winter, 02:00
+        cold = felt_temperature(w, a) - w.heat_near(a.x, a.y)
+        warm = felt_temperature(w, a)
+        self.assertLess(cold, 5)
+        self.assertGreater(warm - cold, 20)

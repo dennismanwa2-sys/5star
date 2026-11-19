@@ -10,6 +10,7 @@ TICKS_PER_DAY = 96            # one tick = 15 minutes
 DAYS_PER_SEASON = 30
 SEASONS = ("spring", "summer", "autumn", "winter")
 SEASON_TEMP = (14.0, 25.0, 11.0, -2.0)
+FIRE_HEAT = 50.0              # degrees on the fire's own tile; less with distance
 
 # Ground types
 OCEAN, LAKE, RIVER, SAND, SOIL, CLAY, ROCK = range(7)
@@ -139,13 +140,15 @@ class World:
         return t
 
     def heat_near(self, x, y, radius=2):
+        """How much warmer a fire makes it nearby: about +25 degrees right next to one,
+        +12 two steps away (like a campfire; was +6 next to one, too weak for winter)."""
         heat = 0.0
         for dy in range(-radius, radius + 1):
             for dx in range(-radius, radius + 1):
                 if self.inside(x + dx, y + dy):
                     f = self.fires.get(self.idx(x + dx, y + dy))
                     if f:
-                        heat += 12.0 / (1 + abs(dx) + abs(dy))
+                        heat += FIRE_HEAT / (1 + abs(dx) + abs(dy))
         return heat
 
     # ---------- generation ----------
