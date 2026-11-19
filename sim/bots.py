@@ -157,6 +157,8 @@ def observe(world, bot, view_radius=7):
             i = world.idx(x, y)
             look = GROUND_LOOK[world.ground[i]]
             view.append({"dx": dx, "dy": dy, "look": look,
+                         "water": 1.0 if world.ground[i] in WATER else 0.0,
+                         "waves": WAVES.get(world.ground[i], 0.0),
                          "plant": PLANT_SIZE[world.plant[i]],
                          "fire": 1.0 if i in world.fires else 0.0,
                          "flash": 1.0 if i in world.flashes else 0.0,

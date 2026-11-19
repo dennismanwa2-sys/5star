@@ -21,7 +21,7 @@ OCEAN, LAKE, RIVER, SAND, SOIL, CLAY, ROCK = range(7)
 GROUND_NAMES = ("ocean", "lake", "river", "sand", "soil", "clay", "rock")
 WATER = (OCEAN, LAKE, RIVER)
 FRESH = (LAKE, RIVER)
-WAVES = {OCEAN: 1.0, LAKE: 0.2, RIVER: 0.0}   # how much the surface moves (seen, not named)
+WAVES = {OCEAN: 1.0, LAKE: 0.0, RIVER: 0.0}   # how much the surface moves (seen, not named)
 # What a bot sees when it looks at the ground (a rough colour), not a name.
 GROUND_LOOK = {
     OCEAN: (0.15, 0.3, 0.6), LAKE: (0.2, 0.4, 0.65), RIVER: (0.25, 0.45, 0.7),

@@ -398,3 +398,23 @@ Each entry: what Dennis asked → what was answered and why.
     Research note added: notes/research-adam-stages.md (prior work; failure modes,
     tests and ideas per stage). It also spotted that rotten fruit looks exactly like
     fresh fruit (age is hidden and nothing visible changes).
+
+51. Winter help built (Dennis allowed instincts + demonstrations): aftermath memory
+    (after sick/fire/flash/glow/fire-grew, learn what the event is worth to each need
+    over ~12 h; felt at once next time), instinct (urgent need: places that helped pull
+    a little; cold: fires within 3 tiles; thirst: any water he sees, and drinking),
+    teacher demonstration (while cold, every ~12 h: a stick put on a dying fire on a
+    winter night keeps one ~0.28 warmer over 10 h; only his warmth feeling watches),
+    a fed fire looks bigger. World fixes: sea water makes him thirstier (salt drinks
+    253 -> 29 per 200 days), old fruit browns.
+    First result: he feeds fires! Sticks onto a fire on fire-rich islands 7: 41, 2: 23
+    (was 0-1). Island 5, 150 days: 38 bad dreams with none of the help, 11 with it.
+    Winter abilities built: wind chill + shelter (solid things on the 4 sides block it),
+    wear (dry soft thing halves warmth loss), cold store (fruit below 5 deg ages 4x
+    slower), hollows (a spot scooped 5x: out of the wind, +3 deg).
+    Problems found on the way: (1) after the sea fix he went off ALL water (exploration
+    collapse: still water looked alike, he stopped drinking and never relearned lakes).
+    Fix: lakes calm (waves 0), and a drinking instinct (thirsty: water pulls). (2) A
+    "what I'm wearing" sense added to every choice confused his learning: island 2,
+    120 days: 26 bad dreams (17 thirst, he wore soil lumps) vs 9 without it (0 thirst,
+    he wore dry grass bundles by himself). Removed.

@@ -368,11 +368,8 @@ class LearningBrain(Brain):
         for h in (0, 1):
             if hands[h] is not None:
                 out.append((("wear", h), "hand", self._features("wear", st, descs[h]), targets[h], None))
-        worn = obs.get("worn")
-        if worn is not None:
-            off = OFFSETS["worn"]
-            extra = [(off, 1.0), (off + 1, worn[3]), (off + 2, 1.0 - worn[0])]   # dry, soft
-            out = [(a, t, f + extra, tg, tl) for a, t, f, tg, tl in out]
+        # (A "what I'm wearing" sense added to every choice was tried and removed, Nov 19:
+        # it confused his learning (26 vs 9 bad dreams). He feels the effect as warmth.)
         return [self._with_expectation(c) for c in out]
 
     EXPECT = ("sick", "fire", "hunger", "thirst", "warmth", "energy", "health")
@@ -483,6 +480,17 @@ class LearningBrain(Brain):
                           if v.get("fire") and max(abs(v["dx"]), abs(v["dy"])) <= 3]
             if spots:
                 pulls.append((u, min(spots, key=lambda d: max(abs(d[0]), abs(d[1])))))
+        # Thirst: any water pulls (seen, or in reach to drink); what's worth drinking
+        # he still has to learn (sea water makes him thirstier).
+        u = max(0.0, 0.5 - obs["needs"][1]) * 2
+        if u > 0:
+            seen = [(v["dx"], v["dy"]) for v in obs["view"]
+                    if v.get("water") and (v["dx"], v["dy"]) != (0, 0)]
+            if seen and not any(r["type"] == "water" for r in obs["reach"]):
+                pulls.append((u, min(seen, key=lambda d: max(abs(d[0]), abs(d[1])))))
+            for i, c in enumerate(cands):
+                if c[0][0] == "eat" and c[1] == "water":
+                    totals[i] += INSTINCT * u
         for u, (dx, dy) in pulls:
             for i, c in enumerate(cands):
                 if c[0][0] != "move":
