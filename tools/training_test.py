@@ -2,6 +2,7 @@
 
 Run:  python tools/training_test.py [train_days] [main_days] [seeds...]
       e.g. python tools/training_test.py 1500 480 42 5 7 2
+      SIM_BRAINS=learning,neural python tools/training_test.py ...   (compare brains)
 """
 import os
 import sys
@@ -23,8 +24,8 @@ def _lives(bot, world):
 
 
 def run(args):
-    seed, train_days, main_days = args
-    nursery = engine.new_world(seed, 96, "learning")
+    seed, train_days, main_days, brain = args
+    nursery = engine.new_world(seed, 96, brain)
     training.start(nursery)
     adam = nursery.bots[0]
     levels = []
@@ -34,11 +35,11 @@ def run(args):
         if d % YEAR_DAYS == YEAR_DAYS - 1:
             levels.append(nursery.winter_level)
     t = _lives(adam, nursery)
-    out = {"seed": seed, "levels": levels, "graduated": nursery.graduated,
+    out = {"seed": seed, "brain": brain, "levels": levels, "graduated": nursery.graduated,
            "train": t, "train_over_year": sum(1 for l in adam.lives if l["days"] >= YEAR_DAYS)}
     # Move the brain into a fresh normal world (same island seed, normal winters).
     adam.brain_state = adam.brain.to_dict()
-    main = engine.new_world(seed, 96, "learning")
+    main = engine.new_world(seed, 96, brain)
     m = main.bots[0]
     m.brain_state, m.brain = adam.brain_state, None
     main.teacher[str(m.id)] = nursery.teacher.get(str(adam.id), {})
@@ -54,11 +55,13 @@ def main():
     train_days = int(sys.argv[1]) if len(sys.argv) > 1 else 1500
     main_days = int(sys.argv[2]) if len(sys.argv) > 2 else 480
     seeds = [int(s) for s in sys.argv[3:]] or [42, 5, 7, 2]
-    with Pool(min(len(seeds), os.cpu_count() or 1)) as pool:
-        results = pool.map(run, [(s, train_days, main_days) for s in seeds])
+    brains = os.environ.get("SIM_BRAINS", "learning").split(",")
+    jobs = [(s, train_days, main_days, b) for s in seeds for b in brains]
+    with Pool(min(len(jobs), os.cpu_count() or 1)) as pool:
+        results = pool.map(run, jobs)
     for r in results:
         n, longest, causes = r["train"]
-        print(f"island {r['seed']:>3} TRAINING {train_days} d | winter level at each year's end "
+        print(f"island {r['seed']:>3} {r['brain']:8} TRAINING {train_days} d | winter level at each year's end "
               f"{r['levels']} | graduated {r['graduated']}x | bad dreams {n} | longest {longest} d "
               f"| lives of a year+ {r['train_over_year']} | {causes}")
         n, longest, causes = r["main"]

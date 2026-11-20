@@ -11,6 +11,7 @@
   python -m sim ready [save ...]              is Adam ready for a partner? (Dennis's checklist)
   python -m sim new --training --save X       a training island (winters grow with him)
   python -m sim move-brain --from X --into Y  move Adam's brain (and words) from X into Y
+  python -m sim grow-brain                    grow his brain into the bigger neural one
 """
 import argparse
 import datetime
@@ -130,7 +131,7 @@ def cmd_book(args):
     from .brains import make_brain
     world = engine.load(args.save)
     bot = next((b for b in world.bots if b.is_main), None)
-    if bot is None or bot.brain_kind != "learning":
+    if bot is None or bot.brain_kind not in ("learning", "neural"):
         print("No learning brain in this world.")
         return 1
     model = make_brain(bot).model
@@ -241,6 +242,21 @@ def cmd_move_brain(args):
     return 0
 
 
+def cmd_grow_brain(args):
+    """Grow the main bot's learning brain into the bigger neural one (keeps everything)."""
+    from . import neural
+    world = engine.load(args.save)
+    bot = next(b for b in world.bots if b.is_main)
+    if not neural.grow(bot):
+        print(f"{bot.name}'s brain is '{bot.brain_kind}', not 'learning'. Nothing changed.")
+        return 1
+    world.log(f"{bot.name}'s brain grew: a neural network now sits next to his simple one.",
+              who=bot.id, kind="brain")
+    engine.save(world, args.save)
+    print(f"Grew {bot.name}'s brain. Same Adam today; the new part learns from here on.")
+    return 0
+
+
 def cmd_ready(args):
     from . import ready
     paths = args.saves or [args.save]
@@ -259,7 +275,7 @@ def main(argv=None):
     n.add_argument("--force", action="store_true")
     n.add_argument("--training", action="store_true",
                    help="a training island: winters start mild and grow with Adam")
-    n.add_argument("--brain", default="learning", choices=["learning", "random"],
+    n.add_argument("--brain", default="learning", choices=["learning", "neural", "random"],
                    help="Adam's brain (random = the old button-presser, for comparison)")
     r = sub.add_parser("run")
     r.add_argument("--ticks", type=int, default=0, help="stop after this many ticks")
@@ -278,6 +294,7 @@ def main(argv=None):
     mb = sub.add_parser("move-brain")
     mb.add_argument("--from", dest="src", required=True)
     mb.add_argument("--into", required=True)
+    sub.add_parser("grow-brain")
     rd = sub.add_parser("ready")
     rd.add_argument("saves", nargs="*", help="several saves = several islands")
     li = sub.add_parser("add-listener")
@@ -287,7 +304,7 @@ def main(argv=None):
     args = p.parse_args(argv)
     return {"new": cmd_new, "run": cmd_run, "story": cmd_story, "book": cmd_book,
             "exams": cmd_exams, "fetch-books": cmd_fetch_books, "add-ai": cmd_add_ai,
-            "words": cmd_words, "add-listener": cmd_add_listener, "ready": cmd_ready, "move-brain": cmd_move_brain}[args.cmd](args)
+            "words": cmd_words, "add-listener": cmd_add_listener, "ready": cmd_ready, "move-brain": cmd_move_brain, "grow-brain": cmd_grow_brain}[args.cmd](args)
 
 
 if __name__ == "__main__":

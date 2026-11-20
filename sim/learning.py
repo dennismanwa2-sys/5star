@@ -401,14 +401,23 @@ class LearningBrain(Brain):
         return (action, ttype, feats + extra, target, tool)
 
     # ---------- learning ----------
-    def _learn(self, k, feats, target, terminal):
+    def _q_values(self, cands):
+        """Every head's guess for every choice."""
+        return [[self._dot(w, c[2]) for c in cands] for w in self.w]
+
+    def _learn_heads(self, feats, targets, terminal):
+        for k in range(len(HEADS)):
+            self._learn(k, feats, targets[k], terminal)
+
+    def _learn(self, k, feats, target, terminal, err=None):
         """Nudge head k's numbers toward what really happened.
 
         The trace remembers which numbers were used recently, so a good (or bad)
         surprise also credits the steps that led up to it, not just the last one.
         """
         w, trace = self.w[k], self.trace[k]
-        err = target - self._dot(w, feats)
+        if err is None:
+            err = target - self._dot(w, feats)
         norm = sum(v * v for _, v in feats) or 1.0
         step = max(-1.0, min(1.0, ALPHA * err / norm))
         decay = GAMMA * LAMBDA
@@ -511,13 +520,16 @@ class LearningBrain(Brain):
             return
         desc = _thing_desc(target[0], target[1]) + _item_desc(tool)
         feats = self._features("put", _state(before), desc)
-        k = HEADS.index("warmth")
-        err = 10 * warmth_gain - self._dot(self.w[k], feats)
+        self._nudge(HEADS.index("warmth"), feats, 10 * warmth_gain)
+        self.watched += 1
+
+    def _nudge(self, k, feats, target):
+        """One plain step of head k toward a target (no traces): for things he watched."""
+        err = target - self._dot(self.w[k], feats)
         norm = sum(v * v for _, v in feats) or 1.0
         step = max(-1.0, min(1.0, LEARN_RATE * err / norm))
         for i, v in feats:
             self.w[k][i] += step * v
-        self.watched += 1
 
     # ---------- using skills ----------
     def _match(self, step, cands):
@@ -574,7 +586,7 @@ class LearningBrain(Brain):
         if not self.plan:
             cands += self._skill_candidates(_state(obs), cands, obs)
         # Every head's guess for every action.
-        q = [[self._dot(w, c[2]) for c in cands] for w in self.w]
+        q = self._q_values(cands)
         self.steps += 1
         urges = _urges(obs)
         totals = [sum(urges[k] * q[k][a] for k in range(len(HEADS))) for a in range(len(cands))]
@@ -591,8 +603,7 @@ class LearningBrain(Brain):
             # Each head checks its last guess against the action he actually takes now
             # (not the best imaginable one, which makes guesses inflate).
             feats, rewards, terminal = self.pending
-            for k in range(len(HEADS)):
-                self._learn(k, feats, rewards[k] + GAMMA * q[k][a], False)
+            self._learn_heads(feats, [rewards[k] + GAMMA * q[k][a] for k in range(len(HEADS))], False)
             self.pending = None
         action, ttype, feats, target, tool = cands[a]
         if action[0] == "skill":
@@ -624,8 +635,7 @@ class LearningBrain(Brain):
             # The bad dream: only the health head feels it; nothing else is comparable.
             rewards = [0.0] * len(HEADS)
             rewards[4] = reward
-            for k in range(len(HEADS)):
-                self._learn(k, feats, rewards[k], True)
+            self._learn_heads(feats, rewards, True)
             self.pending = None
             return
         rewards = [(obs["needs"][k] - before["needs"][k]) * 10 for k in range(NEEDS)]

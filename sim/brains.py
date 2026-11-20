@@ -44,6 +44,11 @@ from .aibot import AIBrain  # noqa: E402
 from .rulebrain import RuleBrain  # noqa: E402
 
 BRAINS = {"random": RandomBrain, "learning": LearningBrain, "ai": AIBrain, "rule": RuleBrain}
+try:
+    from .neural import NeuralBrain  # noqa: E402  (needs numpy)
+    BRAINS["neural"] = NeuralBrain
+except ImportError:
+    pass
 assert set(RandomBrain.WEIGHTS) == set(ACTIONS)
 
 

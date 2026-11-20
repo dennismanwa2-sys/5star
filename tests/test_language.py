@@ -277,3 +277,42 @@ class WinterHelpTests(unittest.TestCase):
         brain._aftermath(obs, obs, [0.0] * 6)
         self.assertLess(brain.event_worth["sick"][4], 0)
         self.assertEqual(brain.after_windows, [])
+
+
+class NeuralBrainTests(unittest.TestCase):
+    def test_a_grown_brain_starts_out_making_the_same_guesses(self):
+        from sim import engine
+        from sim.bots import observe
+        from sim.neural import NeuralBrain
+        w = engine.new_world(7, 48, "learning")
+        a = w.bots[0]
+        for _ in range(300):
+            engine.step(w)
+        old = a.brain
+        new = NeuralBrain.from_dict(old.to_dict())
+        obs = observe(w, a)
+        cands = old._candidates(obs, w.rng)
+        q_old, q_new = old._q_values(cands), new._q_values(cands)
+        for ro, rn in zip(q_old, q_new):
+            for x, y in zip(ro, rn):
+                self.assertAlmostEqual(x, y, places=6)
+
+    def test_the_network_part_learns_and_saves(self):
+        from sim.neural import NeuralBrain
+        b = NeuralBrain()
+        feats = [(0, 1.0), (5, 0.5)]
+        for _ in range(50):
+            b._learn_heads(feats, [1.0] * 7, False)
+        self.assertGreater(abs(b.W2).sum(), 0)
+        b2 = NeuralBrain.from_dict(b.to_dict())
+        self.assertTrue((abs(b2.W2 - b.W2) < 1e-5).all())
+
+    def test_grow_brain_command(self):
+        import os, tempfile
+        from sim import engine
+        from sim.__main__ import main
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "w.gz")
+            main(["--save", p, "new", "--seed", "3", "--size", "48"])
+            self.assertEqual(main(["--save", p, "grow-brain"]), 0)
+            self.assertEqual(engine.load(p).bots[0].brain_kind, "neural")
