@@ -426,3 +426,14 @@ Each entry: what Dennis asked → what was answered and why.
     cause (34-40). Longest life 93-98 days: still no winter survived. Fire-rich island 2:
     28 sticks onto a fire, 89 hours by fires. Next: the training island (winters that
     start mild and grow with him).
+
+53. Training island (sim/training.py; Dennis approved): winters start mild and grow with
+    him. Test: 4 islands x 1,500 days of training, then each brain moved into a normal
+    world for 480 days (tools/training_test.py).
+    FIRST WINTERS SURVIVED: on the training islands his longest lives were 243-369 days
+    (up to 3 sim years), with 2-6 lives of a year or more per island. Fewest bad dreams
+    yet (18-51 in 1,500 days).
+    But he climbs only to level 2-3 (winters +6 / +3 degrees) and slides back; never
+    reached normal winters (level 4) or graduated. In the normal world afterwards: no
+    winter survived (longest 92-96 days), cold still the main cause. The skills that
+    get him through mild winters don't carry over to real ones yet.
