@@ -71,6 +71,9 @@ class World:
         self.books = {}                   # state of the two books (books.py)
         self.chem_firsts = []             # materials that have existed (chemistry.py)
         self.dug = {}                     # tile index -> how many times it was scooped
+        self.winter_level = None          # training island only (sim/training.py)
+        self.winter_fails = 0
+        self.graduated = 0
         self.sounds = []                  # words said this tick (language.py)
         self.teacher = {}                 # the teacher's record per learner (language.py)
         self.glyphs = {}                  # this world's letter shapes (language.py)
@@ -133,12 +136,14 @@ class World:
     def air_temperature(self):
         """Air temperature at sea level right now (no local effects)."""
         daily = -6.0 + 12.0 * clamp(1 - abs(self.hour - 14) / 12)
-        return SEASON_TEMP[self.season] + daily - (3.0 if self.weather != "clear" else 0.0)
+        return (SEASON_TEMP[self.season] + training.winter_ease(self) + daily
+                - (3.0 if self.weather != "clear" else 0.0))
 
     def temperature(self, i):
         h = self.hour
         daily = -6.0 + 12.0 * clamp(1 - abs(h - 14) / 12)
-        t = SEASON_TEMP[self.season] + daily - 20.0 * max(0.0, self.height[i] - 0.4)
+        t = (SEASON_TEMP[self.season] + training.winter_ease(self) + daily
+             - 20.0 * max(0.0, self.height[i] - 0.4))
         if self.weather != "clear":
             t -= 3.0
         if self.ground[i] in WATER:
@@ -427,6 +432,8 @@ class World:
             "exams": self.exams, "footsteps": self.footsteps, "books": self.books,
             "chem_firsts": self.chem_firsts, "teacher": self.teacher, "glyphs": self.glyphs,
             "dug": {str(k): v for k, v in self.dug.items()},
+            "winter_level": self.winter_level, "winter_fails": self.winter_fails,
+            "graduated": self.graduated,
         }
 
     @classmethod
@@ -450,4 +457,10 @@ class World:
         world.teacher = d.get("teacher", {})
         world.glyphs = d.get("glyphs", {})
         world.dug = {int(k): v for k, v in d.get("dug", {}).items()}
+        world.winter_level = d.get("winter_level")
+        world.winter_fails = d.get("winter_fails", 0)
+        world.graduated = d.get("graduated", 0)
         return world
+
+
+from . import training  # noqa: E402  (winter levels on the training island)

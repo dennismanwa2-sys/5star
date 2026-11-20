@@ -5,7 +5,7 @@ import os
 
 from .bots import apply_action, observe, reach, update_body, spawn_founder
 from .dreams import have_dream, update_fear
-from . import books, exams, language
+from . import books, exams, language, training
 from .brains import make_brain
 from .world import World
 
@@ -19,6 +19,7 @@ def new_world(seed, size=96, brain="learning"):
 
 def step(world):
     world.step_world()
+    training.update(world)
     books.update(world)
     for bot in world.bots:
         if not bot.alive:

@@ -13,6 +13,7 @@ Targets: 0 and 1 are the bot's two hands. 2 and up are things in reach
 """
 from . import chemistry
 from . import items as it
+from . import training
 from . import language
 from .dreams import dream_senses
 from .world import (DIRS8, FRESH, GROUND_LOOK, WAVES, HOLLOW_AT, HOLLOW_WARMTH, GROUND_NAMES, PLANT_SIZE, TICKS_PER_DAY,
@@ -125,6 +126,8 @@ def _thing_features(world, kind, i, thing):
         fruit_hue = 0.0
         if world.fruit[i] > 0:
             fruit_hue = world.poison_hue if world.poison[i] else world.safe_hue
+        if training.snow(world):
+            return [PLANT_SIZE[world.plant[i]], world.growth[i], 1 - world.dry[i], 0.0, 0.0]
         return [PLANT_SIZE[world.plant[i]], world.growth[i], 1 - world.dry[i],
                 world.fruit[i] / 5.0, fruit_hue]
     if kind == "fire":
@@ -142,6 +145,8 @@ def _thing_features(world, kind, i, thing):
 
 def observe(world, bot, view_radius=7):
     """What the bot senses this tick. Numbers only, no names."""
+    if training.fog(world):
+        view_radius = min(view_radius, 4)            # winter fog (training island)
     things = reach(world, bot)
     rx = []
     for kind, i, thing in things:

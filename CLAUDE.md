@@ -386,6 +386,14 @@ discoveries his own.
   fruit lying where it's below 5 degrees ages 4x slower (a cold store);
   a spot scooped 5 times becomes a hollow: out of the wind and 3 degrees warmer,
   filling back in by one scoop every 6 days. Plus already: warm stones from a fire.
+- Training island (built Nov 20, sim/training.py): `python -m sim new --training --save X`.
+  Same world rules and brain; only winter differs, by level: 0 +14 degrees (like autumn),
+  1 +10, 2 +6, 3 +3, 4 normal, 5 normal + winter fog (sees 4 tiles, not 7), 6 + snow
+  hiding fruit on bushes. Up one level each winter he gets through in one life; down one
+  after 3 failed winters in a row. Ready after 2 top-level winters. Then
+  `python -m sim move-brain --from X --into saves/world.json.gz` moves his brain and
+  words (one brain, one place: the training copy is emptied). The main world never
+  changes. Test: tools/training_test.py (train on 4 islands, then move into normal worlds).
 
 ## North star: Adam's real-world home (far future, Dennis's idea, Nov 19)
 - Adam doesn't need the internet to run: he's a Python program and his brain is a file

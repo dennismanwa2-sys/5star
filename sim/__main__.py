@@ -9,6 +9,8 @@
   python -m sim words                         Adam's word memory, reading level, skill library
   python -m sim add-ai / add-listener         add an AI-powered bot / a rule-based listener
   python -m sim ready [save ...]              is Adam ready for a partner? (Dennis's checklist)
+  python -m sim new --training --save X       a training island (winters grow with him)
+  python -m sim move-brain --from X --into Y  move Adam's brain (and words) from X into Y
 """
 import argparse
 import datetime
@@ -49,6 +51,9 @@ def cmd_new(args):
         return 1
     seed = args.seed if args.seed is not None else random.randrange(1_000_000)
     world = engine.new_world(seed, args.size, args.brain)
+    if args.training:
+        from . import training
+        training.start(world)
     engine.save(world, args.save)
     print(f"New world, seed {seed}. Saved to {args.save}.")
     for e in world.history:
@@ -212,6 +217,30 @@ def cmd_add_listener(args):
     return 0
 
 
+def cmd_move_brain(args):
+    """Move the main bot's brain (everything he learned, his words) from one world into
+    another. His body there stays where it is; the old world keeps a copy of nothing:
+    one brain, one place."""
+    src_w, dst_w = engine.load(args.src), engine.load(args.into)
+    src = next(b for b in src_w.bots if b.is_main)
+    dst = next(b for b in dst_w.bots if b.is_main)
+    if src.brain_kind != dst.brain_kind:
+        print(f"Different kinds of brain ({src.brain_kind} vs {dst.brain_kind}). Nothing moved.")
+        return 1
+    dst.brain_state = src.brain_state
+    dst.brain = None
+    dst_w.teacher[str(dst.id)] = src_w.teacher.get(str(src.id), {})
+    dst_w.log(f"{dst.name}'s brain arrived from {os.path.basename(args.src)} "
+              f"(trained there for {src_w.tick // TICKS_PER_DAY} days).", who=dst.id, kind="brain")
+    engine.save(dst_w, args.into)
+    src.brain_state = {}
+    src.alive = False
+    src_w.log(f"{src.name}'s brain moved to {os.path.basename(args.into)}.", kind="brain")
+    engine.save(src_w, args.src)
+    print(f"Moved {src.name}'s brain from {args.src} into {args.into}.")
+    return 0
+
+
 def cmd_ready(args):
     from . import ready
     paths = args.saves or [args.save]
@@ -228,6 +257,8 @@ def main(argv=None):
     n.add_argument("--seed", type=int)
     n.add_argument("--size", type=int, default=96)
     n.add_argument("--force", action="store_true")
+    n.add_argument("--training", action="store_true",
+                   help="a training island: winters start mild and grow with Adam")
     n.add_argument("--brain", default="learning", choices=["learning", "random"],
                    help="Adam's brain (random = the old button-presser, for comparison)")
     r = sub.add_parser("run")
@@ -244,6 +275,9 @@ def main(argv=None):
     sub.add_parser("exams")
     sub.add_parser("fetch-books")
     sub.add_parser("words")
+    mb = sub.add_parser("move-brain")
+    mb.add_argument("--from", dest="src", required=True)
+    mb.add_argument("--into", required=True)
     rd = sub.add_parser("ready")
     rd.add_argument("saves", nargs="*", help="several saves = several islands")
     li = sub.add_parser("add-listener")
@@ -253,7 +287,7 @@ def main(argv=None):
     args = p.parse_args(argv)
     return {"new": cmd_new, "run": cmd_run, "story": cmd_story, "book": cmd_book,
             "exams": cmd_exams, "fetch-books": cmd_fetch_books, "add-ai": cmd_add_ai,
-            "words": cmd_words, "add-listener": cmd_add_listener, "ready": cmd_ready}[args.cmd](args)
+            "words": cmd_words, "add-listener": cmd_add_listener, "ready": cmd_ready, "move-brain": cmd_move_brain}[args.cmd](args)
 
 
 if __name__ == "__main__":

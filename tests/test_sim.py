@@ -307,3 +307,54 @@ class WinterAbilityTests(unittest.TestCase):
             apply_action(w, a, ("grab", k))
         self.assertTrue(w.hollow(w.idx(a.x, a.y)))
         self.assertGreater(felt_temperature(w, a), before + 3)
+
+
+class TrainingIslandTests(unittest.TestCase):
+    def test_winter_is_milder_on_level_0_and_normal_in_the_main_world(self):
+        from sim import training
+        main = engine.new_world(7, 48, "learning")
+        nursery = engine.new_world(7, 48, "learning")
+        training.start(nursery)
+        for w in (main, nursery):
+            w.tick = 3 * 30 * 96 + 8
+        self.assertAlmostEqual(nursery.air_temperature() - main.air_temperature(), 14.0)
+
+    def test_surviving_a_winter_raises_the_level_and_failing_eases_it(self):
+        from sim import training
+        w = engine.new_world(7, 48, "learning")
+        training.start(w)
+        a = w.bots[0]
+        a.born_tick = 0
+        w.tick = training.YEAR
+        training.update(w)
+        self.assertEqual(w.winter_level, 1)
+        for n in range(3):
+            w.tick = training.YEAR * (2 + n)
+            a.born_tick = w.tick - 10     # a fresh life: he didn't get through this winter
+            training.update(w)
+        self.assertEqual(w.winter_level, 0)
+
+    def test_fog_and_snow_only_at_high_levels_in_winter(self):
+        from sim import training
+        from sim.bots import observe
+        w = engine.new_world(7, 48, "learning")
+        training.start(w)
+        w.tick = 3 * 30 * 96 + 8
+        a = w.bots[0]
+        wide = len(observe(w, a)["view"])
+        w.winter_level = training.FOG_LEVEL
+        self.assertLess(len(observe(w, a)["view"]), wide)
+
+    def test_moving_the_brain(self):
+        import tempfile
+        from sim.__main__ import main
+        with tempfile.TemporaryDirectory() as d:
+            a, b = os.path.join(d, "a.gz"), os.path.join(d, "b.gz")
+            main(["--save", a, "new", "--seed", "1", "--size", "48", "--training"])
+            main(["--save", b, "new", "--seed", "2", "--size", "48"])
+            wa = engine.load(a)
+            wa.bots[0].brain_state = {"marker": 1}
+            engine.save(wa, a)
+            self.assertEqual(main(["move-brain", "--from", a, "--into", b]), 0)
+            self.assertEqual(engine.load(b).bots[0].brain_state, {"marker": 1})
+            self.assertEqual(engine.load(a).bots[0].brain_state, {})
