@@ -437,3 +437,15 @@ Each entry: what Dennis asked → what was answered and why.
     reached normal winters (level 4) or graduated. In the normal world afterwards: no
     winter survived (longest 92-96 days), cold still the main cause. The skills that
     get him through mild winters don't carry over to real ones yet.
+
+54. Cameras built (sim/camera.py records the 17x17 tiles around Adam every few ticks;
+    tools/render_camera.py makes GIFs; they only watch). Winter investigation
+    (tools/winter_watch.py), 4 training islands x 720 days, 24 winters:
+    He gets through winters ONLY by wearing a soft bundle (94-100% of the winter in the
+    ones he survived) and resting. In 24 winters: 0% of the time next to a fire, 0
+    things put on a fire, never a warm stone; hollows and shelter only now and then
+    (island 42 once: 71% in a hollow, 3.3 sides sheltered, survived).
+    Failed winters: wearing drops (33-87%: after a bad dream his things stay where his
+    body fell and he must find a new bundle) and wearing alone isn't enough below +6.
+    So fire, the strongest tool, is never used in winter. Fire-making needs spark stones
+    and dry tinder, and in winter grass is wet and he doesn't carry stones.
