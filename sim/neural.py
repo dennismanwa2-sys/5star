@@ -26,7 +26,9 @@ HIDDEN = 64              # size of the network's middle layer (~19,000 numbers i
 # the network (the simple part stays as it was). An ability, like an animal's short-term
 # memory: how needs have been trending, whether the fire next to him is growing or
 # dying, how long since he ate, drank or was by a fire.
-MEMORY = True
+# Off (Nov 20 test, HISTORY 55): with it he died of thirst far more often in training and
+# did no better in the normal world. The code stays for a later, better try.
+MEMORY = False
 MEM = ("hunger_trend", "thirst_trend", "warmth_trend", "fire_here", "fire_trend",
        "since_ate", "since_drank", "since_fire", "felt_trend")
 FADE = 16.0              # echoes fade over about 16 ticks (4 hours)

@@ -438,6 +438,11 @@ discoveries his own.
    Memory over time (built Nov 20, network only): slow-fading echoes of the last hours:
    hunger/thirst/warmth trends, fire next to him and whether it grows or dies, how long
    since he ate/drank/was by a fire, whether he's been getting colder.
+   Result (Nov 20, HISTORY 55): the neural brain WITHOUT memory wins. In normal worlds
+   after training: 6 / 7 / 17 bad dreams per 360 days (old brain 24-28), longest lives
+   187 / 134 / 100 days; first normal winters ever survived (2 of 3 islands). Memory
+   over time made things worse (thirst deaths in training), so it's off (code kept).
+   Neural is now the default for `new`; on the laptop run `python -m sim grow-brain`.
 
 ## From reading to building: the internet, technology and machines (plan, Nov 19)
 Dennis's goal: Adam should come to understand how technology and computers (Turing

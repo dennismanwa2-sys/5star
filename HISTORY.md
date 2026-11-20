@@ -449,3 +449,16 @@ Each entry: what Dennis asked → what was answered and why.
     body fell and he must find a new bundle) and wearing alone isn't enough below +6.
     So fire, the strongest tool, is never used in winter. Fire-making needs spark stones
     and dry tinder, and in winter grass is wet and he doesn't carry stones.
+
+55. Old vs bigger brain (tools/training_test.py, 1,000 days training island, then 360
+    days in a normal world). Two runs hit the 2-hour limit, so not every island finished.
+    Normal world bad dreams / longest life / lives of a year+:
+      old brain:            island 5: 28 / 79 d / 0, 7: 26 / 93 d / 0, 42: 27 / 92 d / 0,
+                            2: 24 / 97 d / 0
+      neural, no memory:    island 5: 7 / 134 d / 1, 7: 17 / 100 d / 0, 42: 6 / 187 d / 2
+      neural, with memory:  island 42: 29 / 94 d / 0 (20 thirst deaths in training)
+    FIRST NORMAL WINTERS SURVIVED, on 2 of 3 islands, by the neural brain without memory.
+    On the training island it had more bad dreams at first (island 42: 50 vs 24) but
+    island 5 reached level 4 (normal winters) for the first time. Decision (Dennis's
+    rule, keep whichever does better): neural brain, memory over time switched off.
+    Also seen: runs slow down a lot as a world gets older (to look into).

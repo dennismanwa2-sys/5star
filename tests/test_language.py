@@ -313,12 +313,21 @@ class NeuralBrainTests(unittest.TestCase):
         from sim.__main__ import main
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "w.gz")
-            main(["--save", p, "new", "--seed", "3", "--size", "48"])
+            main(["--save", p, "new", "--seed", "3", "--size", "48", "--brain", "learning"])
             self.assertEqual(main(["--save", p, "grow-brain"]), 0)
             self.assertEqual(engine.load(p).bots[0].brain_kind, "neural")
 
 
 class MemoryOverTimeTests(unittest.TestCase):
+    # Memory over time is switched off in the sim (HISTORY 55); these test the ability itself.
+    def setUp(self):
+        from sim import neural
+        self._was, neural.MEMORY = neural.MEMORY, True
+
+    def tearDown(self):
+        from sim import neural
+        neural.MEMORY = self._was
+
     def _obs(self, fire, warmth, felt):
         reach = [{"type": "fire", "f": [fire]}] if fire else []
         return {"needs": [0.5, 0.5, warmth, 0.5, 1.0], "reach": reach, "felt_temp": felt}

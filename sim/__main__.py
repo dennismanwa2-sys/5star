@@ -275,7 +275,7 @@ def main(argv=None):
     n.add_argument("--force", action="store_true")
     n.add_argument("--training", action="store_true",
                    help="a training island: winters start mild and grow with Adam")
-    n.add_argument("--brain", default="learning", choices=["learning", "neural", "random"],
+    n.add_argument("--brain", default="neural", choices=["learning", "neural", "random"],
                    help="Adam's brain (random = the old button-presser, for comparison)")
     r = sub.add_parser("run")
     r.add_argument("--ticks", type=int, default=0, help="stop after this many ticks")
