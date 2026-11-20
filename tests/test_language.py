@@ -316,3 +316,39 @@ class NeuralBrainTests(unittest.TestCase):
             main(["--save", p, "new", "--seed", "3", "--size", "48"])
             self.assertEqual(main(["--save", p, "grow-brain"]), 0)
             self.assertEqual(engine.load(p).bots[0].brain_kind, "neural")
+
+
+class MemoryOverTimeTests(unittest.TestCase):
+    def _obs(self, fire, warmth, felt):
+        reach = [{"type": "fire", "f": [fire]}] if fire else []
+        return {"needs": [0.5, 0.5, warmth, 0.5, 1.0], "reach": reach, "felt_temp": felt}
+
+    def test_he_notices_a_fire_dying_and_getting_colder(self):
+        from sim.neural import NeuralBrain, MEM
+        b = NeuralBrain()
+        for t in range(20):
+            b._remember(self._obs(1.0 - t * 0.04, 0.8 - t * 0.01, 15 - t * 0.5))
+        m = dict(zip(MEM, b._mem_now))
+        self.assertLess(m["fire_trend"], 0)
+        self.assertLess(m["warmth_trend"], 0)
+        self.assertLess(m["felt_trend"], 0)
+        self.assertEqual(m["since_fire"], 0)
+
+    def test_how_long_since_grows_when_nothing_happens(self):
+        from sim.neural import NeuralBrain, MEM
+        b = NeuralBrain()
+        b._remember(self._obs(0.5, 0.5, 10))
+        for _ in range(60):
+            b._remember(self._obs(0.0, 0.5, 10))
+        m = dict(zip(MEM, b._mem_now))
+        self.assertGreater(m["since_fire"], 0.6)
+
+    def test_a_brain_saved_before_memory_still_loads(self):
+        import numpy as np
+        from sim.neural import NeuralBrain, MEM
+        from sim.learning import N_WEIGHTS
+        d = NeuralBrain().to_dict()
+        d["net"]["W1"] = d["net"]["W1"][:N_WEIGHTS]
+        del d["net"]["mem"]
+        b = NeuralBrain.from_dict(d)
+        self.assertEqual(b.W1.shape[0], N_WEIGHTS + len(MEM))

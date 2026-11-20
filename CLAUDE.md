@@ -430,6 +430,14 @@ discoveries his own.
    yet). Same senses, feelings and learning; behind a switch; kickstarted from his own
    current brain (distillation, so his knowledge stays his); compared old vs new on 4
    islands; keep whichever does better. Later: memory over time, a neural world model.
+   Built (sim/neural.py): his learning brain GROWN, not replaced: every feeling's guess =
+   his old simple guess + a neural network's correction (64 hidden, ~21,700 numbers).
+   The network starts at zero, so a grown brain is exactly the same Adam on day one
+   (tested); all memories (book, skills, words, places, dreams) stay. `python -m sim
+   grow-brain` grows the main world's Adam; `new --brain neural` starts with it.
+   Memory over time (built Nov 20, network only): slow-fading echoes of the last hours:
+   hunger/thirst/warmth trends, fire next to him and whether it grows or dies, how long
+   since he ate/drank/was by a fire, whether he's been getting colder.
 
 ## From reading to building: the internet, technology and machines (plan, Nov 19)
 Dennis's goal: Adam should come to understand how technology and computers (Turing
