@@ -2,7 +2,7 @@
 
 Run:  python tools/training_test.py [train_days] [main_days] [seeds...]
       e.g. python tools/training_test.py 1500 480 42 5 7 2
-      SIM_BRAINS=learning,neural python tools/training_test.py ...   (compare brains)
+      SIM_BRAINS=learning,neural,neural-nomem python tools/training_test.py ...   (compare brains)
 """
 import os
 import sys
@@ -25,6 +25,10 @@ def _lives(bot, world):
 
 def run(args):
     seed, train_days, main_days, brain = args
+    if brain == "neural-nomem":            # the neural brain without memory over time
+        from sim import neural
+        neural.MEMORY = False
+        brain = "neural"
     nursery = engine.new_world(seed, 96, brain)
     training.start(nursery)
     adam = nursery.bots[0]
@@ -35,7 +39,7 @@ def run(args):
         if d % YEAR_DAYS == YEAR_DAYS - 1:
             levels.append(nursery.winter_level)
     t = _lives(adam, nursery)
-    out = {"seed": seed, "brain": brain, "levels": levels, "graduated": nursery.graduated,
+    out = {"seed": seed, "brain": args[3], "levels": levels, "graduated": nursery.graduated,
            "train": t, "train_over_year": sum(1 for l in adam.lives if l["days"] >= YEAR_DAYS)}
     # Move the brain into a fresh normal world (same island seed, normal winters).
     adam.brain_state = adam.brain.to_dict()
@@ -58,15 +62,18 @@ def main():
     brains = os.environ.get("SIM_BRAINS", "learning").split(",")
     jobs = [(s, train_days, main_days, b) for s in seeds for b in brains]
     with Pool(min(len(jobs), os.cpu_count() or 1)) as pool:
-        results = pool.map(run, jobs)
-    for r in results:
-        n, longest, causes = r["train"]
-        print(f"island {r['seed']:>3} {r['brain']:8} TRAINING {train_days} d | winter level at each year's end "
-              f"{r['levels']} | graduated {r['graduated']}x | bad dreams {n} | longest {longest} d "
-              f"| lives of a year+ {r['train_over_year']} | {causes}")
-        n, longest, causes = r["main"]
-        print(f"           then MAIN WORLD {main_days} d | bad dreams {n} | longest {longest} d | "
-              f"lives of a year+ {r['main_over_year']} | {causes}")
+        for r in pool.imap_unordered(run, jobs):     # print each island as soon as it's done
+            report(r, train_days, main_days)
+
+
+def report(r, train_days, main_days):
+    n, longest, causes = r["train"]
+    print(f"island {r['seed']:>3} {r['brain']:12} TRAINING {train_days} d | winter level at each year's end "
+          f"{r['levels']} | graduated {r['graduated']}x | bad dreams {n} | longest {longest} d "
+          f"| lives of a year+ {r['train_over_year']} | {causes}")
+    n, longest, causes = r["main"]
+    print(f"           then MAIN WORLD {main_days} d | bad dreams {n} | longest {longest} d | "
+          f"lives of a year+ {r['main_over_year']} | {causes}", flush=True)
 
 
 if __name__ == "__main__":
