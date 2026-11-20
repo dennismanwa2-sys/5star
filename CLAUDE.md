@@ -418,6 +418,19 @@ discoveries his own.
   exactly what nobody could check or stop anymore.)
 - Realistic: very far away (today he can't survive a winter).
 
+## Next steps decided (Nov 20, Dennis)
+1. Winter investigation (tools/winter_watch.py + cameras: sim/camera.py,
+   tools/render_camera.py make GIFs of what's around Adam; they only watch).
+2. Viewer step 1: light and shade from the real tile heights, day/night light, rain,
+   snow and fog drawn (for Dennis's eyes only; Adam's senses don't change). Later steps:
+   2 small drawings (trees, fires, a figure for Adam), 3 tilted 2.5D view, 4 real 3D in
+   the browser (three.js). Richer senses for Adam come later, one at a time, tested.
+3. Bigger brain right after the viewer (before winter is solved): a neural network with
+   numpy (Dennis approved numpy, the first add-on beyond plain Python; no GPU, no PyTorch
+   yet). Same senses, feelings and learning; behind a switch; kickstarted from his own
+   current brain (distillation, so his knowledge stays his); compared old vs new on 4
+   islands; keep whichever does better. Later: memory over time, a neural world model.
+
 ## From reading to building: the internet, technology and machines (plan, Nov 19)
 Dennis's goal: Adam should come to understand how technology and computers (Turing
 machines) work, WITHOUT learning about the modern world yet, and use that knowledge
