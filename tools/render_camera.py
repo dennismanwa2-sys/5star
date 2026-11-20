@@ -31,15 +31,30 @@ def draw(fr):
     img = Image.new("RGB", (w, h), (15, 15, 20))
     d = ImageDraw.Draw(img)
     night = fr["hour"] < 6 or fr["hour"] >= 19
-    for r, row in enumerate(fr["tiles"]):
+    tiles = fr["tiles"]
+
+    def height(r, c):
+        r, c = min(n - 1, max(0, r)), min(n - 1, max(0, c))
+        t = tiles[r][c]
+        return t[7] if t is not None and len(t) > 7 else 0.5
+
+    air = fr.get("air", 15)
+    for r, row in enumerate(tiles):
         for c, t in enumerate(row):
             x0, y0 = c * CELL, r * CELL
             if t is None:
                 continue
-            ground, plant, fire, items, sticks, dug, fruit = t
+            ground, plant, fire, items, sticks, dug, fruit = t[:7]
             col = GROUND[ground]
+            if ground > 2:                                     # light and shade from heights
+                k = 1 + 9 * ((height(r, c + 1) - height(r, c - 1)) + (height(r + 1, c) - height(r - 1, c)))
+                k = max(0.45, min(1.5, k))
+                col = tuple(min(255, int(v * k)) for v in col)
+                tt = air - 20 * max(0, height(r, c) - 0.4)
+                snow = max(0.0, min(1.0, -tt / 6 + 0.15)) if air < 4 else 0
+                col = tuple(int(v + (240 - v) * snow) for v in col)
             if night:
-                col = tuple(v // 2 for v in col)
+                col = (col[0] // 3, col[1] // 3, int(col[2] // 2.2))
             d.rectangle([x0, y0, x0 + CELL - 1, y0 + CELL - 1], fill=col)
             if dug >= 5:
                 d.ellipse([x0 + 2, y0 + 2, x0 + CELL - 3, y0 + CELL - 3], outline=(40, 25, 10), width=2)

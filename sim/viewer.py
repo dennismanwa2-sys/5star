@@ -5,6 +5,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+from . import training
 from .world import GROUND_NAMES, PLANT_NAMES, SEASONS
 
 PAGE = os.path.join(os.path.dirname(__file__), "viewer.html")
@@ -53,7 +54,8 @@ class Viewer:
 
     def ground(self):
         w = self.world
-        return {"w": w.w, "h": w.h, "names": GROUND_NAMES, "ground": w.ground}
+        return {"w": w.w, "h": w.h, "names": GROUND_NAMES, "ground": w.ground,
+                "height": [round(v, 3) for v in w.height]}
 
     def state(self):
         w = self.world
@@ -63,6 +65,7 @@ class Viewer:
             "tick": w.tick, "year": w.year, "season": SEASONS[w.season],
             "day": w.day % 30 + 1, "hour": round(w.hour, 2), "light": w.light(),
             "weather": w.weather, "plant_names": PLANT_NAMES, "plants": plants,
+            "air": round(w.air_temperature(), 1), "fog": training.fog(w),
             "fires": list(w.fires), "items": [i for i, v in w.items.items() if v],
             "bots": [{"id": b.id, "name": b.name, "x": b.x, "y": b.y,
                       "alive": b.alive, "main": b.is_main, "life": b.life,

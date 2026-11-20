@@ -10,7 +10,10 @@
   header { padding:10px 16px; color:var(--muted); }
   header b { color:var(--text); }
   main { display:flex; gap:16px; padding:0 16px 16px; flex-wrap:wrap; }
-  canvas { background:#000; image-rendering:pixelated; max-width:100%; cursor:crosshair; border-radius:6px; }
+  #stage { position:relative; max-width:100%; }
+  #stage canvas { display:block; max-width:100%; border-radius:6px; }
+  #map { background:#000; cursor:crosshair; }
+  #sky { position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none; }
   #panel { flex:1; min-width:260px; background:var(--panel); border-radius:6px; padding:12px 14px; }
   .bar { height:8px; background:#333; border-radius:4px; margin:2px 0 8px; overflow:hidden; }
   .bar > div { height:100%; background:var(--accent); }
@@ -22,21 +25,40 @@
 <body>
 <header id="clock">loading…</header>
 <main>
-  <canvas id="map"></canvas>
+  <div id="stage"><canvas id="map"></canvas><canvas id="sky"></canvas></div>
   <div id="panel"><span class="muted">Click a bot (red dot) to see its life story.</span></div>
 </main>
 <script>
-const GROUND_COLORS = ["#1d3f73", "#2f5f94", "#3a74b0", "#d8c78c", "#6b5232", "#8a4c36", "#7c7c7c"];
+const GROUND_COLORS = [[29, 63, 115], [47, 95, 148], [58, 116, 176], [216, 199, 140],
+                       [107, 82, 50], [138, 76, 54], [124, 124, 124]];
 const PLANT_COLORS = [null, "#5e8f3a", "#2f7a3a", "#1d5226"];
 const S = 7;
-let W = 0, H = 0, ground = [], state = null, selected = null;
+let W = 0, H = 0, ground = [], height = [], shade = [], state = null, selected = null;
 const cv = document.getElementById("map"), ctx = cv.getContext("2d");
+const sky = document.getElementById("sky"), sctx = sky.getContext("2d");
+
+// Light and shade from the real heights (light from the north-west), computed once.
+function makeShade() {
+  shade = new Array(W * H).fill(1);
+  const at = (x, y) => height[Math.min(H - 1, Math.max(0, y)) * W + Math.min(W - 1, Math.max(0, x))];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x;
+    if (ground[i] <= 2) {                       // water: deeper looks darker
+      shade[i] = ground[i] === 0 ? 0.65 + 0.9 * Math.max(0, height[i]) : 1;
+      continue;
+    }
+    const dx = at(x + 1, y) - at(x - 1, y), dy = at(x, y + 1) - at(x, y - 1);
+    shade[i] = Math.max(0.45, Math.min(1.5, 1 + 9 * (dx + dy) + 0.5 * (height[i] - 0.45)));
+  }
+}
 
 async function init() {
   const g = await (await fetch("/ground")).json();
-  W = g.w; H = g.h; ground = g.ground;
-  cv.width = W * S; cv.height = H * S;
+  W = g.w; H = g.h; ground = g.ground; height = g.height || new Array(W * H).fill(0.5);
+  cv.width = sky.width = W * S; cv.height = sky.height = H * S;
+  makeShade();
   loop();
+  requestAnimationFrame(weather);
 }
 
 async function loop() {
@@ -51,24 +73,48 @@ async function loop() {
   setTimeout(loop, 1000);
 }
 
+function tileTemp(i) { return state.air - 20 * Math.max(0, height[i] - 0.4); }
+
 function draw() {
+  const winterish = state.air < 4;
   for (let i = 0; i < ground.length; i++) {
-    ctx.fillStyle = GROUND_COLORS[ground[i]];
+    let [r, g, b] = GROUND_COLORS[ground[i]];
+    const k = shade[i];
+    r *= k; g *= k; b *= k;
+    if (ground[i] > 2 && winterish) {           // snow lies where it's below freezing
+      const snow = Math.max(0, Math.min(1, -tileTemp(i) / 6 + 0.15));
+      r += (235 - r) * snow; g += (240 - g) * snow; b += (248 - b) * snow;
+    }
+    ctx.fillStyle = `rgb(${r | 0},${g | 0},${b | 0})`;
     ctx.fillRect((i % W) * S, Math.floor(i / W) * S, S, S);
   }
   for (const [i, kind, growth, fruit] of state.plants) {
     const x = (i % W) * S, y = Math.floor(i / W) * S;
     const r = kind === 1 ? 1.5 : kind === 2 ? 2.5 : 3.2;
+    ctx.fillStyle = "rgba(0,0,0,0.25)";          // a little shadow to the south-east
+    ctx.beginPath(); ctx.arc(x + S / 2 + 1, y + S / 2 + 1, r * (0.5 + growth / 2), 0, 7); ctx.fill();
     ctx.fillStyle = PLANT_COLORS[kind];
     ctx.beginPath(); ctx.arc(x + S / 2, y + S / 2, r * (0.5 + growth / 2), 0, 7); ctx.fill();
     if (fruit > 0) { ctx.fillStyle = "#e0c341"; ctx.fillRect(x + S - 3, y + 1, 2, 2); }
   }
   ctx.fillStyle = "#cfcfcf";
   for (const i of state.items) ctx.fillRect((i % W) * S + 1, Math.floor(i / W) * S + S - 3, 2, 2);
-  ctx.fillStyle = "#ff6a00";
-  for (const i of state.fires) ctx.fillRect((i % W) * S, Math.floor(i / W) * S, S, S);
-  const dark = 0.65 * (1 - state.light);
-  if (dark > 0.01) { ctx.fillStyle = `rgba(5,8,20,${dark})`; ctx.fillRect(0, 0, cv.width, cv.height); }
+  // Day and night: dusk and dawn warm, night blue; firelight glows through the dark.
+  const dark = 0.7 * (1 - state.light);
+  if (dark > 0.01) {
+    const h = state.hour, dusk = (h > 5 && h < 8) || (h > 17 && h < 20);
+    ctx.fillStyle = dusk ? `rgba(60,25,40,${dark})` : `rgba(5,10,30,${dark})`;
+    ctx.fillRect(0, 0, cv.width, cv.height);
+  }
+  if (state.weather !== "clear") { ctx.fillStyle = "rgba(90,95,110,0.18)"; ctx.fillRect(0, 0, cv.width, cv.height); }
+  for (const i of state.fires) {
+    const x = (i % W) * S + S / 2, y = Math.floor(i / W) * S + S / 2;
+    const glow = ctx.createRadialGradient(x, y, 1, x, y, S * (2 + 3 * dark));
+    glow.addColorStop(0, "rgba(255,170,60,0.75)"); glow.addColorStop(1, "rgba(255,120,20,0)");
+    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(x, y, S * (2 + 3 * dark), 0, 7); ctx.fill();
+    ctx.fillStyle = "#ff6a00"; ctx.fillRect(x - S / 2, y - S / 2, S, S);
+  }
+  if (state.fog) { ctx.fillStyle = "rgba(200,205,215,0.45)"; ctx.fillRect(0, 0, cv.width, cv.height); }
   for (const b of state.bots) {
     ctx.fillStyle = !b.alive ? "#666" : b.brain === "ai" ? "#3bb4ff" : "#ff3b3b";
     ctx.beginPath(); ctx.arc(b.x * S + S / 2, b.y * S + S / 2, b.main ? 5 : 3.5, 0, 7); ctx.fill();
@@ -76,8 +122,32 @@ function draw() {
   }
   const hh = String(Math.floor(state.hour)).padStart(2, "0");
   document.getElementById("clock").innerHTML =
-    `<b>Year ${state.year}, ${state.season} day ${state.day}, ${hh}:00</b> · ${state.weather} · tick ${state.tick}` +
-    ` · fires: ${state.fires.length}`;
+    `<b>Year ${state.year}, ${state.season} day ${state.day}, ${hh}:00</b> · ${state.weather}` +
+    ` · ${state.air}°C · tick ${state.tick} · fires: ${state.fires.length}` + (state.fog ? " · fog" : "");
+}
+
+// Falling rain or snow, and lightning in storms (animated, drawn over the map).
+const drops = Array.from({length: 400}, () => [Math.random(), Math.random(), 0.5 + Math.random()]);
+let flash = 0;
+function weather() {
+  sctx.clearRect(0, 0, sky.width, sky.height);
+  if (state && state.weather !== "clear") {
+    const snowing = state.air <= 1;
+    sctx.fillStyle = snowing ? "rgba(255,255,255,0.85)" : "rgba(170,200,255,0.6)";
+    sctx.strokeStyle = "rgba(170,200,255,0.55)";
+    for (const d of drops) {
+      d[1] += (snowing ? 0.0015 : 0.012) * d[2];
+      d[0] += snowing ? 0.0006 * Math.sin(d[1] * 40) : 0.002;
+      if (d[1] > 1) { d[1] = 0; d[0] = Math.random(); }
+      if (d[0] > 1) d[0] -= 1;
+      const x = d[0] * sky.width, y = d[1] * sky.height;
+      if (snowing) { sctx.fillRect(x, y, 2, 2); }
+      else { sctx.beginPath(); sctx.moveTo(x, y); sctx.lineTo(x - 2, y + 7); sctx.stroke(); }
+    }
+    if (state.weather === "storm" && Math.random() < 0.004) flash = 1;
+  }
+  if (flash > 0.02) { sctx.fillStyle = `rgba(255,255,255,${0.5 * flash})`; sctx.fillRect(0, 0, sky.width, sky.height); flash *= 0.8; }
+  requestAnimationFrame(weather);
 }
 
 cv.addEventListener("click", (ev) => {

@@ -37,7 +37,8 @@ def frame(world, bot, radius=RADIUS):
             items = world.items.get(i, [])
             row.append([world.ground[i], world.plant[i], 1 if i in world.fires else 0,
                         len(items), sum(1 for t in items if t.get("was") == "stick"),
-                        min(5, world.dug.get(i, 0)), 1 if world.fruit[i] > 0 else 0])
+                        min(5, world.dug.get(i, 0)), 1 if world.fruit[i] > 0 else 0,
+                        round(world.height[i], 3)])
         tiles.append(row)
     act = bot.recent_actions[-1] if bot.recent_actions else None
     return {
@@ -47,6 +48,7 @@ def frame(world, bot, radius=RADIUS):
         "life": bot.life, "alive": bot.alive, "tiles": tiles,
         "needs": [round(v, 3) for v in bot.needs()],
         "felt": round(felt_temperature(world, bot), 1),
+        "air": round(world.air_temperature(), 1),
         "hands": [_thing(h) for h in bot.hands], "worn": _thing(getattr(bot, "worn", None)),
         "action": list(act) if act else None,
     }
