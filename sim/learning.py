@@ -53,7 +53,9 @@ OLD_STATE = 5                   # brains saved before Nov 21 had no "dry fuel" s
 # Dry fuel within reach (Nov 21, HISTORY 61): how many dry burnable things lie on his tile and
 # the 8 around it (where a spark can land). He could already see each one; this is that
 # summed up for every choice, so "is there anything here a spark could light?" can matter.
-FUEL_SENSE = True
+# Off: on 4 islands it gave 90 bad dreams vs 59 without, and island 13 stopped using spark
+# stones (0 fires vs 8). Off is bit-identical to before; the slot stays (always 0).
+FUEL_SENSE = False
 BLOCKS = {"move": MOVE, "rest": 1, "drop": DESC, "combine": 2 * ITEM,
           "grab": DESC, "eat": DESC, "hit": DESC + ITEM,
           "ask": DESC + 1, "say": DESC + 1,       # new blocks go at the end (old saves still fit)

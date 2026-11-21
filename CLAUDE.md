@@ -457,6 +457,9 @@ discoveries his own.
    strike). 4 new islands: 59 vs 66 bad dreams; on island 13 he took it up (1,747
    spark-stone strikes, 8 fires in 120 days, 4 bad dreams in 240 days); on the other 3
    he still hardly picks up spark stones. Switch: language.DEMO_MAKE_FIRE.
+   Dry-fuel sense (Nov 21, HISTORY 61): a sense for dry burnables on the 9 tiles where
+   a spark can land. Same 4 islands: 90 vs 59 bad dreams, island 13 lost its fire habit
+   (0 fires vs 8). Off, code kept (learning.FUEL_SENSE); old brains still convert.
 
 ## From reading to building: the internet, technology and machines (plan, Nov 19)
 Dennis's goal: Adam should come to understand how technology and computers (Turing

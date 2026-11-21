@@ -533,3 +533,18 @@ Each entry: what Dennis asked → what was answered and why.
     he still hardly holds a spark stone (0-42 strikes), so the demonstration has
     nothing to work with. Kept (fewer bad dreams in total), but the next wall is
     picking up the right stone and having something dry next to it.
+
+61. "Dry fuel within reach" sense (Nov 21). Why: entry 60 showed his sparks almost never
+    had anything dry next to them. Built: a 6th situation sense, how many dry burnable
+    things lie on his tile and the 8 around it (where a spark lands), part of every
+    choice. Old saved brains convert on load (new slot starts at 0); with the sense off
+    behaviour is bit-identical to before (checked by fingerprint, new and old saves).
+    Same test as entry 60 (islands 11 / 13 / 17 / 23, 1,000 days training, 240 normal):
+      normal-world bad dreams  15 / 16 / 37 / 22 = 90   (without: 16 / 4 / 18 / 21 = 59)
+      longest life             96 / 94 / 81 / 63        (without: 93 / 115 / 80 / 63)
+      fire with a skill        1 / 0 / 0 / 3            (without: 0 / 0 / 1 / 0)
+      readiness                0 of 7                   (without: 1 check on island 13)
+    In 120 more days: 0 fires on every island (without: 8 on island 13); island 13 no
+    longer strikes spark stones at all (1,747 before), island 17 only 18 times.
+    One more number to weigh seems to have pulled his learning away from the one habit
+    that worked. Off (learning.FUEL_SENSE = False), code and slot kept.
