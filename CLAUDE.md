@@ -452,6 +452,11 @@ discoveries his own.
    cut training bad dreams on one (36 vs 58) but was no better in normal worlds, and it can
    only reward skills he already uses (on island 7 it never switched on). Off, code kept
    (learning.MASTERY).
+   Fire-making demonstration (Nov 21, HISTORY 60): every other cold-night demonstration
+   shows spark stones struck by dry sticks until a fire catches (valued honestly per
+   strike). 4 new islands: 59 vs 66 bad dreams; on island 13 he took it up (1,747
+   spark-stone strikes, 8 fires in 120 days, 4 bad dreams in 240 days); on the other 3
+   he still hardly picks up spark stones. Switch: language.DEMO_MAKE_FIRE.
 
 ## From reading to building: the internet, technology and machines (plan, Nov 19)
 Dennis's goal: Adam should come to understand how technology and computers (Turing

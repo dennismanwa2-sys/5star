@@ -514,3 +514,22 @@ Each entry: what Dennis asked → what was answered and why.
     Cold caused most deaths (9-15 per island). In training no island got past level 3
     and none graduated. The same wall everywhere: fire. He barely makes it, so he never
     learns the word, never makes charcoal or pottery, and can't get through winter.
+
+60. Teacher demonstration: how a fire is made (Nov 21). Why: on islands 23 / 11 / 17
+    he hit things together 250-700 times in 120 days but almost never with a spark stone
+    (11 / 0 / 46 times), though 1-3 lie within 10 tiles; the 3 sparks he made had
+    nothing dry nearby; 0 fires. The feeding demonstration can't help without a fire.
+    Built: every other cold-night demonstration shows two new spark stones struck next
+    to dry sticks until a fire catches (max 30 strikes), valued per strike (about
+    +0.016 warmth on average; about half the time 30 strikes do nothing).
+    Same test as entry 59 (islands 11 / 13 / 17 / 23, 1,000 days training, 240 normal):
+      normal-world bad dreams  16 / 4 / 18 / 21 = 59   (without: 16 / 15 / 17 / 18 = 66)
+      longest life             93 / 115 / 80 / 63      (without: 94 / 100 / 95 / 93)
+      fire with a skill        0 / 0 / 1 / 0           (without: 1 / 3 / 0 / 0)
+      readiness                1 check passed (island 13: 1 bad dream in the last 120 days)
+    Island 13 changed completely: in 120 more days, 1,747 strikes with a spark stone
+    (without the demonstration: 160), 494 sparks (29), 177 in winter, 161 with dry fuel
+    nearby, 8 fires; training reached level 4 (normal winters). On the other 3 islands
+    he still hardly holds a spark stone (0-42 strikes), so the demonstration has
+    nothing to work with. Kept (fewer bad dreams in total), but the next wall is
+    picking up the right stone and having something dry next to it.
