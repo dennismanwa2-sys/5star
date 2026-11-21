@@ -492,3 +492,13 @@ Each entry: what Dennis asked → what was answered and why.
     Worry: these normal-world results are much worse than entry 55 (6 / 7 / 17 bad dreams
     then; 25 / 12-21 / 23 now). The speed changes were proven identical, so the suspect is
     the new loose-earth rule (entry 56). Being tested next.
+
+58. Was the loose-earth rule to blame? (Nov 21) Same neural brain, rule switched off:
+      island 42 (1,000 training days): 6 / 187 d / 2 lives of a year+, exactly entry 55
+                (with the rule: 25 / 94 d / 0)
+      island 5 (800 days): 22 / 101 d (with the rule: 12 / 123 d)
+      island 7 (800 days): 24 / 100 d (with the rule: 23 / 98 d)
+    Totals 52 vs 60 bad dreams: not clearly worse, so the rule stays (it's the speedup).
+    What made 5 and 7 worse than entry 55 was the shorter training (800 vs 1,000 days).
+    Lesson: winter survival is still fragile; one small world change can flip a whole
+    island between 6 and 25 bad dreams. Only totals over several islands mean anything.

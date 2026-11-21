@@ -3,6 +3,7 @@
 Run:  python tools/training_test.py [train_days] [main_days] [seeds...]
       e.g. python tools/training_test.py 1500 480 42 5 7 2
       SIM_BRAINS=learning,neural,neural-nomem,neural-nomastery python tools/training_test.py ...   (compare brains)
+      SIM_SAVE_DIR=saves/ready ...   also saves each normal world (for `python -m sim ready`)
 """
 import os
 import sys
@@ -64,6 +65,9 @@ def run(args):
     out["main"] = _lives(m, main)
     out["main_over_year"] = sum(1 for l in m.lives if l["days"] >= YEAR_DAYS) + \
         (1 if (main.tick - m.born_tick) // TICKS_PER_DAY >= YEAR_DAYS else 0)
+    if os.environ.get("SIM_SAVE_DIR"):     # keep the normal world, e.g. for `python -m sim ready`
+        os.makedirs(os.environ["SIM_SAVE_DIR"], exist_ok=True)
+        engine.save(main, os.path.join(os.environ["SIM_SAVE_DIR"], f"island{seed}-{args[3]}.json.gz"))
     return out
 
 
