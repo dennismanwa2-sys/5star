@@ -414,3 +414,36 @@ class DryFuelSenseTests(unittest.TestCase):
                 self.assertAlmostEqual(b2.w[k][i], b.w[k][i])
             self.assertTrue(all(b2.w[k][i] == 0.0 for i in new))
         self.assertEqual(b2.W1.shape, b.W1.shape)
+
+
+class FireStonePullTests(unittest.TestCase):
+    def _obs(self, warmth, stone):
+        return {"needs": [1.0, 1.0, warmth, 1.0], "pos": [5, 5], "view": [],
+                "hands": [None, None],
+                "reach": [{"type": "item", "dx": 1, "dy": 0, "f": stone}]}
+
+    def test_cold_pulls_toward_things_that_look_like_what_made_fire(self):
+        from sim import learning
+        b = learning.LearningBrain()
+        spark = [0.9, 0.1, 0, 0, 0.15, 0.3, 0.15, 0, 15]
+        plain = [0.9, 0.1, 0, 0, 0.15, 0.3, 0.35, 0, 15]
+        self.assertEqual(b._fire_like(spark), 0.0)              # nothing seen yet: no pull
+        b._remember_fire_look(spark)
+        self.assertGreater(b._fire_like(spark), 0.9)
+        self.assertEqual(b._fire_like(plain), 0.0)
+        cands = [(("grab", 2), "item", None, ("item", spark), None)]
+        totals = [0.0]
+        b._stone_pull(self._obs(1.0, spark), cands, totals, [])
+        self.assertEqual(totals, [0.0])                         # warm: no pull
+        b._stone_pull(self._obs(0.1, spark), cands, totals, [])
+        self.assertGreater(totals[0], 0.0)                      # cold: the hand is pulled
+        self.assertEqual(b.stone_spots, [[6, 5]])               # and he remembers where
+
+    def test_watching_the_fire_demo_teaches_the_look(self):
+        from sim import learning
+        b = learning.LearningBrain()
+        spark = [0.9, 0.1, 0, 0, 0.15, 0.3, 0.15, 0, 15]
+        before = {"hands": [spark, list(spark)], "reach": [], "needs": [1, 1, 0.4, 1],
+                  "light": 0, "sick": 0, "felt_temp": 0, "fear": 0}
+        b.watch(before, ("hit", 0, 1), 0.01)
+        self.assertGreater(b._fire_like(spark), 0.9)

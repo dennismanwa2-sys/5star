@@ -42,6 +42,10 @@ def run(args):
         from sim import learning
         learning.FUEL_SENSE = False
         brain = "neural"
+    if brain == "neural-nostone":          # without the cold pull toward fire stones
+        from sim import learning
+        learning.STONE_PULL = False
+        brain = "neural"
     if brain == "neural-oldearth":         # loose earth does NOT blend back (before Nov 21)
         from sim import world
         world.LOOSE_EARTH_BLENDS = False

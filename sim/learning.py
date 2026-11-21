@@ -56,6 +56,13 @@ OLD_STATE = 5                   # brains saved before Nov 21 had no "dry fuel" s
 # Off: on 4 islands it gave 90 bad dreams vs 59 without, and island 13 stopped using spark
 # stones (0 fires vs 8). Off is bit-identical to before; the slot stays (always 0).
 FUEL_SENSE = False
+# Fire-stone instinct (Nov 21, HISTORY 62): when he's cold, things that look like what he
+# has seen make a spark or fire (his own strikes, or the teacher's demonstration) pull at
+# his hand, and places where he saw such things pull at his feet. Learned looks, not a
+# built-in colour; a pull he can ignore, never a plan.
+STONE_PULL = True
+LOOKS_KEPT = 8                  # looks of things that made sparks/fire he remembers
+STONE_SPOTS = 6                 # places where such things lay
 BLOCKS = {"move": MOVE, "rest": 1, "drop": DESC, "combine": 2 * ITEM,
           "grab": DESC, "eat": DESC, "hit": DESC + ITEM,
           "ask": DESC + 1, "say": DESC + 1,       # new blocks go at the end (old saves still fit)
@@ -246,6 +253,8 @@ class LearningBrain(Brain):
         self.need_trend = [0.0] * NEEDS            # how needs usually change per tick
         self.watched = 0                           # demonstrations seen
         self.watched_by = {}                       # ...per kind: {"put": n, "hit": n}
+        self.fire_looks = []                       # looks of things that made sparks/fire
+        self.stone_spots = []                      # where such things lay
         self.word_news = []                        # (kind, text) for the history log
         self.visits = {}                           # how often it has been in each area
         self.steps = 0
@@ -263,6 +272,7 @@ class LearningBrain(Brain):
                 "event_worth": self.event_worth, "after_windows": self.after_windows,
                 "need_trend": self.need_trend, "watched": self.watched,
                 "watched_by": self.watched_by,
+                "fire_looks": self.fire_looks, "stone_spots": self.stone_spots,
                 "steps": self.steps, "pending": self.pending, "last": self.last,
                 "trace": [{str(k): v for k, v in t.items()} for t in self.trace]}
 
@@ -292,6 +302,8 @@ class LearningBrain(Brain):
             b.need_trend = d.get("need_trend", [0.0] * NEEDS)
             b.watched = d.get("watched", 0)
             b.watched_by = d.get("watched_by", {})
+            b.fire_looks = d.get("fire_looks", [])
+            b.stone_spots = d.get("stone_spots", [])
             for wk in b.w:                         # saves from before new blocks existed
                 wk.extend([0.0] * (N_WEIGHTS - len(wk)))
             b.visits = d.get("visits", {})
@@ -566,6 +578,8 @@ class LearningBrain(Brain):
             for i, c in enumerate(cands):
                 if c[0][0] == "eat" and c[1] == "water":
                     totals[i] += INSTINCT * u
+        if STONE_PULL:
+            self._stone_pull(obs, cands, totals, pulls)
         for u, (dx, dy) in pulls:
             for i, c in enumerate(cands):
                 if c[0][0] != "move":
@@ -575,6 +589,50 @@ class LearningBrain(Brain):
                     totals[i] -= INSTINCT * u * 0.5        # already there: moving away pulls back
                 else:
                     totals[i] += INSTINCT * u * _cos(mx, my, dx, dy)
+
+    def _fire_like(self, f):
+        """How much a thing looks like something he has seen make a spark or fire (0..1)."""
+        if not f or not self.fire_looks:
+            return 0.0
+        best = 0.0
+        for g in self.fire_looks:
+            dh = abs(f[6] - g[6]) % 1.0
+            dh = min(dh, 1.0 - dh)
+            best = max(best, max(0.0, 1 - dh / 0.06) * max(0.0, 1 - abs(f[0] - g[0]) / 0.3))
+        return best
+
+    def _remember_fire_look(self, f):
+        if not f or any(abs(f[6] - g[6]) < 0.02 and abs(f[0] - g[0]) < 0.1 for g in self.fire_looks):
+            return
+        self.fire_looks.append(list(f[:7]))
+        del self.fire_looks[:-LOOKS_KEPT]
+
+    def _stone_pull(self, obs, cands, totals, pulls):
+        u = max(0.0, 0.5 - obs["needs"][2]) * 2
+        px, py = obs["pos"]
+        here = []
+        for r in obs["reach"]:
+            if r["type"] == "item" and self._fire_like(r["f"]) > 0.5:
+                here.append([px + r["dx"], py + r["dy"]])
+        for spot in here:                              # remembered even when not cold
+            if spot in self.stone_spots:
+                self.stone_spots.remove(spot)
+            self.stone_spots.append(spot)
+        del self.stone_spots[:-STONE_SPOTS]
+        reach_tiles = {(px + r["dx"], py + r["dy"]) for r in obs["reach"]}
+        self.stone_spots = [s for s in self.stone_spots
+                            if tuple(s) not in reach_tiles or s in here]   # gone: forget it
+        if u <= 0:
+            return
+        held = sum(1 for h in obs["hands"] if h and self._fire_like(h) > 0.5)
+        if held >= 2:
+            return
+        for i, c in enumerate(cands):
+            if c[0][0] == "grab" and c[3] and c[3][0] == "item":
+                totals[i] += INSTINCT * u * self._fire_like(c[3][1])
+        if not here and self.stone_spots:
+            spot = min(self.stone_spots, key=lambda s: max(abs(s[0] - px), abs(s[1] - py)))
+            pulls.append((u * 0.5, (spot[0] - px, spot[1] - py)))
 
     # ---------- demonstrations ----------
     def watch(self, before, action, warmth_gain):
@@ -590,6 +648,10 @@ class LearningBrain(Brain):
         self.watched += 1
         kind = act_name(action)
         self.watched_by[kind] = self.watched_by.get(kind, 0) + 1
+        if kind == "hit":
+            self._remember_fire_look(tool)
+            if target[0] in ("item", "hand"):
+                self._remember_fire_look(target[1])
 
     def _nudge(self, k, feats, target):
         """One plain step of head k toward a target (no traces): for things he watched."""
@@ -746,6 +808,10 @@ class LearningBrain(Brain):
         toolname = wm.describe("item", tool) if tool else None
         self.news += self.model.record(act, tname, toolname, y)
         self._remember_skill(act, target, tool, tname, toolname, y)
+        if act == "hit" and (y[wm.OUTCOMES.index("flash")] > 0.5 or y[wm.OUTCOMES.index("fire")] > 0.5):
+            self._remember_fire_look(tool)
+            if target and target[0] in ("item", "hand"):
+                self._remember_fire_look(target[1])
         return surprise
 
     # ---------- skill library ----------
