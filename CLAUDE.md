@@ -460,6 +460,11 @@ discoveries his own.
    Dry-fuel sense (Nov 21, HISTORY 61): a sense for dry burnables on the 9 tiles where
    a spark can land. Same 4 islands: 90 vs 59 bad dreams, island 13 lost its fire habit
    (0 fires vs 8). Off, code kept (learning.FUEL_SENSE); old brains still convert.
+   Fire-stone instinct (Nov 21, HISTORY 62): when cold, things that look like what he
+   has seen make sparks/fire (own strikes or the demonstration) pull at his hand, places
+   where they lay pull at his feet. Same 4 islands: 57 vs 59 bad dreams, longer lives on
+   all 4, fire with a skill 40 times vs 1 (32 on island 23: readiness check passed).
+   Kept (learning.STONE_PULL). Still no normal winter survived.
 
 ## From reading to building: the internet, technology and machines (plan, Nov 19)
 Dennis's goal: Adam should come to understand how technology and computers (Turing

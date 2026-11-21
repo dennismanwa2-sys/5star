@@ -548,3 +548,22 @@ Each entry: what Dennis asked → what was answered and why.
     longer strikes spark stones at all (1,747 before), island 17 only 18 times.
     One more number to weigh seems to have pulled his learning away from the one habit
     that worked. Off (learning.FUEL_SENSE = False), code and slot kept.
+
+62. Fire-stone instinct (Nov 21). Why: on 3 of 4 islands he hardly ever held a spark
+    stone. Built (an instinct, Dennis's table): he remembers how things look that made a
+    spark or fire (his own strikes, or the teacher's demonstration; a brain that has
+    seen neither feels nothing). When cold, things in reach with that look pull at his
+    hand, and places where he saw them pull at his feet (half as strong). Warm, or
+    already holding two: no pull. Off is bit-identical to before (fingerprint).
+    Same test as entry 60 (islands 11 / 13 / 17 / 23, 1,000 days training, 240 normal):
+      normal-world bad dreams  16 / 7 / 16 / 18 = 57   (without: 16 / 4 / 18 / 21 = 59)
+      longest life             95 / 116 / 95 / 90      (without: 93 / 115 / 80 / 63)
+      fire with a skill        1 / 7 / 0 / 32 = 40     (without: 0 / 0 / 1 / 0 = 1)
+      readiness                2 checks: fire on island 23 (32 times), exam on 17
+    In 120 more days: island 23 struck spark stones 739 times (before 15), 220 sparks,
+    3 fires; island 11 82 strikes, 34 sparks (before 0). But island 13, the one that
+    took up the demonstration last time, did no spark-stone strikes this run (before
+    1,747; it made fire with a skill 7 times in the 240 days though), island 17 none.
+    Kept: about the same bad dreams, longer lives on every island, 40x the fires made
+    with a skill. Cold is still the top cause everywhere; no winter survived in a normal
+    world. Switch: learning.STONE_PULL.
