@@ -303,19 +303,26 @@ def recognize(reading, memory, written):
 
 DEMO_EVERY = 48           # at most one demonstration every ~12 hours
 DEMO_WHEN_WARMTH = 0.5    # ...and only while he's cold
+DEMO_MAKE_FIRE = True     # Nov 21: every other demonstration shows a fire being made
 
 
 def demonstrate(world, bot):
     """The teacher (Dennis, Nov 19) sometimes SHOWS him something, like a book picture:
-    a dry stick put onto a small fire on a cold night, and how much warmer it kept the
-    one who did it. He only watches; copying it is his choice."""
+    a dry stick put onto a small fire on a cold night, or (every other time, Nov 21) two
+    spark stones struck by dry sticks until a fire catches, and how much warmer it kept
+    the one who did it. He only watches; copying it is his choice."""
     if not bot.is_main or bot.brain is None or not hasattr(bot.brain, "watch"):
         return
     if bot.warmth >= DEMO_WHEN_WARMTH or world.tick % DEMO_EVERY:
         return
     from . import experiments
-    before, action, gain = experiments.demo_feed_fire(world, world.tick)
+    make = DEMO_MAKE_FIRE and (world.tick // DEMO_EVERY) % 2 == 1
+    if make:   # Nov 21: every other time, how a fire is made (spark stones by dry sticks)
+        before, action, gain = experiments.demo_make_fire(world, world.tick)
+    else:
+        before, action, gain = experiments.demo_feed_fire(world, world.tick)
     bot.brain.watch(before, action, gain)
-    if bot.brain.watched in (1, 10, 100):
-        world.log(f"The teacher showed {bot.name} a stick being put onto a fire "
-                  f"({bot.brain.watched}x so far).", who=bot.id, kind="teacher")
+    shown = "spark stones being struck by dry sticks" if make else "a stick being put onto a fire"
+    n = getattr(bot.brain, "watched_by", {}).get("hit" if make else "put", bot.brain.watched)
+    if n in (1, 10, 100):
+        world.log(f"The teacher showed {bot.name} {shown} ({n}x so far).", who=bot.id, kind="teacher")

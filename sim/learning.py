@@ -206,6 +206,7 @@ class LearningBrain(Brain):
         self.after_windows = []                    # [event, ticks left, need sums]
         self.need_trend = [0.0] * NEEDS            # how needs usually change per tick
         self.watched = 0                           # demonstrations seen
+        self.watched_by = {}                       # ...per kind: {"put": n, "hit": n}
         self.word_news = []                        # (kind, text) for the history log
         self.visits = {}                           # how often it has been in each area
         self.steps = 0
@@ -222,6 +223,7 @@ class LearningBrain(Brain):
                 "tracking": self.tracking, "after_skill": self.after_skill,
                 "event_worth": self.event_worth, "after_windows": self.after_windows,
                 "need_trend": self.need_trend, "watched": self.watched,
+                "watched_by": self.watched_by,
                 "steps": self.steps, "pending": self.pending, "last": self.last,
                 "trace": [{str(k): v for k, v in t.items()} for t in self.trace]}
 
@@ -248,6 +250,7 @@ class LearningBrain(Brain):
             b.after_windows = d.get("after_windows", [])
             b.need_trend = d.get("need_trend", [0.0] * NEEDS)
             b.watched = d.get("watched", 0)
+            b.watched_by = d.get("watched_by", {})
             for wk in b.w:                         # saves from before new blocks existed
                 wk.extend([0.0] * (N_WEIGHTS - len(wk)))
             b.visits = d.get("visits", {})
@@ -527,16 +530,18 @@ class LearningBrain(Brain):
 
     # ---------- demonstrations ----------
     def watch(self, before, action, warmth_gain):
-        """The teacher showed him something (Dennis, Nov 19): he sees what was done and
-        how warm it kept the one who did it. His warmth feeling takes note; whether he
+        """The teacher showed him something (Dennis, Nov 19): he sees what was done (a put
+        onto a fire, or two stones struck together) and how warm it kept the one who did it. His warmth feeling takes note; whether he
         ever does it himself is up to him."""
         target, tool = action_parts(before, action)
         if target is None:
             return
         desc = _thing_desc(target[0], target[1]) + _item_desc(tool)
-        feats = self._features("put", _state(before), desc)
+        feats = self._features(act_name(action), _state(before), desc)
         self._nudge(HEADS.index("warmth"), feats, 10 * warmth_gain)
         self.watched += 1
+        kind = act_name(action)
+        self.watched_by[kind] = self.watched_by.get(kind, 0) + 1
 
     def _nudge(self, k, feats, target):
         """One plain step of head k toward a target (no traces): for things he watched."""

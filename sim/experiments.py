@@ -197,3 +197,50 @@ def demo_feed_fire(world, seed):
         out.append((before, action, total / DEMO_TICKS))
     (before, action, fed), (_, _, unfed) = out
     return before, action, fed - unfed
+
+
+MAKE_FIRE_TRIES = 30
+
+
+def demo_make_fire(world, seed):
+    """The teacher's demonstration (Nov 21): on a cold night with no fire, two new spark
+    stones struck together next to a few dry sticks lying on the ground, again and
+    again until a fire catches (or 30 tries), then how warm one stays over the next
+    hours, compared with the same night without striking. Everything else around is
+    wet, so only the sticks can catch. By the same world rules as his world: sparks
+    land where they land, so it often takes many strikes.
+    Returns (obs before, action, warmth gained per strike)."""
+    from .world import DAYS_PER_SEASON, TICKS_PER_DAY
+    out = []
+    for strike in (True, False):
+        rng = random.Random(seed)
+        sw, bot = _scratch(world, rng)
+        sw.tick = 3 * DAYS_PER_SEASON * TICKS_PER_DAY + 2 * TICKS_PER_DAY // 24   # winter, 02:00
+        sw.weather = "clear"
+        for i in range(sw.w * sw.h):
+            sw.dry[i] = 0.0                               # wet ground: only the sticks burn
+        sw.add_item(sw.idx(3, 2), it.stick(sw, 1.0))
+        sw.add_item(sw.idx(3, 2), it.stick(sw, 1.0))
+        bot.warmth = 0.4
+        bot.hands = [it.stone(sw, True), it.stone(sw, True)]
+        before = observe(sw, bot)
+        action = ("hit", 0, 1)
+        tries = 0
+        while strike and not sw.fires and tries < MAKE_FIRE_TRIES:
+            sw.flashes = set()
+            apply_action(sw, bot, action)
+            tries += 1
+            sw._fires(sw.rng)
+            sw._items()
+            sw.weather = "clear"
+            update_body(sw, bot, "hit")
+        total = 0.0
+        for _ in range(DEMO_TICKS):
+            sw._fires(sw.rng)
+            sw._items()
+            sw.weather = "clear"
+            update_body(sw, bot, "rest")
+            total += bot.warmth
+        out.append((before, action, total / DEMO_TICKS, tries))
+    (before, action, made, tries), (_, _, plain, _) = out
+    return before, action, (made - plain) / max(1, tries)

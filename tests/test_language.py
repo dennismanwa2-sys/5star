@@ -268,6 +268,26 @@ class WinterHelpTests(unittest.TestCase):
         self.assertTrue(any(brain.w[k]))
         self.assertFalse(any(brain.w[0]))   # hunger head untouched
 
+    def test_making_a_fire_is_worth_a_little_per_strike_in_the_demonstration(self):
+        from sim import engine, experiments
+        w = engine.new_world(7, 48, "learning")
+        gains = [experiments.demo_make_fire(w, s)[2] for s in range(20)]
+        before, action, _ = experiments.demo_make_fire(w, 1)
+        self.assertEqual(action, ("hit", 0, 1))
+        self.assertGreater(max(gains), 0.02)               # sometimes a fire catches
+        self.assertLess(min(gains), 0.0)                   # sometimes 30 strikes do nothing
+        self.assertGreater(sum(gains) / len(gains), 0.0)   # on average it's worth it
+
+    def test_watching_a_strike_teaches_the_hit_choice(self):
+        from sim import engine, experiments, learning
+        w = engine.new_world(7, 48, "learning")
+        brain = LearningBrain()
+        before, action, gain = experiments.demo_make_fire(w, 3)
+        brain.watch(before, action, gain)
+        self.assertEqual(brain.watched_by, {"hit": 1})
+        off = learning.OFFSETS["hit"]
+        self.assertTrue(any(brain.w[2][off:off + 5]))     # the warmth head, "hit" part
+
     def test_an_event_learns_what_it_is_worth_over_the_next_hours(self):
         from sim import learning
         brain = LearningBrain()
