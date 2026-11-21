@@ -19,7 +19,7 @@ Needs numpy (Dennis approved: pip install numpy). No graphics card.
 import numpy as np
 
 from . import learning
-from .learning import HEADS, N_WEIGHTS, LearningBrain
+from .learning import HEADS, N_WEIGHTS, OLD_STATE, STATE, LearningBrain, layout_map
 
 HIDDEN = 64              # size of the network's middle layer (~19,000 numbers in all)
 # Memory over time (Dennis, Nov 20): slow-fading echoes of the last hours, fed only to
@@ -37,13 +37,28 @@ NET_RATE = 0.002         # how fast the network learns
 ERR_CLIP = 5.0
 
 
+def _spread(W1, old_state):
+    """Rows of a network's first layer from the layout with `old_state` situation senses
+    to today's (rows for new senses are zeros); memory rows stay at the end."""
+    m = layout_map(old_state)
+    out = np.zeros((N_WEIGHTS + len(MEM), W1.shape[1]))
+    n = min(len(m), len(W1))
+    out[m[:n]] = W1[:n]
+    if len(W1) > len(m):                                   # memory rows
+        k = min(len(MEM), len(W1) - len(m))
+        out[N_WEIGHTS:N_WEIGHTS + k] = W1[len(m):len(m) + k]
+    return out
+
+
 class NeuralBrain(LearningBrain):
     kind = "neural"
 
     def __init__(self, seed=0):
         super().__init__()
         r = np.random.default_rng(seed)
-        self.W1 = r.normal(0, 0.1, (N_WEIGHTS + len(MEM), HIDDEN))
+        # Drawn in the old layout, then spread out (new senses start at zero), so a brain
+        # with new senses switched off is exactly the brain it was before them.
+        self.W1 = _spread(r.normal(0, 0.1, (len(layout_map()) + len(MEM), HIDDEN)), OLD_STATE)
         self.b1 = np.zeros(HIDDEN)
         self.W2 = np.zeros((HIDDEN, len(HEADS)))      # starts doing nothing
         self.b2 = np.zeros(len(HEADS))
@@ -151,8 +166,11 @@ class NeuralBrain(LearningBrain):
     def from_dict(cls, d):
         b = super().from_dict(d)
         net = (d or {}).get("net")
-        if net and len(net["W1"]) >= N_WEIGHTS:
+        if net:
             W1 = np.array(net["W1"])
+            old = d.get("state_size", OLD_STATE)
+            if old != STATE:
+                W1 = _spread(W1, old)
             if len(W1) < N_WEIGHTS + len(MEM):              # a brain from before memory: add
                 W1 = np.vstack([W1, np.zeros((N_WEIGHTS + len(MEM) - len(W1), W1.shape[1]))])
             b.W1, b.b1 = W1, np.array(net["b1"])

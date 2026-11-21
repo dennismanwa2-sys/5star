@@ -48,7 +48,12 @@ AFTER_WEIGHT = 0.5
 INSTINCT = 0.5
 EXPECT_SENSE = False            # his own guesses as a sense when choosing: off (tested Nov 19: no better, 2-3x slower)
 MOVE = 16                       # what a direction looks like
-STATE = 5                       # a little about its situation: bias, dark, sick, cold, fear
+STATE = 6                       # a little about its situation: bias, dark, sick, cold, fear, dry fuel
+OLD_STATE = 5                   # brains saved before Nov 21 had no "dry fuel" sense
+# Dry fuel within reach (Nov 21, HISTORY 61): how many dry burnable things lie on his tile and
+# the 8 around it (where a spark can land). He could already see each one; this is that
+# summed up for every choice, so "is there anything here a spark could light?" can matter.
+FUEL_SENSE = True
 BLOCKS = {"move": MOVE, "rest": 1, "drop": DESC, "combine": 2 * ITEM,
           "grab": DESC, "eat": DESC, "hit": DESC + ITEM,
           "ask": DESC + 1, "say": DESC + 1,       # new blocks go at the end (old saves still fit)
@@ -95,6 +100,26 @@ for _name, _size in BLOCKS.items():
 N_WEIGHTS = _o
 
 
+def layout_map(old_state=OLD_STATE):
+    """Where each number of a brain saved with `old_state` situation senses goes now
+    (the new senses get fresh zeros, so the same brain makes the same choices)."""
+    m, o = [], 0
+    for name, size in BLOCKS.items():
+        base = OFFSETS[name]
+        m.extend(range(base, base + size + old_state))
+        o += size + old_state
+    return m
+
+
+def remap(vec, old_state=OLD_STATE):
+    m = layout_map(old_state)
+    vec = list(vec) + [0.0] * (len(m) - len(vec))     # saves from before new blocks existed
+    out = [0.0] * N_WEIGHTS
+    for i, v in zip(m, vec):
+        out[i] = v
+    return out
+
+
 def _hue(h):
     return [math.sin(2 * math.pi * h), math.cos(2 * math.pi * h)]
 
@@ -122,9 +147,21 @@ def _thing_desc(kind, f):
     return onehot + feats
 
 
+def _dry_fuel(obs):
+    n = 0
+    for r in obs["reach"]:
+        f = r["f"]
+        if r["type"] == "item" and f and f[2] > 0.5 and f[3] > 0.6:
+            n += 1                                   # burns and is dry
+        elif r["type"] == "plant" and f and f[2] < 0.5 and f[1] > 0:
+            n += 1                                   # a plant that has dried out
+    return min(1.0, n / 2)
+
+
 def _state(obs):
     temp = obs["felt_temp"]
-    return [1.0, 1 - obs["light"], obs["sick"], max(0.0, min(1.0, (15 - temp) / 20)), obs["fear"]]
+    return [1.0, 1 - obs["light"], obs["sick"], max(0.0, min(1.0, (15 - temp) / 20)), obs["fear"],
+            _dry_fuel(obs) if FUEL_SENSE else 0.0]
 
 
 def _urges(obs):
@@ -215,7 +252,7 @@ class LearningBrain(Brain):
 
     # ---------- saving ----------
     def to_dict(self):
-        return {"w": self.w, "places": self.places, "model": self.model.to_dict(),
+        return {"w": self.w, "state_size": STATE, "places": self.places, "model": self.model.to_dict(),
                 "visits": self.visits, "words": self.words.to_dict(), "reading": self.reading,
                 "skills": self.skills, "pictures": self.pictures, "recent": self.recent,
                 "recent_steps": self.recent_steps, "plan": self.plan, "plan_key": self.plan_key,
@@ -232,6 +269,8 @@ class LearningBrain(Brain):
         b = cls()
         if d and isinstance(d.get("w", [None])[0], list):
             b.w = d["w"]
+            if d.get("state_size", OLD_STATE) != STATE:
+                b.w = [remap(wk, d.get("state_size", OLD_STATE)) for wk in b.w]
             b.places = d["places"]
             b.model = wm.WorldModel.from_dict(d.get("model"))
             b.words = language.WordMemory.from_dict(d.get("words"), len(TYPES))
@@ -258,6 +297,13 @@ class LearningBrain(Brain):
             b.pending = d.get("pending")
             b.last = d.get("last")
             b.trace = [{int(k): v for k, v in t.items()} for t in d.get("trace", [{} for _ in HEADS])]
+            old = d.get("state_size", OLD_STATE)
+            if old != STATE:          # positions remembered in the old layout move too
+                m = layout_map(old)
+                b.trace = [{m[i]: v for i, v in t.items() if i < len(m)} for t in b.trace]
+                for rec in (b.pending, b.last):
+                    if rec and rec[0]:
+                        rec[0] = [[m[i], v] for i, v in rec[0] if i < len(m)]
         return b
 
     # ---------- features ----------

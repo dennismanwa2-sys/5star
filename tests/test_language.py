@@ -381,3 +381,36 @@ class MemoryOverTimeTests(unittest.TestCase):
         del d["net"]["mem"]
         b = NeuralBrain.from_dict(d)
         self.assertEqual(b.W1.shape[0], N_WEIGHTS + len(MEM))
+
+
+class DryFuelSenseTests(unittest.TestCase):
+    def test_dry_burnable_things_in_reach_are_sensed(self):
+        from sim import learning
+        dry_stick = [0.3, 0.0, 0.9, 1.0, 1.0, 0.2, 0.55, 0, 15]
+        wet_stick = [0.3, 0.0, 0.9, 0.2, 1.0, 0.2, 0.55, 0, 15]
+        obs = {"reach": [{"type": "item", "f": wet_stick}]}
+        self.assertEqual(learning._dry_fuel(obs), 0.0)
+        obs["reach"].append({"type": "item", "f": dry_stick})
+        self.assertEqual(learning._dry_fuel(obs), 0.5)
+        obs["reach"].append({"type": "plant", "f": [0.3, 1.0, 0.1, 0, 0]})   # dried-out grass
+        self.assertEqual(learning._dry_fuel(obs), 1.0)
+
+    def test_a_brain_saved_before_the_sense_keeps_every_number(self):
+        from sim import learning
+        from sim.neural import NeuralBrain
+        b = NeuralBrain(seed=3)
+        for k in range(len(b.w)):
+            for i in range(0, learning.N_WEIGHTS, 7):
+                b.w[k][i] = 0.01 * (i % 13) + k
+        m = learning.layout_map()
+        d = b.to_dict()
+        d.pop("state_size")
+        d["w"] = [[wk[i] for i in m] for wk in b.w]                 # the old layout
+        d["net"]["W1"] = [d["net"]["W1"][i] for i in m] + d["net"]["W1"][learning.N_WEIGHTS:]
+        b2 = NeuralBrain.from_dict(d)
+        new = set(range(learning.N_WEIGHTS)) - set(m)                # the new sense's slots
+        for k in range(len(b.w)):
+            for i in m:
+                self.assertAlmostEqual(b2.w[k][i], b.w[k][i])
+            self.assertTrue(all(b2.w[k][i] == 0.0 for i in new))
+        self.assertEqual(b2.W1.shape, b.W1.shape)

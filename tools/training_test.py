@@ -38,6 +38,10 @@ def run(args):
         from sim import learning
         learning.MASTERY = True
         brain = "neural"
+    if brain == "neural-nofuel":           # without the "dry fuel within reach" sense
+        from sim import learning
+        learning.FUEL_SENSE = False
+        brain = "neural"
     if brain == "neural-oldearth":         # loose earth does NOT blend back (before Nov 21)
         from sim import world
         world.LOOSE_EARTH_BLENDS = False
