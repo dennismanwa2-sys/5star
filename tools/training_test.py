@@ -33,6 +33,14 @@ def run(args):
         from sim import learning
         learning.MASTERY = False
         brain = "neural"
+    if brain == "neural-mastery":          # the neural brain with the "getting better" drive
+        from sim import learning
+        learning.MASTERY = True
+        brain = "neural"
+    if brain == "neural-oldearth":         # loose earth does NOT blend back (before Nov 21)
+        from sim import world
+        world.LOOSE_EARTH_BLENDS = False
+        brain = "neural"
     nursery = engine.new_world(seed, 96, brain)
     training.start(nursery)
     adam = nursery.bots[0]

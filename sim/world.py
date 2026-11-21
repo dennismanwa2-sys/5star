@@ -15,6 +15,7 @@ WIND_CHILL = 4.0              # cold wind on open ground below 10 degrees (more 
 HOLLOW_AT = 5                 # a spot scooped this many times is a hollow (out of the wind)
 HOLLOW_WARMTH = 3.0           # a hollow is this much warmer
 LOOSE_EARTH = ("sand", "soil", "clay")   # handfuls that blend back into the ground
+LOOSE_EARTH_BLENDS = True                # switch, for comparing worlds with/without it
 COLD_STORE = 5.0              # below this, fruit lying around ages 4x slower
 
 # Ground types
@@ -408,7 +409,7 @@ class World:
                         continue
                     # A dropped handful of loose earth blends back into the ground (about
                     # 10 days); fired clay and hot things don't.
-                    if (item["was"] in LOOSE_EARTH and not item["fused"] and item["heat"] < 60
+                    if (LOOSE_EARTH_BLENDS and item["was"] in LOOSE_EARTH and not item["fused"] and item["heat"] < 60
                             and self.ground[i] > 2 and r.random() < 1 / 40):
                         self.remove_item(i, item)
                         continue

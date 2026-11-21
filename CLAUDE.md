@@ -447,6 +447,11 @@ discoveries his own.
    187 / 134 / 100 days; first normal winters ever survived (2 of 3 islands). Memory
    over time made things worse (thirst deaths in training), so it's off (code kept).
    Neural is now the default for `new`; on the laptop run `python -m sim grow-brain`.
+   Getting-better drive (Nov 21, HISTORY 57): when a skill works more often lately than
+   it used to, that progress feels good (a motive, not a script). Tested on 3 islands: it
+   cut training bad dreams on one (36 vs 58) but was no better in normal worlds, and it can
+   only reward skills he already uses (on island 7 it never switched on). Off, code kept
+   (learning.MASTERY).
 
 ## From reading to building: the internet, technology and machines (plan, Nov 19)
 Dennis's goal: Adam should come to understand how technology and computers (Turing

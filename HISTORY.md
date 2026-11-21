@@ -475,3 +475,20 @@ Each entry: what Dennis asked → what was answered and why.
     once per tick, the shared part of every choice's senses built once, the neural
     network's inputs filled in one numpy step. The same old island: 51 -> ~178 ticks/sec
     once the pile had blended away (about 30 days).
+
+57. The "getting better" drive (Nov 21). Idea: instead of hard-coding what to practise,
+    make progress itself feel good. Each skill keeps a fast and a slow average of how
+    often it works; when a use works and the fast one is above the slow one, the gap is a
+    small reward on the curiosity feeling. It fades as he masters the skill.
+    Neural brain with vs without it (training island, then 360 days in a normal world;
+    bad dreams / longest life in the normal world):
+      island 42 (1,000 training days): with 25 / 94 d, without 25 / 93 d
+                (training: with 36 bad dreams, without 58)
+      island 5  (800 training days):   with 21 / 107 d, without 12 / 123 d (1 life of a year+)
+      island 7  (800 training days):   identical runs; he never reused a skill
+                successfully, so the drive never switched on
+    Not better, so it's off (code kept, learning.MASTERY). Lesson: a drive to improve
+    only helps with skills he already tries; it can't make him start one.
+    Worry: these normal-world results are much worse than entry 55 (6 / 7 / 17 bad dreams
+    then; 25 / 12-21 / 23 now). The speed changes were proven identical, so the suspect is
+    the new loose-earth rule (entry 56). Being tested next.

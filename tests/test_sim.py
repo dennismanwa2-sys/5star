@@ -259,6 +259,15 @@ class LookAlikeTests(unittest.TestCase):
 
 
 class MasteryTests(unittest.TestCase):
+    def setUp(self):
+        from sim import learning
+        self._was = learning.MASTERY
+        learning.MASTERY = True
+
+    def tearDown(self):
+        from sim import learning
+        learning.MASTERY = self._was
+
     def test_getting_better_feels_good_and_fades_once_mastered(self):
         from sim.learning import LearningBrain
         from sim import worldmodel as wm

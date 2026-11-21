@@ -83,7 +83,7 @@ CURIOSITY_SCALE = 0.2
 # recent success rate rising above its long-run rate). Says nothing about WHICH skill: any
 # improvement counts, and once a skill is mastered the joy fades (learning progress,
 # Oudeyer & Kaplan). A built-in drive like curiosity, never a plan.
-MASTERY = True
+MASTERY = False   # off (Nov 21 test, HISTORY 57): no better across 3 islands; code stays
 MASTERY_JOY = 3.0              # times CURIOSITY_SCALE, per unit of progress
 MASTERY_FAST, MASTERY_SLOW = 0.3, 0.05   # how fast "lately" and "in the long run" follow
 
