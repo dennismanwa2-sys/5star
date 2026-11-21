@@ -2,7 +2,7 @@
 
 Run:  python tools/training_test.py [train_days] [main_days] [seeds...]
       e.g. python tools/training_test.py 1500 480 42 5 7 2
-      SIM_BRAINS=learning,neural,neural-nomem python tools/training_test.py ...   (compare brains)
+      SIM_BRAINS=learning,neural,neural-nomem,neural-nomastery python tools/training_test.py ...   (compare brains)
 """
 import os
 import sys
@@ -28,6 +28,10 @@ def run(args):
     if brain == "neural-nomem":            # the neural brain without memory over time
         from sim import neural
         neural.MEMORY = False
+        brain = "neural"
+    if brain == "neural-nomastery":        # the neural brain without the "getting better" drive
+        from sim import learning
+        learning.MASTERY = False
         brain = "neural"
     nursery = engine.new_world(seed, 96, brain)
     training.start(nursery)

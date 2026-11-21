@@ -79,6 +79,13 @@ LAMBDA = 0.9                    # how far back along its recent path credit flow
 LEARN_RATE = 0.2
 ALPHA = LEARN_RATE * (1 - GAMMA * LAMBDA)
 CURIOSITY_SCALE = 0.2
+# The "getting better" drive (Dennis, Nov 21): getting better at a skill feels good (its
+# recent success rate rising above its long-run rate). Says nothing about WHICH skill: any
+# improvement counts, and once a skill is mastered the joy fades (learning progress,
+# Oudeyer & Kaplan). A built-in drive like curiosity, never a plan.
+MASTERY = True
+MASTERY_JOY = 3.0              # times CURIOSITY_SCALE, per unit of progress
+MASTERY_FAST, MASTERY_SLOW = 0.3, 0.05   # how fast "lately" and "in the long run" follow
 
 OFFSETS = {}
 _o = 0
@@ -659,14 +666,14 @@ class LearningBrain(Brain):
         surprise = self._check_guess(act_name(action), target, tool, before, obs)
         self._aftermath(before, obs, rewards)
         new_words = self._words(action, target, obs)
-        self._check_skill()
+        progress = self._check_skill()
         self._track_skill()
         self._bigger_skill()
         region = self._region(*obs["pos"])
         v = self.visits.get(region, 0) + 1
         self.visits[region] = v
         rewards.append(CURIOSITY_SCALE * (2.0 * surprise + 0.3 / math.sqrt(v)
-                                          + NEW_WORD_JOY * new_words))
+                                          + NEW_WORD_JOY * new_words + MASTERY_JOY * progress))
         # Place memory: remember where a need suddenly got better.
         for k in range(NEEDS):
             if obs["needs"][k] - before["needs"][k] > PLACE_GAIN[k]:
@@ -766,14 +773,19 @@ class LearningBrain(Brain):
         return v > 0.05 if outcome in NEED_NAMES else v > 0.5
 
     def _check_skill(self):
-        """Did the skill he just finished do what it did before?"""
+        """Did the skill he just finished do what it did before? Returns how much
+        better he's getting at it (the "getting better" drive), 0 if not."""
         key, self.plan_check = self.plan_check, None
         y = getattr(self, "last_y", None)
         if not key or key not in self.skills or y is None:
-            return
+            return 0.0
         sk = self.skills[key]
         self.after_skill = [key, COMBO_WINDOW]
-        if self._did(y, sk["outcome"]):
+        ok = 1.0 if self._did(y, sk["outcome"]) else 0.0
+        sk["fast"] = sk.get("fast", 0.0) + MASTERY_FAST * (ok - sk.get("fast", 0.0))
+        sk["slow"] = sk.get("slow", 0.0) + MASTERY_SLOW * (ok - sk.get("slow", 0.0))
+        progress = max(0.0, sk["fast"] - sk["slow"]) if (MASTERY and ok) else 0.0
+        if ok:
             sk["worked"] = sk.get("worked", 0) + 1
             if sk["worked"] in (1, 10, 100):
                 self.word_news.append(("skill_worked", f"his skill worked on purpose "
@@ -784,6 +796,7 @@ class LearningBrain(Brain):
                 extra = " (milestone: fire on purpose more than once)" if self.fire_on_purpose == 2 else ""
                 self.word_news.append(("milestone", f"made fire on purpose with a skill "
                                                     f"({self.fire_on_purpose}x){extra}"))
+        return progress
 
     def _track_skill(self):
         """What a skill did for his feelings over the next few hours."""

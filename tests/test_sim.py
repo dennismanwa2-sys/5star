@@ -258,6 +258,24 @@ class LookAlikeTests(unittest.TestCase):
         self.assertGreater(a.sick, 0)
 
 
+class MasteryTests(unittest.TestCase):
+    def test_getting_better_feels_good_and_fades_once_mastered(self):
+        from sim.learning import LearningBrain
+        from sim import worldmodel as wm
+        b = LearningBrain()
+        b.skills["k"] = {"outcome": "flash", "recipe": [], "used": 0, "worked": 0, "times": 1}
+        y = [0.0] * len(wm.OUTCOMES)
+        y[wm.OUTCOMES.index("flash")] = 1.0
+        joys = []
+        for _ in range(60):
+            b.plan_check, b.last_y = "k", y
+            joys.append(b._check_skill())
+        self.assertGreater(joys[0], 0.2)          # the first successes feel good
+        self.assertLess(joys[-1], 0.05)           # a mastered skill is no longer exciting
+        b.plan_check, b.last_y = "k", [0.0] * len(wm.OUTCOMES)
+        self.assertEqual(b._check_skill(), 0.0)   # failing never feels good
+
+
 class LooseEarthTests(unittest.TestCase):
     def test_dropped_handfuls_blend_back_but_pottery_stays(self):
         from sim.world import SAND
