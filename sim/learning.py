@@ -31,6 +31,7 @@ This is a small brain (under 1,000 numbers). It's a start: a bigger neural
 network can replace it later with the same decide/feedback methods.
 """
 import math
+import operator
 
 from . import language
 from . import worldmodel as wm
@@ -250,14 +251,21 @@ class LearningBrain(Brain):
         return b
 
     # ---------- features ----------
-    @staticmethod
-    def _features(block, state, desc):
-        desc = [max(-1.0, min(1.0, d)) for d in desc]
+    _state_feats = (None, {})          # speed only: the state part, shared by every choice
+
+    @classmethod
+    def _features(cls, block, state, desc):
         off = OFFSETS[block]
-        out = [(off + j, d) for j, d in enumerate(desc) if d]
+        out = [(off + j, -1.0 if d < -1.0 else (1.0 if d > 1.0 else d)) for j, d in enumerate(desc) if d]
+        st, memo = cls._state_feats
+        if st is not state:
+            memo = {}
+            cls._state_feats = (state, memo)
         off += len(desc)
-        out += [(off + j, v) for j, v in enumerate(state) if v]
-        return out
+        tail = memo.get(off)
+        if tail is None:
+            tail = memo[off] = [(off + j, v) for j, v in enumerate(state) if v]
+        return out + tail
 
     @staticmethod
     def _dot(w, feats):
@@ -533,12 +541,19 @@ class LearningBrain(Brain):
 
     # ---------- using skills ----------
     def _match(self, step, cands):
-        for i, c in enumerate(cands):
-            if act_name(c[0]) != step["act"]:
-                continue
-            t, u = self._coarse(c[3], c[4])
+        # Speed only: the choices sorted by act once per list, each described once.
+        idx = getattr(self, "_match_idx", None)
+        if idx is None or idx[0] is not cands or idx[1] != len(cands):
+            by_act = {}
+            for i, c in enumerate(cands):
+                by_act.setdefault(act_name(c[0]), []).append([i, c, None])
+            idx = self._match_idx = (cands, len(cands), by_act)
+        for e in idx[2].get(step["act"], ()):
+            if e[2] is None:
+                e[2] = self._coarse(e[1][3], e[1][4])
+            t, u = e[2]
             if self._same(t, step["t"]) and self._same(u, step["tool"]):
-                return i
+                return e[0]
         return None
 
     def _skill_candidates(self, st, cands, obs=None):
@@ -589,7 +604,7 @@ class LearningBrain(Brain):
         q = self._q_values(cands)
         self.steps += 1
         urges = _urges(obs)
-        totals = [sum(urges[k] * q[k][a] for k in range(len(HEADS))) for a in range(len(cands))]
+        totals = [sum(map(operator.mul, urges, col)) for col in zip(*q)]
         self._instinct(obs, cands, totals)
         explore = 0.02 + 0.08 * obs["curiosity"]
         a = self._next_step(cands) if self.plan else None

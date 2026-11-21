@@ -83,7 +83,8 @@ Long-term goal: the main bot's knowledge can later move into a real-world body
 - Results (Nov 16): vs the random brain, about half as many bad dreams, longest life
   about 95 days vs 5–10. He learned to drink and lives through spring/summer.
   Winter cold now kills him every year: fire or warmth is the next wall to beat.
-- About 380 ticks/sec on CPU, roughly 900 sim years per 8-hour night.
+- About 380 ticks/sec on CPU, roughly 900 sim years per 8-hour night (old brain, young
+  world; the neural brain in this container: ~230 new, ~180 at day 800 after the Nov 21 fix).
 
 ## Understanding physics: the world model (sim/worldmodel.py)
 - Before every action, his brain automatically guesses what will happen, then checks.
@@ -151,6 +152,9 @@ Long-term goal: the main bot's knowledge can later move into a real-world body
   (safe) fruit, warm stones to hold in winter. New ability: scoop a handful of ground
   (clay, sand, soil). Hot things hurt to hold, except long things (cool end).
 - Fallen sticks/grass rot away in about 2 months (keeps the world from filling up).
+  Dropped handfuls of loose sand/soil/clay blend back into the ground in about 10 days
+  (Nov 21; fired clay stays). Before, sand piled up where he lives (63 handfuls on one
+  tile by day 800) and slowed the sim 4-5x, since he weighs every thing within reach.
 - First appearance of each material is logged ("Chemistry: the first charcoal ...").
 - Tests: tests/test_chemistry.py proves each reaction is reachable by the rules alone.
 - Results (Nov 18, 3 worlds × 625 days): see HISTORY.md entry 40.

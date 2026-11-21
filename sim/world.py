@@ -14,7 +14,8 @@ FIRE_HEAT = 50.0
 WIND_CHILL = 4.0              # cold wind on open ground below 10 degrees (more in storms)
 HOLLOW_AT = 5                 # a spot scooped this many times is a hollow (out of the wind)
 HOLLOW_WARMTH = 3.0           # a hollow is this much warmer
-COLD_STORE = 5.0              # below this, fruit lying around ages 4x slower              # degrees on the fire's own tile; less with distance
+LOOSE_EARTH = ("sand", "soil", "clay")   # handfuls that blend back into the ground
+COLD_STORE = 5.0              # below this, fruit lying around ages 4x slower
 
 # Ground types
 OCEAN, LAKE, RIVER, SAND, SOIL, CLAY, ROCK = range(7)
@@ -403,6 +404,12 @@ class World:
                     # Dead plant stuff lying around slowly rots away (about 2 months).
                     if (item["was"] in ("stick", "grass") and item["lit"] <= 0 and item["heat"] < 60
                             and r.random() < 1 / 240):     # (burning or hot things don't rot)
+                        self.remove_item(i, item)
+                        continue
+                    # A dropped handful of loose earth blends back into the ground (about
+                    # 10 days); fired clay and hot things don't.
+                    if (item["was"] in LOOSE_EARTH and not item["fused"] and item["heat"] < 60
+                            and self.ground[i] > 2 and r.random() < 1 / 40):
                         self.remove_item(i, item)
                         continue
                 if fire is None and item["lit"] <= 0 and item["heat"] < 40:

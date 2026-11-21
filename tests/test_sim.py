@@ -258,6 +258,26 @@ class LookAlikeTests(unittest.TestCase):
         self.assertGreater(a.sick, 0)
 
 
+class LooseEarthTests(unittest.TestCase):
+    def test_dropped_handfuls_blend_back_but_pottery_stays(self):
+        from sim.world import SAND
+        w = engine.new_world(3, 48, "learning")
+        w.bots = []
+        w.items = {}
+        i = next(k for k in range(len(w.ground)) if w.ground[k] >= SAND)
+        for _ in range(20):
+            w.add_item(i, items.lump(w, "sand"))
+        pot = items.lump(w, "clay")
+        pot["fused"] = 1
+        w.add_item(i, pot)
+        for _ in range(40 * 96):
+            w._items()
+            w.tick += 1
+        left = w.items.get(i, [])
+        self.assertIn(pot, left)
+        self.assertLess(sum(1 for t in left if t["was"] == "sand"), 4)
+
+
 class WinterAbilityTests(unittest.TestCase):
     def _winter_night(self):
         w = engine.new_world(7, 48, "learning")

@@ -92,10 +92,15 @@ class NeuralBrain(LearningBrain):
 
     def _q_values(self, cands):
         X = np.zeros((len(cands), N_WEIGHTS + len(MEM)))
+        rows, cols, vals = [], [], []
         for n, c in enumerate(cands):
             for i, v in c[2]:
-                if i < N_WEIGHTS:
-                    X[n, i] = max(-1.0, min(1.0, v))
+                rows.append(n)
+                cols.append(i)
+                vals.append(v)
+        cols = np.array(cols, dtype=int)
+        keep = cols < N_WEIGHTS
+        X[np.array(rows, dtype=int)[keep], cols[keep]] = np.clip(np.array(vals)[keep], -1.0, 1.0)
         X[:, N_WEIGHTS:] = self._mem_now               # the same recent past for every choice
         lin = X[:, :N_WEIGHTS] @ np.asarray(self.w).T  # his simple guesses
         net = self._hidden(X) @ self.W2 + self.b2       # the network's corrections

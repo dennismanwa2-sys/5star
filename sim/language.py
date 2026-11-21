@@ -164,6 +164,15 @@ class WordMemory:
         return m
 
     def strength(self, word, now):
+        c = getattr(self, "_st_cache", None)            # speed only: once per word per tick
+        if c is not None and c[0] == now and word in c[1]:
+            return c[1][word]
+        if c is None or c[0] != now:
+            c = self._st_cache = (now, {})
+        c[1][word] = v = self._strength(word, now)
+        return v
+
+    def _strength(self, word, now):
         e = self.words[word]
         span = FADE * (1 + e["used"] + 0.5 * e["heard"])
         return math.exp(-max(0, now - e["last"]) / span)
@@ -188,6 +197,7 @@ class WordMemory:
                 s["n"] = n
         e["heard"] += 1
         e["last"] = now
+        self._st_cache = None
         return new
 
     def use(self, word, now):
@@ -196,6 +206,7 @@ class WordMemory:
         first = e["used"] == 0
         e["used"] += 1
         e["last"] = now
+        self._st_cache = None
         return first
 
     def recall(self, kind, desc, now, rng=None):

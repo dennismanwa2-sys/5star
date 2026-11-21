@@ -462,3 +462,16 @@ Each entry: what Dennis asked → what was answered and why.
     island 5 reached level 4 (normal winters) for the first time. Decision (Dennis's
     rule, keep whichever does better): neural brain, memory over time switched off.
     Also seen: runs slow down a lot as a world gets older (to look into).
+
+56. Why runs slowed down as worlds got older (Nov 21). An 800-day-old island ran at 51
+    ticks/sec vs 233 when new. Cause: things pile up where he lives. He had 139 things
+    within reach, 63 of them handfuls of sand on his own tile (he scoops sand and drops
+    it; sand never went away). Every thing in reach adds ~7 choices to weigh each tick
+    (grab, eat, hit with either hand, ask, say, put onto), so ~1,000 choices a tick.
+    Fixes: (1) world rule: a dropped handful of loose sand/soil/clay blends back into the
+    ground in about 10 days (fired clay stays), like fallen sticks rotting away;
+    (2) speed-only changes that make exactly the same choices (tested: same result,
+    bit for bit): skills matched against choices sorted by act, word strength worked out
+    once per tick, the shared part of every choice's senses built once, the neural
+    network's inputs filled in one numpy step. The same old island: 51 -> ~178 ticks/sec
+    once the pile had blended away (about 30 days).
