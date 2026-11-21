@@ -502,3 +502,15 @@ Each entry: what Dennis asked → what was answered and why.
     What made 5 and 7 worse than entry 55 was the shorter training (800 vs 1,000 days).
     Lesson: winter survival is still fragile; one small world change can flip a whole
     island between 6 and 25 bad dreams. Only totals over several islands mean anything.
+
+59. Readiness check on 4 new islands (Nov 21; 11, 13, 17, 23; neural brain, 1,000 days
+    training island, then 240 days in a normal world; `python -m sim ready`): 0 of 7.
+      longest life        94 / 100 / 95 / 93 days (needs 120)
+      fire with a skill   1 / 3 / 0 / 0 times (needs 10)
+      latest exam         67 / 61 / 70 / 61 (needs 75; newborn ~33)
+      new materials       0 / 1 (ash) / 0 / 0 (needs 3)
+      bad dreams, last 120 days  8 / 6 / 8 / 10 (needs under 3)
+      learned words       9 / 9 / 9 / 10, "fire" missing on every island
+    Cold caused most deaths (9-15 per island). In training no island got past level 3
+    and none graduated. The same wall everywhere: fire. He barely makes it, so he never
+    learns the word, never makes charcoal or pottery, and can't get through winter.
