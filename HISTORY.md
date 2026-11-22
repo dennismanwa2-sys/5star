@@ -580,3 +580,19 @@ Each entry: what Dennis asked → what was answered and why.
     fire, but making fire doesn't yet keep him alive: he still dies of cold next to the
     fires he makes. Kept on, since fire is the first step and the next instinct
     (feeding a fire) needs fires to work on; to be re-judged with it.
+
+64. Fire-feeding instinct (Nov 22). Why: entry 63 showed he makes fires and still dies
+    of cold beside them. Built: he remembers how things look that went onto a fire and
+    kept it going (the teacher's stick demonstration, or his own puts that made a fire
+    grow). When cold with a fire next to him, a held thing with that look pulls toward
+    being put on the fire, and one lying in reach pulls at his hand (half as strong).
+    Off is bit-identical. Same test as entry 62 (islands 11 / 13 / 17 / 23), on top of
+    the fire-stone instinct:
+      normal-world bad dreams  16 / 13 / 16 / 21 = 66   (without: 16 / 7 / 16 / 18 = 57)
+      longest life             95 / 95 / 95 / 77        (without: 95 / 116 / 95 / 90)
+      fire with a skill        1 / 9 / 0 / 15 = 25      (without: 1 / 7 / 0 / 32 = 40)
+    Islands 11 and 17 ran exactly the same as without it: there he was never cold next
+    to a fire with fuel at hand, so nothing pulled. He did learn the look (1-3 fuel
+    looks per brain, from ~550-880 demonstrations). On 13 and 23 the runs changed and
+    came out worse. Off (learning.FEED_PULL = False), code kept. The gap is earlier than
+    feeding: he rarely ends up beside his fire with a stick in hand at all.

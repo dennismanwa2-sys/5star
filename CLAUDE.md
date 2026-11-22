@@ -467,6 +467,10 @@ discoveries his own.
    Kept (learning.STONE_PULL). Still no normal winter survived. On 4 new islands
    (HISTORY 63): fire with a skill 15 vs 4, bad dreams 74 vs 64; over all 8 islands
    fires 55 vs 5 but bad dreams 131 vs 123: he makes fire, then still dies of cold by it.
+   Fire-feeding instinct (Nov 22, HISTORY 64): when cold by a fire, things that look like
+   fuel he saw keep a fire going pull toward it. Islands 11/13/17/23: 66 vs 57 bad dreams,
+   25 vs 40 fires; on 2 islands it never acted (never cold by a fire with fuel at hand).
+   Off, code kept (learning.FEED_PULL).
 
 ## From reading to building: the internet, technology and machines (plan, Nov 19)
 Dennis's goal: Adam should come to understand how technology and computers (Turing

@@ -67,7 +67,9 @@ STONE_SPOTS = 6                 # places where such things lay
 # things that look like what he has seen go onto a fire and keep it going (his own puts,
 # or the teacher's demonstration) pull at him: putting a held one onto the fire, and
 # picking one up. Learned looks again; a pull he can ignore, never a plan.
-FEED_PULL = True
+# Off: on 4 islands 66 vs 57 bad dreams, fire with a skill 25 vs 40; on 2 of them it never
+# changed anything (he was hardly ever cold next to a fire with fuel at hand).
+FEED_PULL = False
 BLOCKS = {"move": MOVE, "rest": 1, "drop": DESC, "combine": 2 * ITEM,
           "grab": DESC, "eat": DESC, "hit": DESC + ITEM,
           "ask": DESC + 1, "say": DESC + 1,       # new blocks go at the end (old saves still fit)
