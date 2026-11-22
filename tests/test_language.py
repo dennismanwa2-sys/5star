@@ -447,3 +447,28 @@ class FireStonePullTests(unittest.TestCase):
                   "light": 0, "sick": 0, "felt_temp": 0, "fear": 0}
         b.watch(before, ("hit", 0, 1), 0.01)
         self.assertGreater(b._fire_like(spark), 0.9)
+
+
+class FireFeedPullTests(unittest.TestCase):
+    def test_cold_by_a_fire_pulls_a_held_stick_onto_it(self):
+        from sim import learning
+        b = learning.LearningBrain()
+        stick = [0.3, 0.0, 0.9, 1.0, 1.0, 0.2, 0.55, 0, 15]
+        stone = [0.9, 0.1, 0.0, 0.0, 0.15, 0.3, 0.35, 0, 15]
+        fire = ("fire", [0.3])
+        cands = [(("drop", 0, 2), "fire", None, fire, stick),
+                 (("drop", 0, 2), "fire", None, fire, stone)]
+        obs = {"needs": [1.0, 1.0, 0.1, 1.0], "reach": [{"type": "fire", "f": [0.3]}]}
+        totals = [0.0, 0.0]
+        b._feed_pull(obs, cands, totals)
+        self.assertEqual(totals, [0.0, 0.0])                  # never seen it: no pull
+        before = {"hands": [stick, None], "reach": [{"type": "fire", "f": [0.1]}],
+                  "needs": [1, 1, 0.4, 1], "light": 0, "sick": 0, "felt_temp": 0, "fear": 0}
+        b.watch(before, ("drop", 0, 2), 0.02)                 # the teacher's demonstration
+        b._feed_pull(obs, cands, totals)
+        self.assertGreater(totals[0], 0.0)
+        self.assertEqual(totals[1], 0.0)                      # a stone doesn't look like fuel
+        obs["needs"][2] = 1.0
+        totals = [0.0, 0.0]
+        b._feed_pull(obs, cands, totals)
+        self.assertEqual(totals, [0.0, 0.0])                  # warm: no pull

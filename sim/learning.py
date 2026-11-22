@@ -63,6 +63,11 @@ FUEL_SENSE = False
 STONE_PULL = True
 LOOKS_KEPT = 8                  # looks of things that made sparks/fire he remembers
 STONE_SPOTS = 6                 # places where such things lay
+# Fire-feeding instinct (Nov 22, HISTORY 64): when he's cold and a fire is next to him,
+# things that look like what he has seen go onto a fire and keep it going (his own puts,
+# or the teacher's demonstration) pull at him: putting a held one onto the fire, and
+# picking one up. Learned looks again; a pull he can ignore, never a plan.
+FEED_PULL = True
 BLOCKS = {"move": MOVE, "rest": 1, "drop": DESC, "combine": 2 * ITEM,
           "grab": DESC, "eat": DESC, "hit": DESC + ITEM,
           "ask": DESC + 1, "say": DESC + 1,       # new blocks go at the end (old saves still fit)
@@ -255,6 +260,7 @@ class LearningBrain(Brain):
         self.watched_by = {}                       # ...per kind: {"put": n, "hit": n}
         self.fire_looks = []                       # looks of things that made sparks/fire
         self.stone_spots = []                      # where such things lay
+        self.feed_looks = []                       # looks of things that kept a fire going
         self.word_news = []                        # (kind, text) for the history log
         self.visits = {}                           # how often it has been in each area
         self.steps = 0
@@ -273,6 +279,7 @@ class LearningBrain(Brain):
                 "need_trend": self.need_trend, "watched": self.watched,
                 "watched_by": self.watched_by,
                 "fire_looks": self.fire_looks, "stone_spots": self.stone_spots,
+                "feed_looks": self.feed_looks,
                 "steps": self.steps, "pending": self.pending, "last": self.last,
                 "trace": [{str(k): v for k, v in t.items()} for t in self.trace]}
 
@@ -304,6 +311,7 @@ class LearningBrain(Brain):
             b.watched_by = d.get("watched_by", {})
             b.fire_looks = d.get("fire_looks", [])
             b.stone_spots = d.get("stone_spots", [])
+            b.feed_looks = d.get("feed_looks", [])
             for wk in b.w:                         # saves from before new blocks existed
                 wk.extend([0.0] * (N_WEIGHTS - len(wk)))
             b.visits = d.get("visits", {})
@@ -580,6 +588,8 @@ class LearningBrain(Brain):
                     totals[i] += INSTINCT * u
         if STONE_PULL:
             self._stone_pull(obs, cands, totals, pulls)
+        if FEED_PULL:
+            self._feed_pull(obs, cands, totals)
         for u, (dx, dy) in pulls:
             for i, c in enumerate(cands):
                 if c[0][0] != "move":
@@ -589,6 +599,36 @@ class LearningBrain(Brain):
                     totals[i] -= INSTINCT * u * 0.5        # already there: moving away pulls back
                 else:
                     totals[i] += INSTINCT * u * _cos(mx, my, dx, dy)
+
+    @staticmethod
+    def _feed_like(looks, f):
+        """How much a thing looks like something he has seen keep a fire going (0..1):
+        its colour and how burnable it looks."""
+        if not f or not looks:
+            return 0.0
+        best = 0.0
+        for g in looks:
+            dh = abs(f[6] - g[6]) % 1.0
+            dh = min(dh, 1.0 - dh)
+            best = max(best, max(0.0, 1 - dh / 0.06) * max(0.0, 1 - abs(f[2] - g[2]) / 0.3))
+        return best
+
+    def _remember_feed_look(self, f):
+        if not f or any(abs(f[6] - g[6]) < 0.02 and abs(f[2] - g[2]) < 0.1 for g in self.feed_looks):
+            return
+        self.feed_looks.append(list(f[:7]))
+        del self.feed_looks[:-LOOKS_KEPT]
+
+    def _feed_pull(self, obs, cands, totals):
+        u = max(0.0, 0.5 - obs["needs"][2]) * 2
+        if u <= 0 or not self.feed_looks or not any(r["type"] == "fire" for r in obs["reach"]):
+            return
+        for i, c in enumerate(cands):
+            action, target, tool = c[0], c[3], c[4]
+            if action[0] == "drop" and len(action) > 2 and target and target[0] == "fire":
+                totals[i] += INSTINCT * u * self._feed_like(self.feed_looks, tool)
+            elif action[0] == "grab" and target and target[0] == "item":
+                totals[i] += INSTINCT * u * 0.5 * self._feed_like(self.feed_looks, target[1])
 
     def _fire_like(self, f):
         """How much a thing looks like something he has seen make a spark or fire (0..1)."""
@@ -648,6 +688,8 @@ class LearningBrain(Brain):
         self.watched += 1
         kind = act_name(action)
         self.watched_by[kind] = self.watched_by.get(kind, 0) + 1
+        if kind == "put" and target[0] == "fire":
+            self._remember_feed_look(tool)
         if kind == "hit":
             self._remember_fire_look(tool)
             if target[0] in ("item", "hand"):
@@ -808,6 +850,9 @@ class LearningBrain(Brain):
         toolname = wm.describe("item", tool) if tool else None
         self.news += self.model.record(act, tname, toolname, y)
         self._remember_skill(act, target, tool, tname, toolname, y)
+        if act == "put" and target and target[0] == "fire" and tool \
+                and self._fire_size(after) > self._fire_size(before) + 0.1:
+            self._remember_feed_look(tool)                 # it went on and the fire grew
         if act == "hit" and (y[wm.OUTCOMES.index("flash")] > 0.5 or y[wm.OUTCOMES.index("fire")] > 0.5):
             self._remember_fire_look(tool)
             if target and target[0] in ("item", "hand"):
