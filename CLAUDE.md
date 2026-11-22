@@ -464,7 +464,9 @@ discoveries his own.
    has seen make sparks/fire (own strikes or the demonstration) pull at his hand, places
    where they lay pull at his feet. Same 4 islands: 57 vs 59 bad dreams, longer lives on
    all 4, fire with a skill 40 times vs 1 (32 on island 23: readiness check passed).
-   Kept (learning.STONE_PULL). Still no normal winter survived.
+   Kept (learning.STONE_PULL). Still no normal winter survived. On 4 new islands
+   (HISTORY 63): fire with a skill 15 vs 4, bad dreams 74 vs 64; over all 8 islands
+   fires 55 vs 5 but bad dreams 131 vs 123: he makes fire, then still dies of cold by it.
 
 ## From reading to building: the internet, technology and machines (plan, Nov 19)
 Dennis's goal: Adam should come to understand how technology and computers (Turing

@@ -567,3 +567,16 @@ Each entry: what Dennis asked → what was answered and why.
     Kept: about the same bad dreams, longer lives on every island, 40x the fires made
     with a skill. Cold is still the top cause everywhere; no winter survived in a normal
     world. Switch: learning.STONE_PULL.
+
+63. Fire-stone instinct checked on 4 NEW islands (Nov 22; 29 / 31 / 37 / 41, same test,
+    with vs without the pull, same seeds):
+      normal-world bad dreams  13 / 27 / 18 / 16 = 74   (without: 13 / 24 / 12 / 15 = 64)
+      longest life             96 / 56 / 96 / 96        (without: 96 / 58 / 94 / 94)
+      fire with a skill        0 / 13 / 2 / 0 = 15      (without: 0 / 3 / 1 / 0 = 4)
+      readiness                fire passes on 31, exam on 29 (without: exam on 29)
+    Island 29 ran exactly the same both ways (he never saw a spark or the fire demo
+    take hold there, so nothing pulled). Over all 8 islands (entries 62 + 63): fire
+    with a skill 55 vs 5 times, bad dreams 131 vs 123. So it reliably gets him making
+    fire, but making fire doesn't yet keep him alive: he still dies of cold next to the
+    fires he makes. Kept on, since fire is the first step and the next instinct
+    (feeding a fire) needs fires to work on; to be re-judged with it.
