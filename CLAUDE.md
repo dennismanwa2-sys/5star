@@ -226,6 +226,13 @@ Long-term goal: the main bot's knowledge can later move into a real-world body
   real dictionary only once he can read, as a library book, Dennis's call).
   `python -m sim dictionary`. Reed things (reed, fibre, cord, cloth, sheet) have no names
   in words.json yet: Dennis's choice.
+- Teacher names what happens (Nov 23, HISTORY 72; language.NARRATE): right after his own
+  action causes an event (spark, burn, sick, hurt, glow, sharp, change, full, drink, warm),
+  the teacher says its word until learned; he can say an event word about what just
+  happened (within 3 ticks) and is judged like a thing word. words.json now names 33
+  things (Claude picked the reed/cloth/char names; Dennis can change them). Result on 6
+  islands: 74 vs 64 words learned, 105 vs 121 bad dreams. Word investigation (HISTORY 71):
+  he had simply run out of named things to learn.
 - History log (first time per word): heard, said, learned, read; plus reminders,
   reading levels, skills. `python -m sim words` shows it all.
 - Results (Nov 18, 3 worlds x 625 days): about 10 words learned per world ("tree",
@@ -460,7 +467,8 @@ discoveries his own.
   and "no change" both ~50), teacher time-lapse pictures 3x a day (bioexams.TIMELAPSE),
   slow memory with its own small network (slowmodel.NEURAL) and replay. 240-day lives on
   4 islands: biology ~65 vs ~51 without; physics swings by island (watch it).
-- Next (Dennis): persuade him to start learning words (reasons and abilities, no scripts).
+- Words (Dennis): tried praise-joy + word-recalls-place (HISTORY 70, off: more asking, no
+  more words); found he had run out of words (71); more names + narrating teacher (72, kept).
 
 ## Next steps decided (Nov 20, Dennis)
 1. Winter investigation (tools/winter_watch.py + cameras: sim/camera.py,

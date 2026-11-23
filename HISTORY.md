@@ -677,3 +677,19 @@ Each entry: what Dennis asked → what was answered and why.
     coal, metal). Mix-ups are mostly ground that looks alike (dirt / sand / clay). Most
     "no name" cases are reeds (he calls them "tree") and bundles / charred sticks.
     So the motive tests of entry 70 couldn't work: there was nothing left to learn.
+
+72. More words to learn (Nov 23, Dennis: "do both, you pick the names"). (1) New thing
+    names in words.json (Claude's picks, Dennis can change any): reed, thread (fibre), rope
+    (cord), cloth, mat (pressed reeds), sheet, bundle, rock, char (anything charred).
+    (2) The teacher names what happens: right after his own action causes a spark, fire,
+    sickness, hurt, glow, sharper edge, change, or eases hunger/thirst/cold, it says the
+    event word (spark, burn, sick, hurt, glow, sharp, change, full, drink, warm) until he
+    has learned it. He links it to how that moment felt/looked to him, and can say an event
+    word about "what just happened" (within 3 ticks); the teacher judges it like a thing
+    word. 240-day lives on islands 11/13/29/31/37/41, narration on vs off (both with the
+    new names):
+      words learned  74 vs 64 (event words: drink 2x, change 1x)
+      bad dreams     105 vs 121       biology avg ~66 vs ~67     physics avg ~69 vs ~71
+    Without narration the new names alone already lift words from 55 (entry 70) to 64.
+    Kept (language.NARRATE). Event words are still hard: he has to say one within 3 ticks
+    of the event.
