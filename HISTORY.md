@@ -703,3 +703,25 @@ Each entry: what Dennis asked → what was answered and why.
       bad dreams 122 vs 105         biology avg ~62 vs ~66   physics avg ~71 vs ~69
     More event words but no more words overall, and more bad dreams. Kept the 3-tick
     window (language.EVENT_WINDOW).
+
+74. Winter physics (Nov 24, Dennis: "winter physics first"). General rules: fresh water
+    freezes below 0, sea water (salty) below -4; thick ice can be walked on, nobody can
+    drink through ice; hitting ice with something hard breaks a hole and a piece comes
+    loose; rain below 0 falls as snow that piles up, makes walking tiring and melts when
+    it warms; ice and snow can be eaten (a little thirst, chills him). He sees ice on water
+    and snow on the ground; words "ice" and "snow"; 5 winter questions in the slow exam,
+    2 physics experiments (drink from a frozen lake, break ice); viewer shows real ice/snow.
+    240-day lives on islands 11/13/29/31/37/41, with vs without:
+      bad dreams 149 vs 110 ("thirst and cold" becomes the top cause: frozen water)
+      biology vs a brain expecting nothing: 68 vs 56 (+12) with, 74.5 vs 67 (+7.5) without
+      physics avg ~71 vs ~66
+    Discovered by himself (of 6 islands): drinking ice is "hard and cold" 6, scooped snow
+    6, walked onto ice 4, broke a hole in ice 2. Winter is a third deadlier but there is
+    more to understand, and he understands more of it. Left on (world.WINTER_PHYSICS);
+    Dennis to decide (main world vs training island first).
+
+75. Dennis's laptop run (Nov 24), code before winter physics and animals (reeds, seeds,
+    living bushes/trees, narrating teacher): 1,000 training days + 240 normal days on
+    islands 11/13/17/23: normal-world bad dreams 10 / 17 / 16 / 16 = 59 (the last
+    comparable run on these islands: 57), longest lives 107 / 92 / 94 / 94, cold the top
+    cause everywhere, training winter level 3 at most, never graduated.
