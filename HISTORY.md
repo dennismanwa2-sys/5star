@@ -693,3 +693,13 @@ Each entry: what Dennis asked → what was answered and why.
     Without narration the new names alone already lift words from 55 (entry 70) to 64.
     Kept (language.NARRATE). Event words are still hard: he has to say one within 3 ticks
     of the event.
+
+73. Easier event words? (Nov 24). Watching 120 days on 3 islands: he hears event words a
+    lot (the teacher said "drink" 339x on island 37) and is usually right when he says one
+    back (35 of 45), but he rarely tries within the 3-tick window; only drink, full, sick
+    and change ever come up early in life. Tried a 16-tick window ("what just happened" =
+    the last ~4 hours). 240-day lives on islands 11/13/29/31/37/41, window 16 vs 3:
+      event words learned 10 vs 4   all words learned 73 vs 74
+      bad dreams 122 vs 105         biology avg ~62 vs ~66   physics avg ~71 vs ~69
+    More event words but no more words overall, and more bad dreams. Kept the 3-tick
+    window (language.EVENT_WINDOW).
