@@ -184,3 +184,69 @@ class ReedTests(unittest.TestCase):
             if layer["kind"] == "sheet":
                 break
         self.assertEqual(layer["kind"], "sheet")
+
+
+class SeedTests(unittest.TestCase):
+    """Plant biology (Nov 23): seeds in fruit, and what a seed needs to sprout."""
+
+    def _world(self, season):
+        from sim import engine
+        from sim.world import DAYS_PER_SEASON, TICKS_PER_DAY
+        w = engine.new_world(5, 48, "learning")
+        w.tick = season * DAYS_PER_SEASON * TICKS_PER_DAY + TICKS_PER_DAY // 2   # noon
+        w.weather = "clear"
+        return w
+
+    def _soil_tile(self, w):
+        from sim.world import SOIL, NO_PLANT
+        return next(i for i in range(len(w.ground)) if w.ground[i] == SOIL
+                    and w.plant[i] == NO_PLANT and w.height[i] < 0.4)
+
+    def _days(self, w, n):
+        import random
+        for _ in range(n):
+            w._seeds(random.Random(len(w.seeds) + n))
+
+    def test_rotted_fruit_leaves_its_seed(self):
+        from sim import items
+        w = self._world(0)
+        i = self._soil_tile(w)
+        f = items.fruit(w, True, 0.3)
+        f["age"] = 10 * items.ROT_TICKS
+        w.add_item(i, f)
+        w._items()
+        self.assertNotIn(f, w.items.get(i, []))
+        self.assertEqual(w.seeds[i][:2], [2, True])          # a bush seed, poisonous kind
+
+    def test_a_seed_needs_moisture_warmth_and_room(self):
+        from sim.world import BUSH
+        for season, moist, expect in ((1, True, True), (1, False, False), (3, True, False)):
+            w = self._world(season)
+            i = self._soil_tile(w)
+            w.dry[i] = 0.1 if moist else 0.9
+            w.seeds[i] = [BUSH, True, 0]
+            self._days(w, 20)
+            self.assertEqual(w.plant[i] == BUSH, expect, (season, moist))
+            if expect:
+                self.assertTrue(w.poison[i])                  # same kind as its parent
+                self.assertEqual(w.fruit[i], 0)
+
+    def test_a_seed_that_waits_too_long_dies(self):
+        from sim.world import BUSH, SEED_WAIT_DAYS
+        w = self._world(1)
+        i = self._soil_tile(w)
+        w.dry[i] = 0.9
+        w.seeds[i] = [BUSH, False, 0]
+        self._days(w, SEED_WAIT_DAYS + 2)
+        self.assertNotIn(i, w.seeds)
+
+
+class ReedFireTests(unittest.TestCase):
+    def test_a_reed_patch_can_burn(self):
+        from sim import engine
+        from sim.world import REED
+        w = engine.new_world(5, 48, "learning")
+        i = next(i for i in range(len(w.plant)) if w.plant[i] == REED)
+        w.dry[i] = 1.0
+        w.growth[i] = 1.0
+        self.assertTrue(w.ignite(i))

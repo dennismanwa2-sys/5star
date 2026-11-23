@@ -101,9 +101,11 @@ def settle(item):
 
 
 def fruit(world, poison, hue):
-    return make_item(world, "fruit", food=0.25, poison=1.0 if poison else 0.0,
+    item = make_item(world, "fruit", food=0.25, poison=1.0 if poison else 0.0,
                      length=0.1, hue=hue,
                      comp={"mist": 0.07, "ember": 0.02, "flare": 0.005, "grit": 0.005})
+    item["seed"] = 1          # hidden: a seed inside, of the bush it came from (same poison)
+    return item
 
 
 def grass_bundle(world, dry):

@@ -20,7 +20,7 @@ from sim import camera             # noqa: E402
 CELL = 14
 GROUND = [(20, 50, 120), (60, 110, 190), (80, 140, 210), (220, 200, 140),
           (110, 85, 50), (150, 85, 60), (128, 128, 128)]
-PLANT = [None, (120, 190, 80), (60, 150, 60), (30, 100, 40)]
+PLANT = [None, (120, 190, 80), (60, 150, 60), (30, 100, 40), (165, 180, 80)]
 NEEDS = ("hunger", "thirst", "warmth", "energy", "health")
 BAR = [(200, 160, 60), (80, 150, 230), (230, 90, 60), (160, 160, 230), (90, 200, 120)]
 
@@ -59,7 +59,7 @@ def draw(fr):
             if dug >= 5:
                 d.ellipse([x0 + 2, y0 + 2, x0 + CELL - 3, y0 + CELL - 3], outline=(40, 25, 10), width=2)
             if plant and PLANT[plant]:
-                s = 2 + plant * 2
+                s = 2 + min(plant, 3) * 2 if plant != 4 else 5
                 cx, cy = x0 + CELL // 2, y0 + CELL // 2
                 d.ellipse([cx - s, cy - s, cx + s, cy + s], fill=PLANT[plant])
                 if fruit:

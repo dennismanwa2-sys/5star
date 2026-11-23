@@ -38,7 +38,27 @@ PLANT_SIZE = (0.0, 0.2, 0.5, 1.0, 0.7)
 # Reeds (Nov 23, Dennis): tall stringy plants that live only on wet ground next to fresh
 # water; they sprout there and spread along the water by themselves.
 REEDS = True
-PLANT_FUEL = (0.0, 0.3, 0.6, 1.0)
+# Seeds (Nov 23, plant biology): every fruit holds a seed. When fallen fruit has rotted
+# away, its seed lies in the ground. It sprouts only on soil or clay (sand rarely) that
+# is moist, warm enough and has room and light (no plant already there); in winter it
+# waits. A seed that waits too long dies. The young bush is the same kind as its parent
+# (poisonous or not). Bushes drop a little fruit by themselves in autumn.
+SEEDS = True
+SEED_ROT_AWAY = 3          # fruit lying out this many rot-times is gone, leaving its seed
+SEED_WAIT_DAYS = 40        # outside winter, a seed lasts this long in the ground
+# Drought (Nov 23 fix): before, a plant on ground drier than 0.97 died at once (5% per
+# look), so a few dry days wiped out almost every bush and tree (386 -> 42 bushes in 30
+# days). Now a plant on very dry ground wilts (loses growth) and dies only when it has
+# none left; deep roots last longer (tree slowest), and ground next to fresh water dries
+# out half as fast.
+WILT = {1: 0.03, 2: 0.003, 3: 0.003, 4: 0.03}      # grass, bush, tree, reed: growth lost per look
+GENTLE_DROUGHT = True
+# Life spans and light (same fix): every plant can die of old age (chance per look, about
+# its life span on average), and a young tree can't take root where 3+ trees already
+# shade the spot. Ground next to fresh water never dries past 0.85 (water just below).
+LIFE_DAYS = {1: 90, 2: 360, 3: 720, 4: 180}       # grass, bush, tree, reed
+LOOKS_PER_DAY = 12                                # each tile is looked at ~12 times a day
+PLANT_FUEL = (0.0, 0.3, 0.6, 1.0, 0.4)
 
 DIRS8 = ((0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1))
 DIRS4 = ((0, -1), (1, 0), (0, 1), (-1, 0))
@@ -76,6 +96,7 @@ class World:
         self.books = {}                   # state of the two books (books.py)
         self.chem_firsts = []             # materials that have existed (chemistry.py)
         self.dug = {}                     # tile index -> how many times it was scooped
+        self.seeds = {}                   # tile index -> [plant kind, poison, days waited]
         self.winter_level = None          # training island only (sim/training.py)
         self.winter_fails = 0
         self.graduated = 0
@@ -279,6 +300,23 @@ class World:
                     world.set_plant(i, REED)
         return world
 
+    def _shade(self, i):
+        x, y = self.xy(i)
+        return sum(1 for dx, dy in DIRS8 if self.inside(x + dx, y + dy)
+                   and self.plant[self.idx(x + dx, y + dy)] == TREE)
+
+    def near_water(self, i):
+        """by_fresh_water, remembered for a day (water moves slowly)."""
+        day = self.tick // TICKS_PER_DAY
+        cache = getattr(self, "_near_cache", None)
+        if cache is None or cache[0] != day:
+            cache = (day, {})
+            self._near_cache = cache
+        v = cache[1].get(i)
+        if v is None:
+            v = cache[1][i] = self.by_fresh_water(i)
+        return v
+
     def by_fresh_water(self, i):
         x, y = self.xy(i)
         for dx, dy in DIRS8:
@@ -329,6 +367,8 @@ class World:
         self._fires(r)
         self._items()
         self._settle_ground()
+        if SEEDS and self.tick % TICKS_PER_DAY == TICKS_PER_DAY // 2:
+            self._seeds(r)
 
     def _weather(self):
         r = self.rng
@@ -357,31 +397,52 @@ class World:
             if wet:
                 self.dry[i] = clamp(self.dry[i] - 0.2)
             else:
-                self.dry[i] = clamp(self.dry[i] + dry_rate * 8)
-            if k == REED and not self.by_fresh_water(i):
+                near = GENTLE_DROUGHT and self.near_water(i)
+                self.dry[i] = clamp(self.dry[i] + dry_rate * (4 if near else 8), 0.0, 0.85 if near else 1.0)
+            if k == REED and not self.near_water(i):
                 self.plant[i] = NO_PLANT              # the water it lived by is gone
                 continue
             if k:
                 if self.season != 3 and self.dry[i] < 0.8:
                     self.growth[i] = clamp(self.growth[i] + 0.02)
-                if self.dry[i] > 0.97 and r.random() < 0.05:
+                if GENTLE_DROUGHT:
+                    if r.random() < 1 / (LIFE_DAYS[k] * LOOKS_PER_DAY):
+                        self.plant[i] = NO_PLANT              # old age
+                        self.growth[i] = 0.0
+                        continue
+                    if self.dry[i] > 0.9:
+                        self.growth[i] -= WILT[k]                 # wilting
+                        if self.growth[i] <= 0:
+                            self.plant[i] = NO_PLANT
+                            self.growth[i] = 0.0
+                            continue
+                elif self.dry[i] > 0.97 and r.random() < 0.05:
                     self.plant[i] = NO_PLANT
                     continue
                 if k == BUSH and self.season in (0, 1) and self.fruit[i] < 5 and r.random() < 0.05:
                     self.fruit[i] += 1
-                if k == TREE and r.random() < 0.01:
+                if SEEDS and k == BUSH and self.season == 2 and self.fruit[i] > 0 and r.random() < 0.006:
+                    x, y = self.xy(i)                   # ripe fruit falls next to the bush
+                    dx, dy = r.choice(DIRS8)
+                    if self.inside(x + dx, y + dy):
+                        self.fruit[i] -= 1
+                        hue = self.poison_hue if self.poison[i] else self.safe_hue
+                        self.add_item(self.idx(x + dx, y + dy), it.fruit(self, self.poison[i], hue))
+                if k == TREE and r.random() < (0.0015 if GENTLE_DROUGHT else 0.01):   # (more trees live now)
                     x, y = self.xy(i)
                     dx, dy = r.choice(DIRS8)
                     if self.inside(x + dx, y + dy):
                         self.add_item(self.idx(x + dx, y + dy), it.stick(self, self.dry[i]))
-                # spread
-                if r.random() < 0.03:
+                # spread (bushes only by the seeds in their fruit, when seeds are on)
+                if r.random() < 0.03 and not (SEEDS and k == BUSH):
                     x, y = self.xy(i)
                     dx, dy = r.choice(DIRS8)
                     if self.inside(x + dx, y + dy):
                         j = self.idx(x + dx, y + dy)
                         if self.plant[j] == NO_PLANT and self.ground[j] in (SOIL, CLAY, SAND):
                             child = k if (k == GRASS or r.random() < 0.2) else GRASS
+                            if child == TREE and GENTLE_DROUGHT and self._shade(j) >= 3:
+                                child = GRASS                 # too dark under the trees
                             if k == REED:
                                 if not self.by_fresh_water(j):
                                     continue
@@ -415,6 +476,32 @@ class World:
             else:
                 self.fires[i] = fuel
 
+    def _seeds(self, r):
+        """Once a day at noon: seeds in the ground sprout, wait, or die."""
+        for i, (kind, poison, waited) in list(self.seeds.items()):
+            if self.season == 3:
+                continue                                  # winter: they wait, asleep
+            ground_ok = self.ground[i] in (SOIL, CLAY) or (self.ground[i] == SAND and r.random() < 0.3)
+            moist = self.dry[i] < 0.5
+            warm = self.temperature(i) > 6
+            room = self.plant[i] == NO_PLANT and i not in self.fires
+            if ground_ok and moist and warm and room and r.random() < 0.3:
+                del self.seeds[i]
+                self.set_plant(i, kind)
+                self.fruit[i] = 0
+                self.growth[i] = 0.05
+                self.poison[i] = poison
+                if not any(e["kind"] == "first_sprout" for e in self.history):
+                    x, y = self.xy(i)
+                    self.log(f"Biology: the first seed sprouted, at ({x},{y}): a young bush grew "
+                             "where fallen fruit had rotted.", kind="first_sprout")
+                continue
+            waited += 1
+            if waited > SEED_WAIT_DAYS:
+                del self.seeds[i]                         # it waited too long and died
+            else:
+                self.seeds[i] = [kind, poison, waited]
+
     def _settle_ground(self):
         if self.dug and self.tick % (6 * TICKS_PER_DAY) == 0:
             for i in list(self.dug):
@@ -434,6 +521,13 @@ class World:
                 if item["food"] > 0:
                     item["age"] += 0.25 if air < COLD_STORE else 1   # the cold keeps food
                     it.ripen(item)
+                    if SEEDS and item.get("seed") and item["age"] > SEED_ROT_AWAY * it.ROT_TICKS \
+                            and item["lit"] <= 0 and item["heat"] < 60:
+                        # It has rotted away; the seed inside is left in the ground.
+                        self.remove_item(i, item)
+                        if self.ground[i] not in WATER and i not in self.seeds:
+                            self.seeds[i] = [BUSH, bool(item["poison"]), 0]
+                        continue
                 if soak:
                     chemistry.weather(item, wet)
                     if it.settle(item):
@@ -476,6 +570,7 @@ class World:
             "exams": self.exams, "footsteps": self.footsteps, "books": self.books,
             "chem_firsts": self.chem_firsts, "teacher": self.teacher, "glyphs": self.glyphs,
             "dug": {str(k): v for k, v in self.dug.items()},
+            "seeds": {str(k): v for k, v in self.seeds.items()},
             "winter_level": self.winter_level, "winter_fails": self.winter_fails,
             "graduated": self.graduated,
         }
@@ -501,6 +596,7 @@ class World:
         world.teacher = d.get("teacher", {})
         world.glyphs = d.get("glyphs", {})
         world.dug = {int(k): v for k, v in d.get("dug", {}).items()}
+        world.seeds = {int(k): v for k, v in d.get("seeds", {}).items()}
         world.winter_level = d.get("winter_level")
         world.winter_fails = d.get("winter_fails", 0)
         world.graduated = d.get("graduated", 0)
