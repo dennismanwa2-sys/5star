@@ -348,3 +348,16 @@ class WinterPhysicsTests(unittest.TestCase):
         for _ in range(60):
             w._freeze(i, False)
         self.assertNotIn(i, w.snow)
+
+
+class FrostWeatheringTests(unittest.TestCase):
+    def test_frost_breaks_stones_that_roll_downhill(self):
+        from sim import engine
+        from sim.world import ROCK
+        w = engine.new_world(11, 96, "learning")
+        rock = max((i for i, g in enumerate(w.ground) if g == ROCK), key=lambda i: w.height[i])
+        for _ in range(20):
+            w._frost_break(rock)
+        self.assertGreaterEqual(w.frost_stones, 1)
+        lying = [i for i, v in w.items.items() for x in v if x["kind"] == "stone"]
+        self.assertTrue(any(w.height[i] < w.height[rock] for i in lying))   # some rolled down

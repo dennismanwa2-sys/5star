@@ -65,6 +65,13 @@ WINTER_PHYSICS = True
 FREEZE_FRESH = 0.0
 FREEZE_SEA = -4.0
 WALK_ON_ICE = 0.6
+# Frost weathering (Nov 24, Dennis): water freezing in cracks breaks stones off bare rock in
+# freezing weather; a loose stone rolls downhill, and a river it reaches carries it
+# downstream (spark stones only where the rock gives sparks). This keeps bringing stones
+# down from the high rock to the low land and water where he lives.
+FROST_WEATHERING = True
+FROST_BREAK = 0.0003       # chance per look at a freezing bare-rock tile
+FROST_MAX = 600            # stones frost may make in a world (keeps it from filling up)
 DRINK_BLOCKED = 0.3
 # Life spans and light (same fix): every plant can die of old age (chance per look, about
 # its life span on average), and a young tree can't take root where 3+ trees already
@@ -333,6 +340,9 @@ class World:
             elif i in self.ice:
                 del self.ice[i]
             return
+        if FROST_WEATHERING and t < 0 and self.ground[i] == ROCK and self.rng.random() < FROST_BREAK \
+                and getattr(self, "frost_stones", 0) < FROST_MAX:
+            self._frost_break(i)
         sn = self.snow.get(i, 0.0)
         if wet and t < 0:
             sn = min(1.0, sn + 0.08)                      # it snows instead of raining
@@ -342,6 +352,32 @@ class World:
             self.snow[i] = sn
         elif i in self.snow:
             del self.snow[i]
+
+    def _frost_break(self, i):
+        """A stone breaks off rock i, rolls downhill and may be carried by a river."""
+        stone = it.stone(self, self.flint[i])
+        rolled = carried = 0
+        while rolled < 8 and carried < 30:
+            x, y = self.xy(i)
+            nbrs = [self.idx(x + dx, y + dy) for dx, dy in DIRS8 if self.inside(x + dx, y + dy)]
+            j = min(nbrs, key=lambda k: self.height[k])
+            if self.ground[i] == RIVER:              # the river carries it downstream
+                if self.ground[j] == OCEAN:
+                    return                           # lost to the sea
+                if self.ground[j] == LAKE or self.height[j] >= self.height[i]:
+                    break                            # the river slows: it settles here
+                i, carried = j, carried + 1
+                stone["sharp"] *= 0.9                # water rounds it off
+                continue
+            if self.height[j] >= self.height[i] - 0.004 or self.ground[j] in (OCEAN, LAKE):
+                break                                # flat enough: it stops rolling
+            i, rolled = j, rolled + 1
+        self.add_item(i, stone)
+        self.frost_stones = getattr(self, "frost_stones", 0) + 1
+        if self.frost_stones == 1:
+            x, y = self.xy(i)
+            self.log(f"Frost broke the first stone off the rock; it came to rest at ({x},{y}).",
+                     kind="frost")
 
     def _shade(self, i):
         x, y = self.xy(i)
@@ -631,6 +667,7 @@ class World:
             "animal_log": getattr(self, "animal_log", []),
             "animal_deaths": getattr(self, "animal_deaths", {}),
             "carrion": {str(k): v for k, v in getattr(self, "carrion", {}).items()},
+            "frost_stones": getattr(self, "frost_stones", 0),
             "snow": {str(k): round(v, 3) for k, v in self.snow.items()},
             "winter_level": self.winter_level, "winter_fails": self.winter_fails,
             "graduated": self.graduated,
@@ -665,6 +702,7 @@ class World:
         world.animal_log = d.get("animal_log", [])
         world.animal_deaths = d.get("animal_deaths", {})
         world.carrion = {int(k): v for k, v in d.get("carrion", {}).items()}
+        world.frost_stones = d.get("frost_stones", 0)
         animals.reindex(world)
         world.snow = {int(k): v for k, v in d.get("snow", {}).items()}
         world.winter_level = d.get("winter_level")
