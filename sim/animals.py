@@ -42,6 +42,9 @@ COVER = 0.3                # catch chance x this when the grazer stands among bu
 CATCH_BASE = 0.12          # how often a hunt at close range succeeds (before speed/wariness)
 HUNT_BELOW = 0.6           # hunters hunt when their energy is below this
 # (Tuned Nov 24, HISTORY 76: territory + cover + these keep all three kinds alive in waves.)
+HUNTERS_FISH = True        # a hungry hunter with no grazer in sight fishes at the water's edge
+SEEK_MATES = True          # in spring/summer a well-fed hunter heads for the nearest other hunter
+MATE_SEARCH = 20           # ...if one is within this many tiles
 CARRION_DAYS = 10          # a body that died of hunger or age lies this long for scavengers
 SEE = {"grazer": 5, "hunter": 10, "fish": 2}
 MUTATE = 0.06
@@ -315,6 +318,28 @@ def _hunter(world, a, moves):
                 return
             for _ in range(moves):
                 _toward(world, a, g.x, g.y)
+            return
+        if HUNTERS_FISH:
+            fish = _near(world, a, ("fish",), 1)
+            if fish:
+                if r.random() < 0.08:
+                    f = r.choice(fish)
+                    _die(world, f, "caught")
+                    a.energy = min(1.0, a.energy + 0.25 * f.genes["size"])
+                return
+            if a.energy < 0.35:                           # hungry: go to the water
+                water = [(a.x + dx, a.y + dy) for dx in range(-4, 5) for dy in range(-4, 5)
+                         if world.inside(a.x + dx, a.y + dy)
+                         and world.ground[world.idx(a.x + dx, a.y + dy)] in (LAKE, RIVER)]
+                if water:
+                    _toward(world, a, *min(water, key=lambda p: _dist(a, *p)))
+                    return
+    if (SEEK_MATES and world.season in (0, 1) and a.energy > 0.7
+            and a.age >= ADULT_DAYS["hunter"] * TICKS_PER_DAY):
+        others = _near(world, a, ("hunter",), MATE_SEARCH)
+        if others and min(_dist(o, a.x, a.y) for o in others) > MATE_RANGE["hunter"]:
+            o = min(others, key=lambda o: _dist(o, a.x, a.y))
+            _toward(world, a, o.x, o.y)
             return
     _wander(world, a)
 
