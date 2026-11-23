@@ -95,6 +95,7 @@ def spawn_founder(world, name="Adam", brain_kind="learning"):
 # ---------------- senses ----------------
 GROUND_WET_SENSE = True   # Nov 23: he can see how wet the ground under him is
 from . import world as world_mod  # noqa: E402  (switches like WINTER_PHYSICS)
+from . import animals  # noqa: E402
 
 
 def reach(world, bot):
@@ -118,6 +119,8 @@ def reach(world, bot):
         for other in world.bots:
             if other is not bot and other.alive and (other.x, other.y) == (x, y):
                 out.append(("bot", i, other))
+        for creature in animals.at(world, i):              # animals are creatures too
+            out.append(("bot", i, creature))
     return out
 
 
@@ -143,7 +146,10 @@ def _thing_features(world, kind, i, thing):
     if kind == "item":
         return it.visible(thing)
     if kind == "bot":
-        return [thing.health, 1.0 if thing.is_main else 0.0]
+        g = getattr(thing, "genes", None)
+        if g is not None:                                  # an animal: its size and colour
+            return [thing.health, 0.0, min(1.0, g["size"] / 2), g["hue"], 1.0 if thing.angry else 0.0]
+        return [thing.health, 1.0 if thing.is_main else 0.0, 0.5, 0.0, 0.0]
     if kind == "ground":
         return (list(GROUND_LOOK[world.ground[i]]) + [min(1.0, world.dug.get(i, 0) / HOLLOW_AT)]
                 + ([1 - world.dry[i]] if GROUND_WET_SENSE else [])    # wet ground looks darker
@@ -175,7 +181,7 @@ def observe(world, bot, view_radius=7):
                          "plant": PLANT_SIZE[world.plant[i]],
                          "fire": 1.0 if i in world.fires else 0.0,
                          "flash": 1.0 if i in world.flashes else 0.0,
-                         "bot": 1.0 if any(o is not bot and o.alive and o.x == x and o.y == y
+                         "bot": 1.0 if animals.at(world, i) or any(o is not bot and o.alive and o.x == x and o.y == y
                                            for o in world.bots) else 0.0,
                          "things": len(world.items.get(i, []))})
     return {
@@ -280,6 +286,11 @@ def apply_action(world, bot, action):
         elif kind == "fire":
             bot.health -= 0.05
             first(world, bot, "burned", "touched fire and got burned.")
+        elif kind == "bot" and getattr(thing, "kind", None) == "fish":
+            caught = animals.grab_fish(world, bot, thing)
+            if caught is not None:
+                bot.hands[h] = caught
+                first(world, bot, "caught_fish", "caught a fish with his hands.")
         elif kind == "ground" and world_mod.WINTER_PHYSICS and world.snow.get(i, 0) >= 0.3:
             bot.hands[h] = it.snow_handful(world)          # a handful of snow, not ground
             world.snow[i] -= 0.3
@@ -460,6 +471,8 @@ def _hit(world, bot, things, h, t):
         if tool is not None:
             dmg += 0.1 * tool["hard"] + 0.15 * tool["sharp"] + 0.05 * tool["length"]
         thing.health -= dmg
+        if getattr(thing, "genes", None) is not None:      # an animal: it remembers who hit it
+            thing.hit_by, thing.angry = bot.id, 40
         first(world, bot, "hit_bot", f"hit {thing.name}.")
 
 
@@ -534,7 +547,7 @@ def update_body(world, bot, action_name):
     rate = 0.03
     w = getattr(bot, "worn", None)
     if w is not None and target < bot.warmth and w["hard"] < 0.5:
-        keep = 0.5 - 0.06 * min(w.get("woven", 0), it.CLOTH_AT)   # twisted strands hold more in
+        keep = w.get("keep") or 0.5 - 0.06 * min(w.get("woven", 0), it.CLOTH_AT)   # twisted strands / hides hold more in
         rate *= keep if w["dry"] > 0.5 else keep + 0.25       # something soft worn keeps warmth in
     bot.warmth += (target - bot.warmth) * rate
     if world.idx(bot.x, bot.y) in world.fires:

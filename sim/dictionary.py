@@ -96,8 +96,8 @@ def look_up(world, bot):
     from .learning import _thing_desc
     now = brain.steps
     for kind, i, thing in reach(world, bot):
-        if kind in ("bot", "ground"):
-            continue
+        if kind == "ground" or (kind == "bot" and not hasattr(thing, "genes")):
+            continue                                   # (animals get names; people don't here)
         word = language.true_name(world, (kind, i, thing))
         if not word or not brain.dictionary.due(word, now):
             continue

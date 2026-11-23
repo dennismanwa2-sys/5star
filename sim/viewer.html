@@ -96,6 +96,12 @@ function draw() {
     ctx.beginPath(); ctx.arc(x + S / 2, y + S / 2, r * (0.5 + growth / 2), 0, 7); ctx.fill();
     if (fruit > 0) { ctx.fillStyle = "#e0c341"; ctx.fillRect(x + S - 3, y + 1, 2, 2); }
   }
+  const ANIMAL_COLORS = {grazer: "#b07a3c", hunter: "#4a3a3a", fish: "#d8e8f0"};
+  for (const [ax, ay, akind] of (state.animals || [])) {      // animals (Nov 24)
+    ctx.fillStyle = ANIMAL_COLORS[akind] || "#999";
+    ctx.beginPath(); ctx.arc(ax * S + S / 2, ay * S + S / 2, akind === "fish" ? 1.4 : 2.2, 0, 7); ctx.fill();
+  }
+
   ctx.fillStyle = "#cfcfcf";
   for (const i of state.items) ctx.fillRect((i % W) * S + 1, Math.floor(i / W) * S + S - 3, 2, 2);
   // Day and night: dusk and dawn warm, night blue; firelight glows through the dark.

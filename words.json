@@ -36,7 +36,13 @@
     "charred reed": "char",
     "charred bundle": "char",
     "ice": "ice",
-    "snow": "snow"
+    "snow": "snow",
+    "grazer": "deer",
+    "hunter": "wolf",
+    "fish": "fish",
+    "meat": "meat",
+    "hide": "hide",
+    "cooked meat": "food"
   },
   "events": {
     "flash": "spark",

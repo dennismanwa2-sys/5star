@@ -575,6 +575,10 @@ class World:
                         if self.ground[i] not in WATER and i not in self.seeds:
                             self.seeds[i] = [BUSH, bool(item["poison"]), 0]
                         continue
+                    if item["was"] in ("meat", "fish") and item["age"] > SEED_ROT_AWAY * it.ROT_TICKS \
+                            and item["lit"] <= 0 and item["heat"] < 60:
+                        self.remove_item(i, item)          # rotted away
+                        continue
                 if soak:
                     chemistry.weather(item, wet)
                     if it.settle(item):
@@ -623,6 +627,10 @@ class World:
             "dug": {str(k): v for k, v in self.dug.items()},
             "seeds": {str(k): v for k, v in self.seeds.items()},
             "ice": {str(k): round(v, 3) for k, v in self.ice.items()},
+            "animals": [a.to_dict() for a in getattr(self, "animals", []) if a.alive],
+            "animal_log": getattr(self, "animal_log", []),
+            "animal_deaths": getattr(self, "animal_deaths", {}),
+            "carrion": {str(k): v for k, v in getattr(self, "carrion", {}).items()},
             "snow": {str(k): round(v, 3) for k, v in self.snow.items()},
             "winter_level": self.winter_level, "winter_fails": self.winter_fails,
             "graduated": self.graduated,
@@ -652,6 +660,12 @@ class World:
         world.dug = {int(k): v for k, v in d.get("dug", {}).items()}
         world.seeds = {int(k): v for k, v in d.get("seeds", {}).items()}
         world.ice = {int(k): v for k, v in d.get("ice", {}).items()}
+        from . import animals
+        world.animals = [animals.Animal.from_dict(a) for a in d.get("animals", [])]
+        world.animal_log = d.get("animal_log", [])
+        world.animal_deaths = d.get("animal_deaths", {})
+        world.carrion = {int(k): v for k, v in d.get("carrion", {}).items()}
+        animals.reindex(world)
         world.snow = {int(k): v for k, v in d.get("snow", {}).items()}
         world.winter_level = d.get("winter_level")
         world.winter_fails = d.get("winter_fails", 0)

@@ -103,6 +103,28 @@ def settle(item):
 MELT = {"ice": 0.01, "snow": 0.04}      # chance per tick of melting away above 0
 
 
+# From animals (Nov 24, sim/animals.py)
+def meat(world, size):
+    """Meat from a creature: filling; raw, it carries something that makes you sick
+    (hidden 'poison'), which heat breaks down like fruit poison."""
+    return make_item(world, "meat", food=0.35 * size, poison=1.0, length=0.25, hue=0.98,
+                     comp={"mist": 0.1, "ember": 0.04, "flare": 0.01, "grit": 0.01})
+
+
+def hide(world, size, hue):
+    """A creature's hide: soft, keeps warmth in when worn (hidden 'keep')."""
+    item = make_item(world, "hide", hard=0.05, length=0.6 * size, hue=hue,
+                     comp={"ember": 0.05, "flare": 0.01, "mist": 0.02, "grit": 0.01})
+    item["keep"] = 0.25
+    return item
+
+
+def fish(world, size, hue):
+    """A fish taken out of the water: food (safe raw)."""
+    return make_item(world, "fish", food=0.2 * size, length=0.3, hue=hue,
+                     comp={"mist": 0.08, "ember": 0.02, "flare": 0.005, "grit": 0.005})
+
+
 def ice_piece(world):
     """A piece of ice broken off frozen water: hard, cold, clear."""
     return make_item(world, "ice", hard=0.6, length=0.2, hue=0.55, heat=-3.0,

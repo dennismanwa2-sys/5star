@@ -69,6 +69,7 @@ class Viewer:
             "fires": list(w.fires), "items": [i for i, v in w.items.items() if v],
             "snow": {i: round(v, 2) for i, v in getattr(w, "snow", {}).items()},
             "ice": {i: round(v, 2) for i, v in getattr(w, "ice", {}).items()},
+            "animals": [[a.x, a.y, a.kind] for a in getattr(w, "animals", []) if a.alive],
             "bots": [{"id": b.id, "name": b.name, "x": b.x, "y": b.y,
                       "alive": b.alive, "main": b.is_main, "life": b.life,
                       "brain": b.brain_kind} for b in w.bots],
