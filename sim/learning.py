@@ -86,7 +86,8 @@ TICKS_PER_DAY = 96
 #    whose thing helped that need before (his own dictionary notes) comes to mind, and the
 #    places he saw that thing pull at him a little. Words he hardly knows don't come to
 #    mind; saying and hearing a word keeps it strong.
-WORD_REASONS = True
+# Off (HISTORY 70): on 6 islands he asked 73% more but learned fewer words (50 vs 55).
+WORD_REASONS = False
 PRAISE_JOY = 1.0
 WORD_RECALL_STRENGTH = 0.4
 BLOCKS = {"move": MOVE, "rest": 1, "drop": DESC, "combine": 2 * ITEM,

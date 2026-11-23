@@ -651,3 +651,15 @@ Each entry: what Dennis asked → what was answered and why.
       no slow memory/pictures biology 50 / 49 / 54 / 51  physics 75 / 59 / 56 / 82   dreams 78
     Kept everything on. Physics averages lower with everything on (60 vs 68-69) but swings
     50-82 between islands in every version; to watch.
+
+70. Reasons to learn words (Nov 23, Dennis: "persuade him to start learning words").
+    Built: (1) the teacher's praise after a correct word feels a little good; (2) a word he
+    knows well whose thing helped a pressing need (his own dictionary notes) comes to mind
+    and the places he saw that thing pull at him. 240-day lives on islands 11/13/29/31/37/41,
+    with vs without (totals):
+      words learned   50 vs 55      words said    4,265 vs 4,490
+      asked "what's that?"  531 vs 307 (+73%)     bad dreams  108 vs 110
+      biology avg ~60 vs ~65.5      physics avg ~59 vs ~58.5
+    The recall pull acted for only 2-3 words per island. He asks more but doesn't learn
+    more. Off (learning.WORD_REASONS = False), code kept. Next: find out why ~700 words
+    said per life give only ~8 learned (what he says them at).
