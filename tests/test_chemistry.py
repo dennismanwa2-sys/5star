@@ -96,3 +96,91 @@ class ChemistryTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReedTests(unittest.TestCase):
+    """Reeds (Nov 23): each step is reachable by general world rules alone."""
+
+    def _world(self):
+        from sim import engine
+        return engine.new_world(5, 48, "learning")
+
+    def test_reeds_grow_only_by_fresh_water(self):
+        from sim.world import REED
+        w = self._world()
+        reeds = [i for i in range(len(w.plant)) if w.plant[i] == REED]
+        self.assertTrue(reeds)
+        self.assertTrue(all(w.by_fresh_water(i) for i in reeds))
+
+    def _bot_with(self, w, a, b):
+        bot = w.bots[0]
+        bot.hands = [a, b]
+        return bot
+
+    def test_pounding_twisting_and_wearing(self):
+        from sim import items
+        from sim.bots import apply_action
+        w = self._world()
+        stone = items.stone(w, False)
+        fibres = []
+        for _ in range(4):
+            reed = items.reed(w, 1.0)
+            bot = self._bot_with(w, stone, reed)
+            for _ in range(40):                       # pound it until the strands come loose
+                apply_action(w, bot, ("hit", 0, 1))
+                if reed.get("split"):
+                    break
+            self.assertEqual(reed["kind"], "fibre")
+            fibres.append(reed)
+        bot = self._bot_with(w, fibres[0], fibres[1])
+        apply_action(w, bot, ("combine",))
+        cord = bot.hands[0]
+        self.assertEqual(cord["kind"], "cord")
+        bot.hands = [cord, fibres[2]]
+        apply_action(w, bot, ("combine",))
+        bot.hands = [bot.hands[0], fibres[3]]
+        apply_action(w, bot, ("combine",))
+        cloth = bot.hands[0]
+        self.assertEqual(cloth["kind"], "cloth")
+        self.assertTrue(any("the first cloth" in e["text"] for e in w.history))
+
+    def test_worn_cloth_keeps_more_warmth_than_a_grass_bundle(self):
+        from sim import items
+        from sim.bots import update_body
+        w = self._world()
+        w.tick = 3 * 30 * 96 + 2 * 4                 # a winter night
+        cloth = items.reed(w, 1.0)
+        cloth.update(split=1, woven=4, kind="cloth")
+        losses = []
+        for worn in (None, items.grass_bundle(w, 1.0), cloth):
+            bot = w.bots[0]
+            bot.worn, bot.warmth, bot.alive = worn, 0.8, True
+            update_body(w, bot, "rest")
+            losses.append(0.8 - bot.warmth)
+        self.assertGreater(losses[0], losses[1])
+        self.assertGreater(losses[1], losses[2])
+
+    def test_wet_reeds_pounded_together_dry_into_a_sheet(self):
+        from sim import items
+        from sim.bots import apply_action
+        w = self._world()
+        a, b = items.reed(w, 0.0), items.reed(w, 0.0)    # fresh green, wet stems
+        bot = self._bot_with(w, a, b)
+        apply_action(w, bot, ("combine",))
+        layer = bot.hands[0]
+        bot.hands[1] = items.stone(w, False)
+        for _ in range(40):
+            apply_action(w, bot, ("hit", 1, 0))
+            if layer.get("pressed"):
+                break
+        self.assertEqual(layer["kind"], "pressed reeds")
+        w.weather = "clear"
+        i = w.idx(bot.x, bot.y)
+        bot.hands[0] = None
+        w.add_item(i, layer)
+        for t in range(24 * 40):
+            w.tick = t
+            w._items()
+            if layer["kind"] == "sheet":
+                break
+        self.assertEqual(layer["kind"], "sheet")

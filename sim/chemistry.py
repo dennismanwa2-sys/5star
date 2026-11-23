@@ -198,5 +198,6 @@ def weather(item, wet):
     if wet:
         c["mist"] = min(0.3 * w, c.get("mist", 0) + 0.02 * w)
     elif c.get("mist", 0) > 0:
-        c["mist"] = max(0.0, c["mist"] - 0.005 * w)
+        flat = 12 if item.get("flat") else 1          # thin flat things dry much faster
+        c["mist"] = max(0.0, c["mist"] - 0.005 * w * flat)
     derive(item, full=item.get("was") in ("clay", "dried clay"))

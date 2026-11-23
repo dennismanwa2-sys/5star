@@ -32,9 +32,12 @@ GROUND_LOOK = {
 }
 
 # Plant types
-NO_PLANT, GRASS, BUSH, TREE = range(4)
-PLANT_NAMES = ("none", "grass", "bush", "tree")
-PLANT_SIZE = (0.0, 0.2, 0.5, 1.0)
+NO_PLANT, GRASS, BUSH, TREE, REED = range(5)
+PLANT_NAMES = ("none", "grass", "bush", "tree", "reed")
+PLANT_SIZE = (0.0, 0.2, 0.5, 1.0, 0.7)
+# Reeds (Nov 23, Dennis): tall stringy plants that live only on wet ground next to fresh
+# water; they sprout there and spread along the water by themselves.
+REEDS = True
 PLANT_FUEL = (0.0, 0.3, 0.6, 1.0)
 
 DIRS8 = ((0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1))
@@ -110,6 +113,19 @@ class World:
 
     def log(self, text, who=None, kind="event"):
         self.history.append({"tick": self.tick, "who": who, "kind": kind, "text": text})
+
+    def first_made(self, item, how, who=None):
+        """The first fibre, cord, cloth or sheet ever made goes in the history log (as a
+        new material, like the chemistry firsts)."""
+        seen = getattr(self, "chem_firsts", None)
+        if seen is None or item["kind"] in seen:
+            return
+        seen.append(item["kind"])
+        who = who if who is not None else item.get("maker")
+        name = next((b.name for b in self.bots if b.id == who), None)
+        by = f", by {name}" if name else ""
+        self.log(f"Craft: the first {item['kind']} in this world formed (from {how}{by}).",
+                 who=who, kind="chemistry")
 
     # ---------- time ----------
     @property
@@ -257,7 +273,18 @@ class World:
                     world.set_plant(i, GRASS)
             elif g == SAND and r.random() < 0.1:
                 world.set_plant(i, GRASS)
+        if REEDS:
+            for i in range(w * h):
+                if world.ground[i] in (SOIL, CLAY, SAND) and world.by_fresh_water(i) and r.random() < 0.4:
+                    world.set_plant(i, REED)
         return world
+
+    def by_fresh_water(self, i):
+        x, y = self.xy(i)
+        for dx, dy in DIRS8:
+            if self.inside(x + dx, y + dy) and self.ground[self.idx(x + dx, y + dy)] in FRESH:
+                return True
+        return False
 
     # ---------- things on tiles ----------
     def set_plant(self, i, kind):
@@ -331,6 +358,9 @@ class World:
                 self.dry[i] = clamp(self.dry[i] - 0.2)
             else:
                 self.dry[i] = clamp(self.dry[i] + dry_rate * 8)
+            if k == REED and not self.by_fresh_water(i):
+                self.plant[i] = NO_PLANT              # the water it lived by is gone
+                continue
             if k:
                 if self.season != 3 and self.dry[i] < 0.8:
                     self.growth[i] = clamp(self.growth[i] + 0.02)
@@ -352,12 +382,16 @@ class World:
                         j = self.idx(x + dx, y + dy)
                         if self.plant[j] == NO_PLANT and self.ground[j] in (SOIL, CLAY, SAND):
                             child = k if (k == GRASS or r.random() < 0.2) else GRASS
+                            if k == REED:
+                                if not self.by_fresh_water(j):
+                                    continue
+                                child = REED
                             self.set_plant(j, child)
                             self.growth[j] = 0.1
                             if child == BUSH:
                                 self.poison[j] = self.poison[i]
             elif self.ground[i] in (SOIL, CLAY) and r.random() < 0.002:
-                self.set_plant(i, GRASS)
+                self.set_plant(i, REED if REEDS and self.by_fresh_water(i) else GRASS)
                 self.growth[i] = 0.1
 
     def _fires(self, r):
@@ -402,8 +436,10 @@ class World:
                     it.ripen(item)
                 if soak:
                     chemistry.weather(item, wet)
+                    if it.settle(item):
+                        self.first_made(item, "dried pressed reeds")
                     # Dead plant stuff lying around slowly rots away (about 2 months).
-                    if (item["was"] in ("stick", "grass") and item["lit"] <= 0 and item["heat"] < 60
+                    if (item["was"] in ("stick", "grass", "reed") and item["lit"] <= 0 and item["heat"] < 60
                             and r.random() < 1 / 240):     # (burning or hot things don't rot)
                         self.remove_item(i, item)
                         continue

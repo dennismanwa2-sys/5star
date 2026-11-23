@@ -53,6 +53,53 @@ def stick(world, dry):
                            "mist": 0.01 + 0.07 * (1 - dry)})
 
 
+def reed(world, dry):
+    """A reed stem: long, light, soft, full of lengthwise strands (hidden: "strands")."""
+    item = make_item(world, "reed", hard=0.15, length=1.2, hue=0.22,
+                     comp={"flare": 0.03, "ember": 0.03, "grit": 0.004,
+                           "mist": 0.008 + 0.06 * (1 - dry)})
+    item["strands"] = 1.0
+    return item
+
+
+# Reeds (Nov 23, Dennis): general rules for stringy things, no recipes.
+#  - Pounded with something hard, a stringy thing splits into loose strands (fibre).
+#  - Two loose-strand things held together twist into one; the more strands twisted
+#    together, the wider and flatter it gets (cord, then cloth). Worn, it holds warmth in.
+#  - Wet stringy stems pounded while held together as a layer mat into one flat piece;
+#    when that dries it stays a thin, pale, flat sheet.
+CLOTH_AT = 4        # strands twisted together before it lies flat like cloth
+
+
+def split(item):
+    item["split"] = 1
+    item["hard"] = 0.05
+    item["length"] = max(0.5, item["length"] * 0.8)
+    item["hue"] = (item["hue"] - 0.04) % 1.0             # paler, yellower
+    item["woven"] = max(1, item.get("woven", 0))
+    item["kind"] = item["was"] = "fibre"
+
+
+def press(item):
+    item["pressed"] = 1
+    item["flat"] = 1
+    item["hard"] = 0.1
+    item["length"] = 0.45
+    item["kind"] = item["was"] = "pressed reeds"
+    item.pop("parts", None)
+
+
+def settle(item):
+    """A pressed wet layer that has dried stays a sheet. Returns True when it just did."""
+    if item.get("pressed") == 1 and item["dry"] > 0.8:
+        item["pressed"] = 2
+        item["hard"] = 0.15
+        item["hue"] = 0.13
+        item["kind"] = item["was"] = "sheet"
+        return True
+    return False
+
+
 def fruit(world, poison, hue):
     return make_item(world, "fruit", food=0.25, poison=1.0 if poison else 0.0,
                      length=0.1, hue=hue,
@@ -91,6 +138,18 @@ def combined(world, a, b):
                      food=a["food"] + b["food"], poison=max(a["poison"], b["poison"]),
                      heat=(a["heat"] * wa + b["heat"] * wb) / (wa + wb),
                      parts=[a, b])
+    if a.get("split") and b.get("split"):
+        # Loose strands held together twist into one piece.
+        n = a.get("woven", 1) + b.get("woven", 1)
+        item.pop("parts", None)
+        item.update(strands=1.0, split=1, woven=n, hard=0.05)
+        if n >= CLOTH_AT:
+            item["length"] = 0.6                          # it lies flat and wide
+            item["kind"] = item["was"] = "cloth"
+        else:
+            item["kind"] = item["was"] = "cord"
+    elif a.get("strands", 0) > 0.5 and b.get("strands", 0) > 0.5 and not (a.get("split") or b.get("split")):
+        item.update(layer=1, strands=1.0)                 # stems lying side by side
     return item
 
 

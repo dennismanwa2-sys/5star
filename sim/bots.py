@@ -18,7 +18,7 @@ from . import language
 from .dreams import dream_senses
 from .world import (DIRS8, FRESH, GROUND_LOOK, WAVES, HOLLOW_AT, HOLLOW_WARMTH, GROUND_NAMES, PLANT_SIZE, TICKS_PER_DAY,
                     SOIL, CLAY, SAND,
-                    WATER, BUSH, GRASS, TREE, NO_PLANT, RIVER, clamp)
+                    WATER, BUSH, GRASS, TREE, REED, NO_PLANT, RIVER, clamp)
 
 ACTIONS = ("move", "grab", "drop", "hit", "combine", "eat", "rest", "say", "ask", "wear")
 DIGGABLE = (SOIL, CLAY, SAND)      # ground he can scoop a handful of
@@ -262,6 +262,11 @@ def apply_action(world, bot, action):
                     world.plant[i] = NO_PLANT
             elif p == TREE and r.random() < 0.1:
                 bot.hands[h] = it.stick(world, world.dry[i])
+            elif p == REED:
+                bot.hands[h] = it.reed(world, world.dry[i])
+                world.growth[i] -= 0.25
+                if world.growth[i] <= 0:
+                    world.plant[i] = NO_PLANT
         elif kind == "fire":
             bot.health -= 0.05
             first(world, bot, "burned", "touched fire and got burned.")
@@ -296,6 +301,10 @@ def apply_action(world, bot, action):
         if a and b:
             bot.hands = [it.combined(world, a, b), None]
             first(world, bot, "combined", "held two things together as one.")
+            made = bot.hands[0]
+            if made["kind"] in ("cord", "cloth"):
+                made["maker"] = bot.id
+                world.first_made(made, "fibres twisted together", who=bot.id)
 
     elif name == "eat":
         _eat(world, bot, things, action[1])
@@ -327,6 +336,24 @@ def apply_action(world, bot, action):
             if (other is not bot and other.alive and hasattr(other.brain, "hear")
                     and max(abs(other.x - bot.x), abs(other.y - bot.y)) <= language.HEAR_RANGE):
                 other.brain.hear(bot.name, word)
+
+
+def _pound(world, bot, tool, thing):
+    """Something hard pounding a stringy thing: wet stems lying side by side mat into one
+    flat layer; otherwise the strands come loose (fibre)."""
+    if tool is None or tool["hard"] < 0.5 or thing.get("strands", 0) <= 0.5 or thing.get("split") \
+            or thing.get("pressed"):
+        return
+    if world.rng.random() > 0.5:
+        return
+    if thing.get("layer") and thing["dry"] < 0.5:
+        it.press(thing)
+        thing["maker"] = bot.id
+        world.first_made(thing, "wet reeds pounded together", who=bot.id)
+    else:
+        it.split(thing)
+        thing["maker"] = bot.id
+        world.first_made(thing, "a reed pounded with something hard", who=bot.id)
 
 
 def _strike(world, bot, a, b, tile):
@@ -375,6 +402,7 @@ def _hit(world, bot, things, h, t):
         other = tgt[2]
         if tgt[1] == h or tool is None or other is None:
             return
+        _pound(world, bot, tool, other)
         _strike(world, bot, tool, other, here)
         return
     kind, i, thing = tgt
@@ -382,6 +410,7 @@ def _hit(world, bot, things, h, t):
         if tool is None:
             bot.health -= 0.005 * thing["hard"]
             return
+        _pound(world, bot, tool, thing)
         _strike(world, bot, tool, thing, i)
     elif kind == "plant":
         p = world.plant[i]
@@ -473,7 +502,8 @@ def update_body(world, bot, action_name):
     rate = 0.03
     w = getattr(bot, "worn", None)
     if w is not None and target < bot.warmth and w["hard"] < 0.5:
-        rate *= 0.5 if w["dry"] > 0.5 else 0.75       # something soft worn keeps warmth in
+        keep = 0.5 - 0.06 * min(w.get("woven", 0), it.CLOTH_AT)   # twisted strands hold more in
+        rate *= keep if w["dry"] > 0.5 else keep + 0.25       # something soft worn keeps warmth in
     bot.warmth += (target - bot.warmth) * rate
     if world.idx(bot.x, bot.y) in world.fires:
         bot.health -= 0.05

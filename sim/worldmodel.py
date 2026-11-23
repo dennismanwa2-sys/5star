@@ -139,7 +139,7 @@ def describe(kind, f):
         return " ".join(words) + " thing"
     if kind == "plant":
         size = f[0]
-        name = "grass" if size < 0.3 else "bush" if size < 0.8 else "tree"
+        name = "grass" if size < 0.3 else "bush" if size < 0.6 else "reed" if size < 0.8 else "tree"
         if f[3] > 0:
             return f"{name} with {COLOURS[int(f[4] * 8) % 8]} fruit"
         return name

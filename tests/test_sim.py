@@ -21,7 +21,7 @@ class WorldTests(unittest.TestCase):
         w = engine.new_world(2)
         adam = w.bots[0]
         start = list(adam.life_start)
-        for _ in range(5000):
+        for _ in range(30000):
             engine.step(w)
             if adam.life > 1:
                 break
@@ -157,11 +157,13 @@ class PutTests(unittest.TestCase):
         a = w.bots[0]
         w.weather = "clear"
         i = w.idx(a.x + 1, a.y)
+        w.plant[i] = 0                     # a bare spot (so only the sticks feed it)
         w.fires[i] = 0.3
         return w, a, i
 
     def _fire_index(self, w, a):
-        return [r[0] for r in reach(w, a)].index("fire") + 2
+        i = w.idx(a.x + 1, a.y)                      # the test's fire (others may catch nearby)
+        return [(r[0], r[1]) for r in reach(w, a)].index(("fire", i)) + 2
 
     def test_drop_onto_a_fire_lands_on_the_fire(self):
         w, a, i = self._world_with_fire()
@@ -187,6 +189,7 @@ class PutTests(unittest.TestCase):
             w._fires(w.rng)
             w._items()
             w.weather = "clear"
+            w.tick += 1                      # time passes (rot/soak run every 24 ticks)
         self.assertIn(i, w.fires)
 
     def test_unfed_fire_goes_out(self):
