@@ -37,6 +37,8 @@ BURN_DAYS = {"grazer": 6, "hunter": 16, "fish": 40}  # days from full to empty, 
 WINTER_BURN = {"grazer": 1.2, "hunter": 0.6, "fish": 0.5}   # hunters and fish slow down in the cold
 MATE_RANGE = {"grazer": 2, "hunter": 8, "fish": 0}         # how far they find a mate
 CROWD = {"grazer": 4, "hunter": 2, "fish": 2}   # no breeding with this many of its kind close by
+CROWD_RANGE = {"grazer": 3, "hunter": 3, "fish": 3}   # ...within this many tiles (hunters: territory)
+COVER = 1.0                # catch chance x this when the grazer stands among bushes or trees
 CATCH_BASE = 0.35          # how often a hunt at close range succeeds (before speed/wariness)
 HUNT_BELOW = 0.75          # hunters hunt when their energy is below this
 CARRION_DAYS = 10          # a body that died of hunger or age lies this long for scavengers
@@ -304,7 +306,9 @@ def _hunter(world, a, moves):
             g = min(prey, key=lambda p: _dist(p, a.x, a.y))
             if _dist(g, a.x, a.y) <= 1:
                 chance = CATCH_BASE + 0.5 * (a.genes["speed"] - g.genes["speed"]) + 0.3 * (0.5 - g.genes["wary"])
-                if r.random() < max(0.05, min(0.9, chance)):
+                if world.plant[world.idx(g.x, g.y)] in (BUSH, TREE):
+                    chance *= COVER                       # hiding among bushes and trees
+                if r.random() < max(0.03, min(0.9, chance)):
                     _die(world, g, "caught")
                     a.energy = min(1.0, a.energy + 0.55 * g.genes["size"])
                 return
@@ -325,7 +329,7 @@ def _maybe_breed(world, a):
         return None
     if r.random() > {"grazer": 0.01, "hunter": 0.012, "fish": 0.006}[a.kind]:
         return None
-    if len(_near(world, a, (a.kind,), 3)) >= CROWD[a.kind]:
+    if len(_near(world, a, (a.kind,), CROWD_RANGE[a.kind])) >= CROWD[a.kind]:
         return None                        # too crowded: not enough food and room for young
     if a.kind == "fish":
         mate = a
