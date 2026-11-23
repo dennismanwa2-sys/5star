@@ -456,6 +456,10 @@ discoveries his own.
   drought/life-span/shade fixes so bushes and trees no longer die out (HISTORY 66);
   slow-change memory (sim/slowmodel.py: he guesses how spots he returns to have changed)
   and biology exams every 30 days (sim/bioexams.py, shown by `python -m sim exams`).
+- Biology made fair (HISTORY 69): balanced exam (half yes/half no, baselines "newborn"
+  and "no change" both ~50), teacher time-lapse pictures 3x a day (bioexams.TIMELAPSE),
+  slow memory with its own small network (slowmodel.NEURAL) and replay. 240-day lives on
+  4 islands: biology ~65 vs ~51 without; physics swings by island (watch it).
 - Next (Dennis): persuade him to start learning words (reasons and abilities, no scripts).
 
 ## Next steps decided (Nov 20, Dennis)

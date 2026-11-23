@@ -633,3 +633,21 @@ Each entry: what Dennis asked → what was answered and why.
     no Earth knowledge. 20 days on island 13: 7 names; "water: drank 43x, thirst better
     28x"; some notes land under a wrong name (his own guess), e.g. "book: ate 39x".
     `python -m sim dictionary`. Switch: dictionary.DICTIONARY.
+
+69. Biology, made fair and learnable (Nov 23). After entry 67 his biology score was BELOW
+    a brain expecting nothing (42 vs 62 on islands 13 and 29): he had learned "places stay
+    the same" and the exam was mostly "no" answers. Changes: (1) exam balanced, 10
+    questions, half yes / half no, two baselines ("newborn" expects nothing, "no change"
+    expects every spot to stay; both ~50); (2) teacher time-lapse pictures, 3 a day, a
+    random spot and how it looked days later (never one of the exam's scenes); (3) the
+    slow memory got its own small neural network (starts at zero) and goes back over
+    recent examples; he can see water right next to a spot. Bug found: in "dry ground"
+    scenes the spot started out looking wet (a new plant starts moist), so wet vs dry
+    could never be learned; fixed. Tried and dropped: the teacher picking the scenes he
+    gets most wrong (60 vs 65, skews what he learns).
+    240-day lives on islands 11 / 13 / 29 / 31 (last exam, bad dreams in total):
+      everything on          biology 64 / 65 / 64 / 67   physics 74 / 60 / 58 / 50   dreams 75
+      no neural slow memory  biology 60 / 70 / 57 / 55   physics 67 / 62 / 79 / 68   dreams 78
+      no slow memory/pictures biology 50 / 49 / 54 / 51  physics 75 / 59 / 56 / 82   dreams 78
+    Kept everything on. Physics averages lower with everything on (60 vs 68-69) but swings
+    50-82 between islands in every version; to watch.
