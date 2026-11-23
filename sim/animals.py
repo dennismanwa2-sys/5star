@@ -37,10 +37,11 @@ BURN_DAYS = {"grazer": 6, "hunter": 16, "fish": 40}  # days from full to empty, 
 WINTER_BURN = {"grazer": 1.2, "hunter": 0.6, "fish": 0.5}   # hunters and fish slow down in the cold
 MATE_RANGE = {"grazer": 2, "hunter": 8, "fish": 0}         # how far they find a mate
 CROWD = {"grazer": 4, "hunter": 2, "fish": 2}   # no breeding with this many of its kind close by
-CROWD_RANGE = {"grazer": 3, "hunter": 3, "fish": 3}   # ...within this many tiles (hunters: territory)
-COVER = 1.0                # catch chance x this when the grazer stands among bushes or trees
-CATCH_BASE = 0.35          # how often a hunt at close range succeeds (before speed/wariness)
-HUNT_BELOW = 0.75          # hunters hunt when their energy is below this
+CROWD_RANGE = {"grazer": 3, "hunter": 8, "fish": 3}   # ...within this many tiles (hunters: territory)
+COVER = 0.3                # catch chance x this when the grazer stands among bushes or trees
+CATCH_BASE = 0.12          # how often a hunt at close range succeeds (before speed/wariness)
+HUNT_BELOW = 0.6           # hunters hunt when their energy is below this
+# (Tuned Nov 24, HISTORY 76: territory + cover + these keep all three kinds alive in waves.)
 CARRION_DAYS = 10          # a body that died of hunger or age lies this long for scavengers
 SEE = {"grazer": 5, "hunter": 10, "fish": 2}
 MUTATE = 0.06
