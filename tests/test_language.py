@@ -518,3 +518,23 @@ class WorldDictionaryTests(unittest.TestCase):
         b.dictionary.looked_up("stone", 3)
         b2 = NeuralBrain.from_dict(b.to_dict())
         self.assertEqual(b2.dictionary.entries["stone"]["seen"], 1)
+
+
+class WordReasonTests(unittest.TestCase):
+    def test_a_pressing_need_brings_a_known_word_and_its_place(self):
+        from sim import learning, worldmodel as wm
+        b = learning.LearningBrain()
+        b.words.hear("water", "water", [0.0] * 30, 0)
+        b.dictionary.looked_up("water", 0, (10, 4))
+        y = [0.0] * len(wm.OUTCOMES)
+        y[wm.OUTCOMES.index("thirst")] = 1.0
+        b.dictionary.note("water", "eat", y, 1)
+        obs = {"pos": [4, 4], "needs": [1.0, 0.1, 1.0, 1.0]}
+        pulls = []
+        b._word_pull(obs, pulls)
+        self.assertEqual(len(pulls), 1)
+        self.assertEqual(pulls[0][1], (6, 0))                 # toward where he saw it
+        b.steps = 10 ** 6                                     # a long time later: the word faded
+        pulls = []
+        b._word_pull(obs, pulls)
+        self.assertEqual(pulls, [])

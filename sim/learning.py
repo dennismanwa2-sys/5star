@@ -78,6 +78,17 @@ FEED_PULL = False
 SLOW_MEMORY = True
 SLOW_JOY = 1.0
 TICKS_PER_DAY = 96
+# Reasons to learn words (Nov 23, Dennis: "persuade him to start learning words"). Abilities
+# and motives, never a script:
+#  - Praise feels good: the teacher's praise after a correct word is a small good feeling
+#    (like a child enjoying being understood).
+#  - A word recalls a place: when hunger, thirst or cold is pressing, a word he knows well
+#    whose thing helped that need before (his own dictionary notes) comes to mind, and the
+#    places he saw that thing pull at him a little. Words he hardly knows don't come to
+#    mind; saying and hearing a word keeps it strong.
+WORD_REASONS = True
+PRAISE_JOY = 1.0
+WORD_RECALL_STRENGTH = 0.4
 BLOCKS = {"move": MOVE, "rest": 1, "drop": DESC, "combine": 2 * ITEM,
           "grab": DESC, "eat": DESC, "hit": DESC + ITEM,
           "ask": DESC + 1, "say": DESC + 1,       # new blocks go at the end (old saves still fit)
@@ -291,6 +302,7 @@ class LearningBrain(Brain):
                 "need_trend": self.need_trend, "watched": self.watched,
                 "watched_by": self.watched_by, "slow": self.slow.to_dict(),
                 "dictionary": self.dictionary.to_dict(),
+                "word_recalled": getattr(self, "word_recalled", {}),
                 "fire_looks": self.fire_looks, "stone_spots": self.stone_spots,
                 "feed_looks": self.feed_looks,
                 "steps": self.steps, "pending": self.pending, "last": self.last,
@@ -324,6 +336,7 @@ class LearningBrain(Brain):
             b.watched_by = d.get("watched_by", {})
             b.slow = slowmodel.SlowModel.from_dict(d.get("slow"))
             b.dictionary = dictionary.Dictionary.from_dict(d.get("dictionary"))
+            b.word_recalled = d.get("word_recalled", {})
             b.fire_looks = d.get("fire_looks", [])
             b.stone_spots = d.get("stone_spots", [])
             b.feed_looks = d.get("feed_looks", [])
@@ -605,6 +618,8 @@ class LearningBrain(Brain):
             self._stone_pull(obs, cands, totals, pulls)
         if FEED_PULL:
             self._feed_pull(obs, cands, totals)
+        if WORD_REASONS:
+            self._word_pull(obs, pulls)
         for u, (dx, dy) in pulls:
             for i, c in enumerate(cands):
                 if c[0][0] != "move":
@@ -614,6 +629,34 @@ class LearningBrain(Brain):
                     totals[i] -= INSTINCT * u * 0.5        # already there: moving away pulls back
                 else:
                     totals[i] += INSTINCT * u * _cos(mx, my, dx, dy)
+
+    def _word_pull(self, obs, pulls):
+        """A pressing need brings a well-known word to mind, and with it a place."""
+        px, py = obs["pos"]
+        for k, need in ((0, "hunger"), (1, "thirst"), (2, "warmth")):
+            u = max(0.0, 0.4 - obs["needs"][k]) * 2.5
+            if u <= 0:
+                continue
+            best, score = None, 0
+            for word, e in self.dictionary.entries.items():
+                if not e.get("where") or word not in self.words.words:
+                    continue
+                if self.words.strength(word, self.steps) < WORD_RECALL_STRENGTH:
+                    continue
+                h = self.dictionary.helped(word, need)
+                if h > score:
+                    best, score = word, h
+            if best is None:
+                continue
+            x, y = min(self.dictionary.entries[best]["where"],
+                       key=lambda p: max(abs(p[0] - px), abs(p[1] - py)))
+            pulls.append((u * 0.5, (x - px, y - py)))
+            if not getattr(self, "word_recalled", None):
+                self.word_recalled = {}
+            if best not in self.word_recalled:
+                self.word_recalled[best] = 1
+                self.word_news.append(("word_recall", f"felt {need} and the word '{best}' came to "
+                                                      "mind, with a place where he'd seen it"))
 
     @staticmethod
     def _feed_like(looks, f):
@@ -846,9 +889,11 @@ class LearningBrain(Brain):
         v = self.visits.get(region, 0) + 1
         self.visits[region] = v
         slow = self.slow.notice(obs, self.steps, TICKS_PER_DAY) if SLOW_MEMORY else 0.0
+        praised = WORD_REASONS and any(h["from"] == "teacher" and h["word"] == language.vocab().get("praise")
+                                       for h in obs.get("heard", []))
         rewards.append(CURIOSITY_SCALE * (2.0 * surprise + 0.3 / math.sqrt(v)
                                           + NEW_WORD_JOY * new_words + MASTERY_JOY * progress
-                                          + SLOW_JOY * slow))
+                                          + SLOW_JOY * slow + PRAISE_JOY * praised))
         # Place memory: remember where a need suddenly got better.
         for k in range(NEEDS):
             if obs["needs"][k] - before["needs"][k] > PLACE_GAIN[k]:
@@ -1065,12 +1110,12 @@ class LearningBrain(Brain):
         self._update_level()
         return new
 
-    def look_up(self, word, kind, desc):
+    def look_up(self, word, kind, desc, pos=None):
         """A name came to mind for a thing he sees (dictionary.py): it goes into his word
         memory, linked to how the thing looks to him. Returns True the first time."""
         now = self.steps
         new = self.words.hear(word, kind, desc, now)
-        if self.dictionary.looked_up(word, now):
+        if self.dictionary.looked_up(word, now, pos):
             self.word_news.append(("dictionary", f"looked at something new and its name came to "
                                                  f"mind: '{word}'"))
         return new

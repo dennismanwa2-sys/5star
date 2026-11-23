@@ -20,6 +20,7 @@ from . import worldmodel as wm
 DICTIONARY = True
 LOOKUP_EVERY = 8              # ticks between lookups (one name at a time)
 LOOKUP_AGAIN = 96             # the same name comes up again only after about a day
+WHERE_KEPT = 4                # places he remembers seeing each named thing
 EVENTS = ("flash", "fire", "sharper", "lit", "sick", "changed")
 NEEDS = ("hunger", "thirst", "warmth", "energy", "health")
 
@@ -40,18 +41,32 @@ class Dictionary:
     def _entry(self, word, now):
         e = self.entries.get(word)
         if e is None:
-            e = self.entries[word] = {"seen": 0, "first": now, "last_lookup": -10 ** 9, "did": {}}
+            e = self.entries[word] = {"seen": 0, "first": now, "last_lookup": -10 ** 9, "did": {},
+                                      "where": []}
         return e
 
     def due(self, word, now):
         e = self.entries.get(word)
         return e is None or now - e["last_lookup"] >= LOOKUP_AGAIN
 
-    def looked_up(self, word, now):
+    def looked_up(self, word, now, pos=None):
         e = self._entry(word, now)
         e["seen"] += 1
         e["last_lookup"] = now
+        if pos is not None:                       # where he saw it (his sense of place)
+            where = e.setdefault("where", [])
+            if list(pos) in where:
+                where.remove(list(pos))
+            where.append(list(pos))
+            del where[:-WHERE_KEPT]
         return e["seen"] == 1
+
+    def helped(self, word, need):
+        """How often doing something to this thing made `need` better, by his notes."""
+        e = self.entries.get(word)
+        if not e:
+            return 0
+        return sum(d.get(need + " better", 0) for d in e["did"].values())
 
     def note(self, word, act, y, now):
         """What happened when he did `act` to a thing he calls `word`."""
@@ -87,7 +102,7 @@ def look_up(world, bot):
         if not word or not brain.dictionary.due(word, now):
             continue
         desc = _thing_desc(kind, _thing_features(world, kind, i, thing))
-        brain.look_up(word, kind, desc)
+        brain.look_up(word, kind, desc, world.xy(i))
         return
 
 
