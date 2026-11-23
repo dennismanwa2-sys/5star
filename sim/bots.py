@@ -18,7 +18,7 @@ from . import language
 from .dreams import dream_senses
 from .world import (DIRS8, FRESH, GROUND_LOOK, WAVES, HOLLOW_AT, HOLLOW_WARMTH, GROUND_NAMES, PLANT_SIZE, TICKS_PER_DAY,
                     SOIL, CLAY, SAND,
-                    WATER, BUSH, GRASS, TREE, REED, NO_PLANT, RIVER, clamp)
+                    WATER, BUSH, GRASS, TREE, REED, NO_PLANT, RIVER, OCEAN, LAKE, clamp)
 
 ACTIONS = ("move", "grab", "drop", "hit", "combine", "eat", "rest", "say", "ask", "wear")
 DIGGABLE = (SOIL, CLAY, SAND)      # ground he can scoop a handful of
@@ -94,6 +94,7 @@ def spawn_founder(world, name="Adam", brain_kind="learning"):
 
 # ---------------- senses ----------------
 GROUND_WET_SENSE = True   # Nov 23: he can see how wet the ground under him is
+from . import world as world_mod  # noqa: E402  (switches like WINTER_PHYSICS)
 
 
 def reach(world, bot):
@@ -124,7 +125,9 @@ def _thing_features(world, kind, i, thing):
     if kind == "water":
         # flowing?, waves (big open water has waves, a lake is calm), and its colour
         g = world.ground[i]
-        return [1.0 if g == RIVER else 0.0, WAVES[g]] + list(GROUND_LOOK[g])
+        ice = world.ice.get(i, 0.0) if world_mod.WINTER_PHYSICS else 0.0
+        look = [c + (0.93 - c) * ice for c in GROUND_LOOK[g]]          # ice looks pale
+        return [1.0 if g == RIVER else 0.0, WAVES[g] * (1 - ice)] + look + [ice]
     if kind == "plant":
         fruit_hue = 0.0
         if world.fruit[i] > 0:
@@ -143,7 +146,8 @@ def _thing_features(world, kind, i, thing):
         return [thing.health, 1.0 if thing.is_main else 0.0]
     if kind == "ground":
         return (list(GROUND_LOOK[world.ground[i]]) + [min(1.0, world.dug.get(i, 0) / HOLLOW_AT)]
-                + ([1 - world.dry[i]] if GROUND_WET_SENSE else []))   # wet ground looks darker
+                + ([1 - world.dry[i]] if GROUND_WET_SENSE else [])    # wet ground looks darker
+                + ([world.snow.get(i, 0.0)] if world_mod.WINTER_PHYSICS else []))   # snow lying
     return []
 
 
@@ -240,7 +244,9 @@ def apply_action(world, bot, action):
         x, y = bot.x + dx, bot.y + dy
         if world.inside(x, y) and world.walkable(world.idx(x, y)):
             bot.x, bot.y = x, y
-            bot.energy -= 0.002
+            bot.energy -= 0.002 + 0.004 * world.snow.get(world.idx(x, y), 0.0)   # deep snow tires
+            if world_mod.WINTER_PHYSICS and world.ground[world.idx(x, y)] in (OCEAN, LAKE):
+                first(world, bot, "walked_on_ice", "walked out onto ice.")
             if world.ground[world.idx(x, y)] == RIVER:
                 bot.warmth -= 0.01   # wading through a river is cold
 
@@ -274,6 +280,10 @@ def apply_action(world, bot, action):
         elif kind == "fire":
             bot.health -= 0.05
             first(world, bot, "burned", "touched fire and got burned.")
+        elif kind == "ground" and world_mod.WINTER_PHYSICS and world.snow.get(i, 0) >= 0.3:
+            bot.hands[h] = it.snow_handful(world)          # a handful of snow, not ground
+            world.snow[i] -= 0.3
+            first(world, bot, "snow", "scooped up a handful of snow.")
         elif kind == "ground":
             bot.hands[h] = it.lump(world, GROUND_NAMES[world.ground[i]])
             first(world, bot, "dug", "scooped up a handful of ground.")
@@ -413,6 +423,13 @@ def _hit(world, bot, things, h, t):
         _strike(world, bot, tool, other, here)
         return
     kind, i, thing = tgt
+    if kind == "water":
+        if (world_mod.WINTER_PHYSICS and tool is not None and tool["hard"] > 0.5
+                and world.ice.get(i, 0) >= 0.2 and r.random() < 0.5):
+            del world.ice[i]                               # a hole in the ice
+            world.add_item(here, it.ice_piece(world))
+            first(world, bot, "broke_ice", "broke a hole in the ice.")
+        return
     if kind == "item":
         if tool is None:
             bot.health -= 0.005 * thing["hard"]
@@ -457,8 +474,16 @@ def _eat(world, bot, things, t):
         if item["food"] > 0:
             bot.hands[tgt[1]] = None
             _consume(world, bot, item)
+        elif item["was"] in ("ice", "snow"):
+            bot.hands[tgt[1]] = None                       # it melts in his mouth: wet, but cold
+            bot.thirst += 0.1 if item["was"] == "ice" else 0.05
+            bot.warmth -= 0.04
+            first(world, bot, "ate_ice", "put ice or snow in his mouth.")
         return
     kind, i, thing = tgt
+    if kind == "water" and world_mod.WINTER_PHYSICS and world.ice.get(i, 0) >= world_mod.DRINK_BLOCKED:
+        first(world, bot, "ice_drink", "tried to drink, but the water was hard and cold.")
+        return
     if kind == "water":
         if world.ground[i] in FRESH:
             bot.thirst += 0.35
@@ -526,6 +551,11 @@ def update_body(world, bot, action_name):
             continue
         if item["lit"] > 0 and not was_lit:
             first(world, bot, "carried_fire", "is holding something that's burning.")
+        if world_mod.WINTER_PHYSICS and item["was"] in ("ice", "snow"):
+            bot.warmth -= 0.002                            # cold in the hand
+            if world.temperature(here) > 0 and world.rng.random() < it.MELT[item["was"]] * 3:
+                bot.hands[h] = None                        # melted away in his hand
+                continue
         if item["heat"] > 70 and item["length"] < 0.6:     # long things have a cool end
             bot.health -= 0.004 * min(1.0, (item["heat"] - 70) / 200)
             first(world, bot, "hot_hand", "held something hot and got burned.")

@@ -100,6 +100,21 @@ def settle(item):
     return False
 
 
+MELT = {"ice": 0.01, "snow": 0.04}      # chance per tick of melting away above 0
+
+
+def ice_piece(world):
+    """A piece of ice broken off frozen water: hard, cold, clear."""
+    return make_item(world, "ice", hard=0.6, length=0.2, hue=0.55, heat=-3.0,
+                     comp={"mist": 0.15}, fused=1)
+
+
+def snow_handful(world):
+    """A handful of snow: soft, cold, white."""
+    return make_item(world, "snow", hard=0.05, length=0.15, hue=0.6, heat=-2.0,
+                     comp={"mist": 0.08})
+
+
 def fruit(world, poison, hue):
     item = make_item(world, "fruit", food=0.25, poison=1.0 if poison else 0.0,
                      length=0.1, hue=hue,

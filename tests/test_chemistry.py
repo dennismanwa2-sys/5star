@@ -282,3 +282,69 @@ class SlowMemoryTests(unittest.TestCase):
         rows = {x["test"]: x["real"] for x in r["rows"]}
         self.assertEqual(rows["fruit_wet_soil_winter"], 0.0)   # seeds wait in winter
         self.assertGreater(rows["fruit_wet_soil_spring"], 0.5)
+
+
+class WinterPhysicsTests(unittest.TestCase):
+    """Winter physics (Nov 24): ice and snow by general rules."""
+
+    def _world(self):
+        from sim import engine
+        from sim.world import DAYS_PER_SEASON, TICKS_PER_DAY
+        w = engine.new_world(5, 48, "learning")
+        w.tick = 3 * DAYS_PER_SEASON * TICKS_PER_DAY + 2 * TICKS_PER_DAY // 24   # winter night
+        return w
+
+    def test_fresh_water_freezes_before_the_sea(self):
+        from sim.world import LAKE, OCEAN
+        w = self._world()
+        lake = next(i for i, g in enumerate(w.ground) if g == LAKE)
+        sea = next(i for i, g in enumerate(w.ground) if g == OCEAN)
+        w.weather = "clear"
+        for _ in range(4):
+            w._freeze(lake, False)
+            w._freeze(sea, False)
+        self.assertGreater(w.ice.get(lake, 0), w.ice.get(sea, 0))   # salt water freezes later
+        for _ in range(30):
+            w._freeze(lake, False)
+        self.assertGreater(w.ice[lake], 0.6)
+        self.assertTrue(w.walkable(lake))                    # thick ice holds
+
+    def test_cannot_drink_through_ice_but_can_break_it(self):
+        from sim import items
+        from sim.bots import apply_action, reach
+        from sim.world import LAKE
+        w = self._world()
+        bot = w.bots[0]
+        j = w.idx(bot.x + 1, bot.y)
+        w.ground[j] = LAKE
+        w.ice[j] = 1.0
+        t = [(r[0], r[1]) for r in reach(w, bot)].index(("water", j)) + 2
+        bot.thirst = 0.4
+        apply_action(w, bot, ("eat", t))
+        self.assertAlmostEqual(bot.thirst, 0.4)              # hard and cold: no drink
+        stone = items.stone(w, False)
+        stone["hard"] = 0.9
+        bot.hands = [stone, None]
+        for _ in range(30):
+            apply_action(w, bot, ("hit", 0, t))
+            if j not in w.ice:
+                break
+        self.assertNotIn(j, w.ice)                           # a hole
+        self.assertTrue(any(x["kind"] == "ice" for x in w.items.get(w.idx(bot.x, bot.y), [])))
+        t = [(r[0], r[1]) for r in reach(w, bot)].index(("water", j)) + 2
+        apply_action(w, bot, ("eat", t))
+        self.assertGreater(bot.thirst, 0.4)                  # now he can drink
+
+    def test_snow_piles_up_in_the_cold_and_melts_in_warmth(self):
+        from sim.world import SOIL, DAYS_PER_SEASON, TICKS_PER_DAY
+        w = self._world()
+        i = next(i for i, g in enumerate(w.ground) if g == SOIL and w.height[i] < 0.4)
+        w.weather = "rain"
+        for _ in range(10):
+            w._freeze(i, True)
+        self.assertGreater(w.snow.get(i, 0), 0.5)
+        w.tick = 1 * DAYS_PER_SEASON * TICKS_PER_DAY + 14 * TICKS_PER_DAY // 24   # summer noon
+        w.weather = "clear"
+        for _ in range(60):
+            w._freeze(i, False)
+        self.assertNotIn(i, w.snow)

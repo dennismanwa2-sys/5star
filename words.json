@@ -34,7 +34,9 @@
     "charred stick": "char",
     "charred grass": "char",
     "charred reed": "char",
-    "charred bundle": "char"
+    "charred bundle": "char",
+    "ice": "ice",
+    "snow": "snow"
   },
   "events": {
     "flash": "spark",

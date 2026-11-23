@@ -67,6 +67,8 @@ class Viewer:
             "weather": w.weather, "plant_names": PLANT_NAMES, "plants": plants,
             "air": round(w.air_temperature(), 1), "fog": training.fog(w),
             "fires": list(w.fires), "items": [i for i, v in w.items.items() if v],
+            "snow": {i: round(v, 2) for i, v in getattr(w, "snow", {}).items()},
+            "ice": {i: round(v, 2) for i, v in getattr(w, "ice", {}).items()},
             "bots": [{"id": b.id, "name": b.name, "x": b.x, "y": b.y,
                       "alive": b.alive, "main": b.is_main, "life": b.life,
                       "brain": b.brain_kind} for b in w.bots],

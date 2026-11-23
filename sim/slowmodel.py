@@ -21,8 +21,8 @@ def _hue(h):
     return [math.sin(2 * math.pi * h), math.cos(2 * math.pi * h)]
 
 LOOK = ("plant", "size", "growth", "green", "fruit", "things", "count",
-        "hard", "burn", "dry", "length", "hue_s", "hue_c", "wet", "water_near")
-CHANGES = ("plant", "size", "growth", "green", "fruit", "things", "count", "wet")
+        "hard", "burn", "dry", "length", "hue_s", "hue_c", "wet", "water_near", "snow", "ice")
+CHANGES = ("plant", "size", "growth", "green", "fruit", "things", "count", "wet", "snow", "ice")
 N_IN = 1 + len(LOOK) + 3
 MAX_SPOTS = 60          # spots he remembers (the oldest is forgotten)
 MIN_DAYS = 1.0          # he only compares when at least this long has passed
@@ -47,6 +47,9 @@ def spot_look(obs):
         look += [0.0] * 6
     look.append(ground[0][4] if ground and len(ground[0]) > 4 else 0.0)  # wet-looking ground
     look.append(1.0 if any(r["type"] == "water" for r in obs["reach"]) else 0.0)   # water next to it
+    look.append(ground[0][5] if ground and len(ground[0]) > 5 else 0.0)  # snow lying here
+    look.append(max([r["f"][5] for r in obs["reach"] if r["type"] == "water" and len(r["f"]) > 5]
+                    or [0.0]))                                            # ice on water next to it
     return look
 
 
@@ -166,11 +169,18 @@ class SlowModel:
                 m.W1, m.b1, m.W2 = np.array(d["W1"]), np.array(d["b1"]), np.array(d["W2"])
             m.memory = d.get("memory", [])
             m.learned = d.get("learned", 0)
-            if m.w and len(m.w[0]) != N_IN:             # saved before a new thing to look at
-                m.w = [wk + [0.0] * (N_IN - len(wk)) for wk in m.w]
+            if m.w and len(m.w[0]) != N_IN:             # saved before new things to look at
+                # new looks go in before the last 3 inputs (days, warm then, warm now)
+                old = len(m.w[0])
+                m.w = [wk[:old - 3] + [0.0] * (N_IN - old) + wk[old - 3:] for wk in m.w]
                 m.memory = []
-                if m.W1.shape[0] != N_IN:
-                    m.W1 = np.vstack([m.W1, np.zeros((N_IN - m.W1.shape[0], HIDDEN))])
+                if m.W1.shape[0] == old:
+                    m.W1 = np.vstack([m.W1[:old - 3], np.zeros((N_IN - old, HIDDEN)), m.W1[old - 3:]])
+            m.spots = {k: v for k, v in m.spots.items() if len(v[0]) == len(LOOK)}
+            while len(m.w) < len(CHANGES):              # new things to guess
+                m.w.append([0.0] * N_IN)
+            if m.W2.shape[1] < len(CHANGES):
+                m.W2 = np.hstack([m.W2, np.zeros((HIDDEN, len(CHANGES) - m.W2.shape[1]))])
         return m
 
 

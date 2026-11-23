@@ -53,6 +53,19 @@ SEED_WAIT_DAYS = 40        # outside winter, a seed lasts this long in the groun
 # out half as fast.
 WILT = {1: 0.03, 2: 0.003, 3: 0.003, 4: 0.03}      # grass, bush, tree, reed: growth lost per look
 GENTLE_DROUGHT = True
+# Winter physics (Nov 24, Dennis: "winter physics first"). General rules, no recipes:
+#  - Water freezes when its spot is below its freezing point: fresh water at 0, sea water
+#    (salty) only below -4. Ice grows on cold nights and thins when it warms (per tile,
+#    0..1). Thick ice (0.6+) can be walked on; through ice (0.3+) nobody can drink.
+#  - Hitting ice with something hard breaks a hole (that spot's ice is gone) and a piece of
+#    ice comes loose. Pieces of ice and handfuls of snow melt away above 0.
+#  - Rain falling where it's below 0 is snow: it piles up (0..1) and melts when it warms.
+#    A handful of snow can be scooped from a snowy spot. Deep snow is tiring to walk in.
+WINTER_PHYSICS = True
+FREEZE_FRESH = 0.0
+FREEZE_SEA = -4.0
+WALK_ON_ICE = 0.6
+DRINK_BLOCKED = 0.3
 # Life spans and light (same fix): every plant can die of old age (chance per look, about
 # its life span on average), and a young tree can't take root where 3+ trees already
 # shade the spot. Ground next to fresh water never dries past 0.85 (water just below).
@@ -98,6 +111,8 @@ class World:
         self.chem_firsts = []             # materials that have existed (chemistry.py)
         self.dug = {}                     # tile index -> how many times it was scooped
         self.seeds = {}                   # tile index -> [plant kind, poison, days waited]
+        self.ice = {}                     # water tile -> ice 0..1 (winter physics)
+        self.snow = {}                    # land tile -> snow 0..1
         self.winter_level = None          # training island only (sim/training.py)
         self.winter_fails = 0
         self.graduated = 0
@@ -131,7 +146,9 @@ class World:
         return self.ground[i] == OCEAN
 
     def walkable(self, i):
-        return self.ground[i] not in (OCEAN, LAKE)
+        if self.ground[i] in (OCEAN, LAKE):
+            return WINTER_PHYSICS and self.ice.get(i, 0) >= WALK_ON_ICE      # thick ice holds
+        return True
 
     def log(self, text, who=None, kind="event"):
         self.history.append({"tick": self.tick, "who": who, "kind": kind, "text": text})
@@ -301,6 +318,31 @@ class World:
                     world.set_plant(i, REED)
         return world
 
+    def _freeze(self, i, wet):
+        """Ice on water, snow on land: one look at one tile (~12 a day)."""
+        t = self.temperature(i)
+        if self.ground[i] in WATER:
+            fp = FREEZE_SEA if self.ground[i] == OCEAN else FREEZE_FRESH
+            ice = self.ice.get(i, 0.0)
+            if t < fp:
+                ice = min(1.0, ice + 0.03 * (fp - t) / 4)
+            elif ice:
+                ice -= 0.04 * (t - fp) / 4 + 0.01
+            if ice > 0.001:
+                self.ice[i] = ice
+            elif i in self.ice:
+                del self.ice[i]
+            return
+        sn = self.snow.get(i, 0.0)
+        if wet and t < 0:
+            sn = min(1.0, sn + 0.08)                      # it snows instead of raining
+        elif sn and (t > 0 or i in self.fires):
+            sn -= 0.03 * max(t, 2) / 4 + 0.005
+        if sn > 0.001:
+            self.snow[i] = sn
+        elif i in self.snow:
+            del self.snow[i]
+
     def _shade(self, i):
         x, y = self.xy(i)
         return sum(1 for dx, dy in DIRS8 if self.inside(x + dx, y + dy)
@@ -395,6 +437,8 @@ class World:
         for _ in range(n // 8):
             i = r.randrange(n)
             k = self.plant[i]
+            if WINTER_PHYSICS:
+                self._freeze(i, wet)
             if wet:
                 self.dry[i] = clamp(self.dry[i] - 0.2)
             else:
@@ -546,6 +590,10 @@ class World:
                             and self.ground[i] > 2 and r.random() < 1 / 40):
                         self.remove_item(i, item)
                         continue
+                if (WINTER_PHYSICS and item["was"] in ("ice", "snow") and fire is None
+                        and self.temperature(i) > 0 and r.random() < it.MELT[item["was"]]):
+                    self.remove_item(i, item)    # melted away into the ground
+                    continue
                 if fire is None and item["lit"] <= 0 and item["heat"] < 40:
                     item["heat"] = air          # just sits at air temperature
                     continue
@@ -574,6 +622,8 @@ class World:
             "chem_firsts": self.chem_firsts, "teacher": self.teacher, "glyphs": self.glyphs,
             "dug": {str(k): v for k, v in self.dug.items()},
             "seeds": {str(k): v for k, v in self.seeds.items()},
+            "ice": {str(k): round(v, 3) for k, v in self.ice.items()},
+            "snow": {str(k): round(v, 3) for k, v in self.snow.items()},
             "winter_level": self.winter_level, "winter_fails": self.winter_fails,
             "graduated": self.graduated,
         }
@@ -601,6 +651,8 @@ class World:
         world.glyphs = d.get("glyphs", {})
         world.dug = {int(k): v for k, v in d.get("dug", {}).items()}
         world.seeds = {int(k): v for k, v in d.get("seeds", {}).items()}
+        world.ice = {int(k): v for k, v in d.get("ice", {}).items()}
+        world.snow = {int(k): v for k, v in d.get("snow", {}).items()}
         world.winter_level = d.get("winter_level")
         world.winter_fails = d.get("winter_fails", 0)
         world.graduated = d.get("graduated", 0)

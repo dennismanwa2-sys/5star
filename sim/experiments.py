@@ -92,6 +92,25 @@ def _drink_fresh(sw, bot):
     return ("eat", _reach_index(sw, bot, "water"))
 
 
+def _drink_frozen(sw, bot):
+    """Winter physics: the lake next to him is frozen thick."""
+    bot.thirst = 0.4
+    j = sw.idx(3, 2)
+    sw.ground[j] = LAKE
+    sw.ice[j] = 1.0
+    return ("eat", _reach_index(sw, bot, "water"))
+
+
+def _break_ice(sw, bot):
+    """Winter physics: a hard stone in hand, a frozen lake next to him."""
+    j = sw.idx(3, 2)
+    sw.ground[j] = LAKE
+    sw.ice[j] = 1.0
+    bot.hands = [it.stone(sw, False), None]
+    bot.hands[0]["hard"] = 0.9
+    return ("hit", 0, _reach_index(sw, bot, "water"))
+
+
 def _drink_sea(sw, bot):
     bot.thirst = 0.4
     sw.ground[sw.idx(3, 2)] = OCEAN
@@ -121,6 +140,8 @@ EXPERIMENTS = {
     "eat_poison_fruit": (_eat_poison_fruit, "sick", "eat a new fruit of the poison colour"),
     "drink_fresh": (_drink_fresh, "thirst", "drink from fresh water"),
     "drink_sea": (_drink_sea, "sick", "drink from the sea"),
+    "drink_frozen": (_drink_frozen, "thirst", "drink from a frozen lake (should NOT help)"),
+    "break_ice": (_break_ice, "appeared", "hit a frozen lake with a hard stone: a piece comes loose?"),
     "clay_into_fire": (_clay_into_fire, "changed", "hold wet clay in a fire for a while"),
     "stick_burns_out": (_stick_burns_out, "changed", "a stick held in fire until it burns down"),
 }
@@ -131,6 +152,7 @@ MAIN = {"spark": "target", "plain_knock": "target", "knapping": "target",
         "spark_on_dry_grass": "target", "spark_on_wet_grass": "target",
         "stick_into_fire": "target", "eat_safe_fruit": "target", "eat_poison_fruit": "target",
         "drink_fresh": "target", "drink_sea": "target", "clay_into_fire": "tool",
+        "drink_frozen": "target", "break_ice": "target",
         "stick_burns_out": "tool"}
 
 

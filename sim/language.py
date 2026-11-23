@@ -64,6 +64,8 @@ def true_name(world, tgt):
         return things.get(item["kind"])
     i = tgt[1]
     if kind == "water":
+        if world.ice.get(i, 0) >= 0.5:
+            return things.get("ice")                       # frozen water is called ice
         return things.get("fresh water" if world.ground[i] in FRESH else "sea")
     if kind == "plant":
         p = PLANT_NAMES[world.plant[i]]
@@ -71,6 +73,8 @@ def true_name(world, tgt):
     if kind == "fire":
         return things.get("fire")
     if kind == "ground":
+        if world.snow.get(i, 0) >= 0.5:
+            return things.get("snow")                      # snow lying on it
         return things.get(GROUND_NAMES[world.ground[i]])
     if kind == "bot":
         return tgt[2].name                # creatures are called by their names

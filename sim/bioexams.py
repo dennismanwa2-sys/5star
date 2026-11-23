@@ -21,7 +21,7 @@ from . import items as it
 from . import slowmodel as sm
 from .bots import observe
 from .experiments import _scratch
-from .world import BUSH, CLAY, DAYS_PER_SEASON, GRASS, LAKE, REED, SAND, SOIL, TICKS_PER_DAY
+from .world import BUSH, CLAY, DAYS_PER_SEASON, GRASS, LAKE, OCEAN, REED, SAND, SOIL, TICKS_PER_DAY
 
 REPEATS = 8
 SPRING, SUMMER, AUTUMN, WINTER = range(4)
@@ -62,6 +62,16 @@ def _nothing(sw, i):
     pass
 
 
+def _snow(sw, i):
+    sw.snow[i] = 1.0
+
+
+def _ice_next(sw, i):
+    j = sw.idx(3, 2)
+    if sw.ground[j] in (LAKE, OCEAN):
+        sw.ice[j] = 1.0
+
+
 # name: (ground, season, wet ground?, days, what is put there, water next to it?, watch, words)
 QUESTIONS = {
     "fruit_wet_soil_spring": (SOIL, SPRING, True, 30, _fruit, False, "plant",
@@ -84,6 +94,17 @@ QUESTIONS = {
                              "a reed with no water nearby: still there after 3 days? (no)"),
     "reed_by_water": (SOIL, SUMMER, True, 20, _reed, True, "plant",
                       "a reed next to a lake in summer: still there after 20 days? (yes)"),
+    # Winter physics (Nov 24)
+    "lake_winter": (SOIL, WINTER, True, 3, _nothing, True, "ice",
+                    "a lake next to him in winter: ice on it after 3 days?"),
+    "sea_winter": (SAND, WINTER, True, 3, _nothing, "sea", "ice",
+                   "the sea next to him in winter: ice on it after 3 days? (salty)"),
+    "lake_ice_spring": (SOIL, SPRING, True, 5, _ice_next, True, "ice",
+                        "ice on a lake in spring: still there after 5 days?"),
+    "snow_winter": (SOIL, WINTER, True, 4, _snow, False, "snow",
+                    "snow lying in winter: still there after 4 days?"),
+    "snow_spring": (SOIL, SPRING, True, 4, _snow, False, "snow",
+                    "snow lying in spring: still there after 4 days?"),
 }
 
 
@@ -98,7 +119,7 @@ def scene(world, rng, ground, season, wet, days, put, water):
     i = sw.idx(2, 2)
     sw.ground[i] = ground
     if water:
-        sw.ground[sw.idx(3, 2)] = LAKE
+        sw.ground[sw.idx(3, 2)] = OCEAN if water == "sea" else LAKE
     sw.tick = season * DAYS_PER_SEASON * TICKS_PER_DAY + 9 * TICKS_PER_DAY // 24   # 9 in the morning
     put(sw, i)
     sw.dry[i] = 0.1 if wet else 1.0          # (a new plant starts moist; set it after)
@@ -151,7 +172,7 @@ def take_exam(world, bot):
 
 
 # ---------- the teacher's time-lapse pictures ----------
-THINGS = (_fruit, _fruit, _stone, _stick, _bush, _bush, _reed, _grass, _nothing)
+THINGS = (_fruit, _fruit, _stone, _stick, _bush, _bush, _reed, _grass, _nothing, _snow, _ice_next)
 
 
 def timelapse(world, bot):
@@ -169,7 +190,9 @@ def timelapse(world, bot):
         while True:
             put = rng.choice(THINGS)
             setup = (rng.choice((SOIL, SOIL, CLAY, SAND)), rng.randrange(4), rng.random() < 0.5,
-                     rng.randint(2, 40), put, put is _reed and rng.random() < 0.6)
+                     rng.randint(2, 40), put,
+                     rng.choice((False, True, True, "sea")) if put in (_reed, _ice_next, _nothing)
+                     else (rng.random() < 0.2))
             if setup not in exam:               # never one of the exam's own scenes
                 break
         look0, look1, days, warm0, warm1 = scene(world, rng, *setup)
