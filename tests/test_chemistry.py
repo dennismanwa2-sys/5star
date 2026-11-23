@@ -250,3 +250,35 @@ class ReedFireTests(unittest.TestCase):
         w.dry[i] = 1.0
         w.growth[i] = 1.0
         self.assertTrue(w.ignite(i))
+
+
+class SlowMemoryTests(unittest.TestCase):
+    def test_coming_back_teaches_him_how_a_spot_changes(self):
+        from sim import slowmodel as sm
+        m = sm.SlowModel()
+        def obs(fruit_here, day):
+            reach = [{"type": "ground", "dx": 0, "dy": 0, "f": [0.4, 0.3, 0.2, 0.0, 0.8]}]
+            if fruit_here:
+                reach.append({"type": "item", "dx": 0, "dy": 0,
+                              "f": [0.0, 0.0, 0.1, 0.0, 0.1, 0.05, 0.3, 0, 15]})
+            return {"reach": reach, "pos": [3, 4], "felt_temp": 15.0}
+        for n in range(300):            # every time: fruit left here is gone 20 days later
+            t0 = n * 10_000
+            m.notice(obs(True, 0), t0, 96)
+            m.notice(obs(False, 20), t0 + 20 * 96, 96)
+            m.spots.clear()
+        x = sm.inputs(sm.spot_look(obs(True, 0)), 20, sm.warmth_of(15), sm.warmth_of(15))
+        self.assertLess(m.predict(x)[sm.CHANGES.index("things")], 0.2)
+        self.assertGreater(m.checks, 250)
+
+    def test_biology_exam_runs_and_reads_only(self):
+        from sim import engine, bioexams
+        w = engine.new_world(5, 48, "neural")
+        engine.step(w)
+        before = [list(r) for r in w.bots[0].brain.slow.w]
+        r = bioexams.take_exam(w, w.bots[0])
+        self.assertEqual(len(r["rows"]), len(bioexams.QUESTIONS))
+        self.assertEqual(before, w.bots[0].brain.slow.w)      # never trained by the exam
+        rows = {x["test"]: x["real"] for x in r["rows"]}
+        self.assertEqual(rows["fruit_wet_soil_winter"], 0.0)   # seeds wait in winter
+        self.assertGreater(rows["fruit_wet_soil_spring"], 0.5)

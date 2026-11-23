@@ -34,6 +34,7 @@ import math
 import operator
 
 from . import language
+from . import slowmodel
 from . import worldmodel as wm
 from .brain_base import Brain
 
@@ -70,6 +71,12 @@ STONE_SPOTS = 6                 # places where such things lay
 # Off: on 4 islands 66 vs 57 bad dreams, fire with a skill 25 vs 40; on 2 of them it never
 # changed anything (he was hardly ever cold next to a fire with fuel at hand).
 FEED_PULL = False
+# Slow-change memory (Nov 23, slowmodel.py): spots he stood on are remembered; coming back
+# a day or more later he guesses how they've changed, then sees. A wrong guess is
+# interesting (curiosity), like the fast world model.
+SLOW_MEMORY = True
+SLOW_JOY = 1.0
+TICKS_PER_DAY = 96
 BLOCKS = {"move": MOVE, "rest": 1, "drop": DESC, "combine": 2 * ITEM,
           "grab": DESC, "eat": DESC, "hit": DESC + ITEM,
           "ask": DESC + 1, "say": DESC + 1,       # new blocks go at the end (old saves still fit)
@@ -260,6 +267,7 @@ class LearningBrain(Brain):
         self.need_trend = [0.0] * NEEDS            # how needs usually change per tick
         self.watched = 0                           # demonstrations seen
         self.watched_by = {}                       # ...per kind: {"put": n, "hit": n}
+        self.slow = slowmodel.SlowModel()          # how places change over days
         self.fire_looks = []                       # looks of things that made sparks/fire
         self.stone_spots = []                      # where such things lay
         self.feed_looks = []                       # looks of things that kept a fire going
@@ -279,7 +287,7 @@ class LearningBrain(Brain):
                 "tracking": self.tracking, "after_skill": self.after_skill,
                 "event_worth": self.event_worth, "after_windows": self.after_windows,
                 "need_trend": self.need_trend, "watched": self.watched,
-                "watched_by": self.watched_by,
+                "watched_by": self.watched_by, "slow": self.slow.to_dict(),
                 "fire_looks": self.fire_looks, "stone_spots": self.stone_spots,
                 "feed_looks": self.feed_looks,
                 "steps": self.steps, "pending": self.pending, "last": self.last,
@@ -311,6 +319,7 @@ class LearningBrain(Brain):
             b.need_trend = d.get("need_trend", [0.0] * NEEDS)
             b.watched = d.get("watched", 0)
             b.watched_by = d.get("watched_by", {})
+            b.slow = slowmodel.SlowModel.from_dict(d.get("slow"))
             b.fire_looks = d.get("fire_looks", [])
             b.stone_spots = d.get("stone_spots", [])
             b.feed_looks = d.get("feed_looks", [])
@@ -831,8 +840,10 @@ class LearningBrain(Brain):
         region = self._region(*obs["pos"])
         v = self.visits.get(region, 0) + 1
         self.visits[region] = v
+        slow = self.slow.notice(obs, self.steps, TICKS_PER_DAY) if SLOW_MEMORY else 0.0
         rewards.append(CURIOSITY_SCALE * (2.0 * surprise + 0.3 / math.sqrt(v)
-                                          + NEW_WORD_JOY * new_words + MASTERY_JOY * progress))
+                                          + NEW_WORD_JOY * new_words + MASTERY_JOY * progress
+                                          + SLOW_JOY * slow))
         # Place memory: remember where a need suddenly got better.
         for k in range(NEEDS):
             if obs["needs"][k] - before["needs"][k] > PLACE_GAIN[k]:

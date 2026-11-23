@@ -93,6 +93,9 @@ def spawn_founder(world, name="Adam", brain_kind="learning"):
 
 
 # ---------------- senses ----------------
+GROUND_WET_SENSE = True   # Nov 23: he can see how wet the ground under him is
+
+
 def reach(world, bot):
     """Everything the bot can touch: [(type, tile, thing)]."""
     out = []
@@ -139,7 +142,8 @@ def _thing_features(world, kind, i, thing):
     if kind == "bot":
         return [thing.health, 1.0 if thing.is_main else 0.0]
     if kind == "ground":
-        return list(GROUND_LOOK[world.ground[i]]) + [min(1.0, world.dug.get(i, 0) / HOLLOW_AT)]
+        return (list(GROUND_LOOK[world.ground[i]]) + [min(1.0, world.dug.get(i, 0) / HOLLOW_AT)]
+                + ([1 - world.dry[i]] if GROUND_WET_SENSE else []))   # wet ground looks darker
     return []
 
 

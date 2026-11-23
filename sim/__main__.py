@@ -152,6 +152,15 @@ def cmd_exams(args):
     print("Latest exam, question by question:")
     for r in world.exams[-1]["rows"]:
         print(f"  {r['words']:60} expected {r['expected']:.0%}  real {r['real']:.0%}")
+    bio = getattr(world, "bio_exams", [])
+    if bio:
+        print("\nBiology exams (how living things change over days):")
+        for e in bio:
+            print(f"day {e['day']:>5}  score {e['score']:>3}  (newborn {e['newborn']})  "
+                  f"places compared: {e['returns']}")
+        print("Latest biology exam, question by question:")
+        for r in bio[-1]["rows"]:
+            print(f"  {r['words']:66} expected {r['expected']:.0%}  real {r['real']:.0%}")
     return 0
 
 

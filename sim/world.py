@@ -92,6 +92,7 @@ class World:
         self.bots = []
         self.history = []
         self.exams = []                   # physics exam results (exams.py)
+        self.bio_exams = []               # biology exam results (bioexams.py)
         self.footsteps = {}               # where the main bot spends time (books.py)
         self.books = {}                   # state of the two books (books.py)
         self.chem_firsts = []             # materials that have existed (chemistry.py)
@@ -433,8 +434,9 @@ class World:
                     dx, dy = r.choice(DIRS8)
                     if self.inside(x + dx, y + dy):
                         self.add_item(self.idx(x + dx, y + dy), it.stick(self, self.dry[i]))
-                # spread (bushes only by the seeds in their fruit, when seeds are on)
-                if r.random() < 0.03 and not (SEEDS and k == BUSH):
+                # spread (bushes only by the seeds in their fruit, when seeds are on;
+                # nothing spreads in winter)
+                if r.random() < 0.03 and not (SEEDS and k == BUSH) and not (SEEDS and self.season == 3):
                     x, y = self.xy(i)
                     dx, dy = r.choice(DIRS8)
                     if self.inside(x + dx, y + dy):
@@ -451,7 +453,8 @@ class World:
                             self.growth[j] = 0.1
                             if child == BUSH:
                                 self.poison[j] = self.poison[i]
-            elif self.ground[i] in (SOIL, CLAY) and r.random() < 0.002:
+            elif self.ground[i] in (SOIL, CLAY) and r.random() < 0.002 \
+                    and not (SEEDS and (self.season == 3 or self.dry[i] > 0.6)):   # not in winter or dust
                 self.set_plant(i, REED if REEDS and self.by_fresh_water(i) else GRASS)
                 self.growth[i] = 0.1
 
@@ -567,7 +570,7 @@ class World:
             "safe_hue": self.safe_hue, "poison_hue": self.poison_hue,
             "bots": [b.to_dict() for b in self.bots],
             "history": self.history,
-            "exams": self.exams, "footsteps": self.footsteps, "books": self.books,
+            "exams": self.exams, "bio_exams": self.bio_exams, "footsteps": self.footsteps, "books": self.books,
             "chem_firsts": self.chem_firsts, "teacher": self.teacher, "glyphs": self.glyphs,
             "dug": {str(k): v for k, v in self.dug.items()},
             "seeds": {str(k): v for k, v in self.seeds.items()},
@@ -590,6 +593,7 @@ class World:
         world.fires = {int(k): v for k, v in d["fires"].items()}
         world.bots = [Bot.from_dict(b) for b in d["bots"]]
         world.exams = d.get("exams", [])
+        world.bio_exams = d.get("bio_exams", [])
         world.footsteps = d.get("footsteps", {})
         world.books = d.get("books", {})
         world.chem_firsts = d.get("chem_firsts", [])

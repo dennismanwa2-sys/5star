@@ -14,6 +14,7 @@ from . import worldmodel as wm
 from .world import TICKS_PER_DAY
 
 EXAM_DAYS = 30
+BIO_EXAMS = True       # Nov 23: biology exams (bioexams.py) on the same days
 REPEATS = 30
 
 
@@ -59,6 +60,9 @@ def take_exam(world, bot):
 def maybe_exam(world):
     if world.tick % (EXAM_DAYS * TICKS_PER_DAY) != 0:
         return
+    from . import bioexams
     for bot in world.bots:
         if bot.is_main and bot.alive:
             take_exam(world, bot)
+            if BIO_EXAMS:
+                bioexams.take_exam(world, bot)
