@@ -22,7 +22,19 @@
     "metal": "metal",
     "metal-bearing lump": "ore",
     "book": "book",
-    "cooked fruit": "food"
+    "cooked fruit": "food",
+    "reed": "reed",
+    "fibre": "thread",
+    "cord": "rope",
+    "cloth": "cloth",
+    "pressed reeds": "mat",
+    "sheet": "sheet",
+    "bundle": "bundle",
+    "rock": "rock",
+    "charred stick": "char",
+    "charred grass": "char",
+    "charred reed": "char",
+    "charred bundle": "char"
   },
   "events": {
     "flash": "spark",

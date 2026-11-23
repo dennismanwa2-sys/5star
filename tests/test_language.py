@@ -538,3 +538,42 @@ class WordReasonTests(unittest.TestCase):
         pulls = []
         b._word_pull(obs, pulls)
         self.assertEqual(pulls, [])
+
+
+class NarrationTests(unittest.TestCase):
+    def test_teacher_names_what_just_happened_and_judges_it(self):
+        from sim import engine, language, worldmodel as wm
+        w = engine.new_world(13, 48, "neural")
+        engine.step(w)
+        adam = w.bots[0]
+        before = {"hands": [None, None], "reach": [], "view": [], "sick": 0.0,
+                  "needs": [0.5, 0.5, 0.5, 0.5, 0.5]}
+        after = dict(before, view=[{"flash": 1.0, "fire": 0.0}])
+        w.sounds = []
+        self.assertTrue(language.narrate(w, adam, before, after))
+        heard = language.heard_by(w, adam)
+        self.assertEqual(heard[0]["word"], "spark")
+        self.assertEqual(heard[0]["about"], "event")
+        for _ in range(language.LEARN_AFTER):                 # he says it back, right after
+            adam.last_event = [w.tick, "spark"]
+            language.on_say(w, adam, "spark", ("event", None, None))
+        rec = w.teacher[str(adam.id)]["spark"]
+        self.assertTrue(rec["learned"])
+        w.sounds = []
+        self.assertFalse(language.narrate(w, adam, before, after))   # learned: no more naming
+        language.on_say(w, adam, "spark", ("event", None, None))
+        adam.last_event = [w.tick - 50, "spark"]                    # long ago: not "just happened"
+        n = rec["correct"]
+        language.on_say(w, adam, "spark", ("event", None, None))
+        self.assertEqual(rec["correct"], n)
+
+    def test_he_links_a_named_event_to_how_it_felt(self):
+        from sim import engine, language
+        from sim.world import TICKS_PER_DAY
+        w = engine.new_world(13, 48, "neural")
+        for _ in range(8 * TICKS_PER_DAY):
+            engine.step(w)
+        events = [k for k, e in w.bots[0].brain.words.words.items() if "event" in e["senses"]]
+        named = {r for r, v in w.teacher.get(str(w.bots[0].id), {}).items() if v.get("taught")}
+        self.assertTrue(set(events) <= set(language.vocab()["events"].values()))
+        self.assertTrue(events or not named)

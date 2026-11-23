@@ -40,6 +40,8 @@ def step(world):
         if bot.alive:
             update_fear(world, bot, reach(world, bot), bot.health < health_before)
         after_obs = observe(world, bot) if bot.alive else obs
+        if bot.alive and language.narrate(world, bot, obs, after_obs):
+            after_obs["heard"] = language.heard_by(world, bot)     # he hears it at once
         reward = (sum(bot.needs()) - bot.fear - before) * 10
         bot.brain.feedback(reward, after_obs)
         _ai_events(world, bot)

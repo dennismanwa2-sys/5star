@@ -78,8 +78,8 @@ def true_name(world, tgt):
 
 
 # ---------------- sounds ----------------
-def make_sound(world, x, y, who, word, to=None):
-    world.sounds.append({"x": x, "y": y, "who": who, "word": word, "to": to})
+def make_sound(world, x, y, who, word, to=None, about=None):
+    world.sounds.append({"x": x, "y": y, "who": who, "word": word, "to": to, "about": about})
 
 
 def heard_by(world, bot):
@@ -89,10 +89,61 @@ def heard_by(world, bot):
             continue
         if s["to"] is not None:
             if s["to"] == bot.id:
-                out.append({"word": s["word"], "from": "teacher" if s["who"] == "teacher" else "someone"})
+                out.append({"word": s["word"], "from": "teacher" if s["who"] == "teacher" else "someone",
+                            "about": s.get("about")})
         elif max(abs(s["x"] - bot.x), abs(s["y"] - bot.y)) <= HEAR_RANGE:
             out.append({"word": s["word"], "from": "teacher" if s["who"] == "teacher" else "someone"})
     return out
+
+
+# ---------------- the teacher names what happens (Nov 23) ----------------
+# Like a parent talking to a toddler: right after something happens to him (a spark, a
+# fire, getting sick or hurt, getting full, ...), the teacher says the word for it, until
+# he has learned that word. He can say an event word back about what just happened; the
+# teacher judges it like a thing word (3 right uses = learned, praise before that).
+NARRATE = True
+EVENT_WINDOW = 3           # ticks after an event that "what just happened" still means it
+EVENT_ORDER = ("fire", "flash", "sick", "health", "lit", "sharper", "changed",
+               "hunger", "thirst", "warmth")
+EVENT_T = 99               # the say target meaning "what just happened"
+
+
+def event_look(y):
+    """What just happened, as numbers he can sense (the same for world and brain)."""
+    from . import worldmodel as wm
+    o = wm.OUTCOMES.index
+    return [y[o("flash")], y[o("fire")], y[o("sharper")], y[o("lit")], y[o("sick")], y[o("changed")],
+            1.0 if y[o("hunger")] > 0.2 else 0.0, 1.0 if y[o("thirst")] > 0.2 else 0.0,
+            1.0 if y[o("warmth")] > 0.2 else 0.0, 1.0 if y[o("health")] < -0.2 else 0.0]
+
+
+def event_word(y):
+    """The teacher's word for the main thing that just happened, or None."""
+    look = event_look(y)
+    on = dict(zip(("flash", "fire", "sharper", "lit", "sick", "changed",
+                   "hunger", "thirst", "warmth", "health"), look))
+    words = vocab().get("events", {})
+    for e in EVENT_ORDER:
+        if on.get(e, 0) > 0.5 and words.get(e):
+            return words[e]
+    return None
+
+
+def narrate(world, bot, before, after):
+    """After his own action: the teacher names what just happened (until it's learned)."""
+    if not NARRATE or not bot.is_main:
+        return False
+    from . import worldmodel as wm
+    word = event_word(wm.outcome(before, after))
+    if not word:
+        return False
+    bot.last_event = [world.tick, word]
+    rec = _record(world, bot, word)
+    if rec["learned"]:
+        return False
+    rec["taught"] += 1
+    make_sound(world, bot.x, bot.y, "teacher", word, to=bot.id, about="event")
+    return True
 
 
 # ---------------- the teacher ----------------
@@ -114,7 +165,11 @@ def on_ask(world, bot, tgt):
 
 def on_say(world, bot, word, tgt):
     make_sound(world, bot.x, bot.y, bot.id, word)          # everyone nearby hears it
-    name = true_name(world, tgt)
+    if tgt is not None and tgt[0] == "event":              # "what just happened"
+        ev = getattr(bot, "last_event", None)
+        name = ev[1] if ev and world.tick - ev[0] <= EVENT_WINDOW else None
+    else:
+        name = true_name(world, tgt)
     if not name:
         return
     if word == name:

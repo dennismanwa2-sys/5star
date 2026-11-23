@@ -304,6 +304,7 @@ class LearningBrain(Brain):
                 "watched_by": self.watched_by, "slow": self.slow.to_dict(),
                 "dictionary": self.dictionary.to_dict(),
                 "word_recalled": getattr(self, "word_recalled", {}),
+                "event_seen": getattr(self, "event_seen", None),
                 "fire_looks": self.fire_looks, "stone_spots": self.stone_spots,
                 "feed_looks": self.feed_looks,
                 "steps": self.steps, "pending": self.pending, "last": self.last,
@@ -338,6 +339,7 @@ class LearningBrain(Brain):
             b.slow = slowmodel.SlowModel.from_dict(d.get("slow"))
             b.dictionary = dictionary.Dictionary.from_dict(d.get("dictionary"))
             b.word_recalled = d.get("word_recalled", {})
+            b.event_seen = d.get("event_seen")
             b.fire_looks = d.get("fire_looks", [])
             b.stone_spots = d.get("stone_spots", [])
             b.feed_looks = d.get("feed_looks", [])
@@ -466,6 +468,14 @@ class LearningBrain(Brain):
                 if t != h:
                     out.append((("hit", h, t), targets[t][0],
                                 self._features("hit", st, descs[t] + tool), targets[t], hands[h]))
+        # Words about what just happened (Nov 23): the word it brings to mind.
+        ev = getattr(self, "event_seen", None)
+        if ev and self.steps - ev[0] <= language.EVENT_WINDOW:
+            edesc = [0.0] * len(TYPES) + ev[1]
+            recalled = self.words.recall("event", edesc, self.steps, rng)
+            if recalled:
+                out.append((("say", recalled[0], language.EVENT_T), "event",
+                            self._features("say", st, edesc + [recalled[1]]), None, None))
         # Words: ask about a thing, or say the word it brings to mind.
         for t in range(len(targets)):
             kind, f = targets[t]
@@ -881,6 +891,9 @@ class LearningBrain(Brain):
         # Guess vs reality: how surprised is it? Surprise feels interesting.
         surprise = self._check_guess(act_name(action), target, tool, before, obs)
         self._aftermath(before, obs, rewards)
+        look = language.event_look(self.last_y)
+        if any(v > 0.5 for v in look):
+            self.event_seen = [self.steps, look]          # what just happened, for a few ticks
         new_words = self._words(action, target, obs)
         self._write_dictionary(act_name(action), target)
         progress = self._check_skill()
@@ -1104,7 +1117,11 @@ class LearningBrain(Brain):
             # Other words he hears are kept as sounds (linked to what he's looking at
             # only if someone else said them while he looked at something).
             link = (act == "ask") or (h["from"] == "someone" and act != "say")
-            if self.words.hear(word, kind if link else None, desc if link else None, now):
+            k_, d_ = (kind, desc) if link else (None, None)
+            if h.get("about") == "event" and self.last_y is not None:
+                # The teacher named what just happened: linked to how it felt/looked to him.
+                k_, d_ = "event", [0.0] * len(TYPES) + language.event_look(self.last_y)
+            if self.words.hear(word, k_, d_, now):
                 new += 1
                 about = f" (asked about {wm.describe(target[0], target[1])})" if act == "ask" and target else ""
                 self.word_news.append(("word_heard", f"heard the word '{word}' for the first time{about}"))

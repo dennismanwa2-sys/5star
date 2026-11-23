@@ -331,7 +331,10 @@ def apply_action(world, bot, action):
 
     elif name == "say":
         word = str(action[1])
-        tgt = _target(bot, things, action[2]) if len(action) > 2 else None
+        if len(action) > 2 and action[2] == language.EVENT_T:
+            tgt = ("event", None, None)                    # about what just happened
+        else:
+            tgt = _target(bot, things, action[2]) if len(action) > 2 else None
         if tgt is not None and tgt[0] == "hand" and tgt[2] is None:
             tgt = None
         bot.energy -= 0.0005
