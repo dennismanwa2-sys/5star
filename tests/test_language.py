@@ -472,3 +472,49 @@ class FireFeedPullTests(unittest.TestCase):
         totals = [0.0, 0.0]
         b._feed_pull(obs, cands, totals)
         self.assertEqual(totals, [0.0, 0.0])                  # warm: no pull
+
+
+class WorldDictionaryTests(unittest.TestCase):
+    def _world(self):
+        from sim import engine
+        w = engine.new_world(13, 48, "neural")
+        engine.step(w)
+        return w
+
+    def test_seeing_a_thing_brings_its_name_and_nothing_else(self):
+        from sim import dictionary
+        w = self._world()
+        adam = w.bots[0]
+        w.tick = 8 * 100                                   # a lookup tick
+        dictionary.look_up(w, adam)
+        d = adam.brain.dictionary.entries
+        self.assertEqual(len(d), 1)
+        word, e = next(iter(d.items()))
+        self.assertEqual(e["seen"], 1)
+        self.assertEqual(e["did"], {})                     # avoided so far: nothing written
+        self.assertIn(word, adam.brain.words.words)        # the name is in his word memory
+        dictionary.look_up(w, adam)                        # the same name not again right away
+        self.assertEqual(next(iter(d.values()))["seen"], 1)
+
+    def test_doing_things_writes_his_own_notes(self):
+        from sim import dictionary, worldmodel as wm
+        book = dictionary.Dictionary()
+        y = [0.0] * len(wm.OUTCOMES)
+        y[wm.OUTCOMES.index("hunger")] = 1.0
+        book.note("fruit", "eat", y, 5)
+        y2 = list(y)
+        y2[wm.OUTCOMES.index("sick")] = 1.0
+        book.note("fruit", "eat", y2, 6)
+        ate = book.entries["fruit"]["did"]["eat"]
+        self.assertEqual(ate["times"], 2)
+        self.assertEqual(ate["hunger better"], 2)
+        self.assertEqual(ate["sick"], 1)
+        lines = dictionary.describe(book.entries)
+        self.assertTrue(any("ate/drank it 2x" in l for l in lines))
+
+    def test_dictionary_survives_a_save(self):
+        from sim.neural import NeuralBrain
+        b = NeuralBrain(seed=1)
+        b.dictionary.looked_up("stone", 3)
+        b2 = NeuralBrain.from_dict(b.to_dict())
+        self.assertEqual(b2.dictionary.entries["stone"]["seen"], 1)

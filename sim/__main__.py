@@ -7,6 +7,7 @@
   python -m sim exams                         physics exam results
   python -m sim fetch-books                   download the two books' text (Project Gutenberg)
   python -m sim words                         Adam's word memory, reading level, skill library
+  python -m sim dictionary                    Adam's world dictionary (names + his own notes)
   python -m sim add-ai / add-listener         add an AI-powered bot / a rule-based listener
   python -m sim ready [save ...]              is Adam ready for a partner? (Dennis's checklist)
   python -m sim new --training --save X       a training island (winters grow with him)
@@ -195,6 +196,28 @@ def cmd_add_ai(args):
     return 0
 
 
+def cmd_dictionary(args):
+    """Adam's world dictionary: names that came to him, and what he wrote under them."""
+    from .brains import make_brain
+    from . import dictionary
+    world = engine.load(args.save)
+    adam = next((b for b in world.bots if b.is_main), None)
+    if adam is None:
+        print("No Adam in this world.")
+        return 0
+    if adam.brain is None:
+        adam.brain = make_brain(adam)
+    entries = getattr(adam.brain, "dictionary", None)
+    if entries is None or not entries.entries:
+        print("His dictionary is empty so far.")
+        return 0
+    print(f"{adam.name}'s dictionary ({len(entries.entries)} names). Everything under a name "
+          "is from his own experience:")
+    for line in dictionary.describe(entries.entries, adam.brain.words):
+        print("  " + line)
+    return 0
+
+
 def cmd_words(args):
     """Adam's word memory, the teacher's record, his reading level and skills."""
     from .brains import make_brain
@@ -300,6 +323,7 @@ def main(argv=None):
     sub.add_parser("exams")
     sub.add_parser("fetch-books")
     sub.add_parser("words")
+    sub.add_parser("dictionary")
     mb = sub.add_parser("move-brain")
     mb.add_argument("--from", dest="src", required=True)
     mb.add_argument("--into", required=True)
@@ -313,7 +337,7 @@ def main(argv=None):
     args = p.parse_args(argv)
     return {"new": cmd_new, "run": cmd_run, "story": cmd_story, "book": cmd_book,
             "exams": cmd_exams, "fetch-books": cmd_fetch_books, "add-ai": cmd_add_ai,
-            "words": cmd_words, "add-listener": cmd_add_listener, "ready": cmd_ready, "move-brain": cmd_move_brain, "grow-brain": cmd_grow_brain}[args.cmd](args)
+            "words": cmd_words, "dictionary": cmd_dictionary, "add-listener": cmd_add_listener, "ready": cmd_ready, "move-brain": cmd_move_brain, "grow-brain": cmd_grow_brain}[args.cmd](args)
 
 
 if __name__ == "__main__":

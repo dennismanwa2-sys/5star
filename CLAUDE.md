@@ -218,6 +218,14 @@ Long-term goal: the main bot's knowledge can later move into a real-world body
   sounds; simplification: one letter = one sound); 3 short sentences ("stone hit stone
   spark"), scored by predicting the picture from the sentence alone; 4 the real book text,
   sounded out (words in his word memory count as understood).
+- World dictionary (Nov 23, Dennis; sim/dictionary.py): when a thing is within reach its
+  name from words.json comes to mind by itself (one name per 8 ticks, the same one once a
+  day), linked in his word memory like a teacher answer; he still has to say it right to
+  learn it. Under each name only his own experience gets written (what he did, what
+  happened); avoided things stay "seen N times". No definitions (no Earth knowledge; a
+  real dictionary only once he can read, as a library book, Dennis's call).
+  `python -m sim dictionary`. Reed things (reed, fibre, cord, cloth, sheet) have no names
+  in words.json yet: Dennis's choice.
 - History log (first time per word): heard, said, learned, read; plus reminders,
   reading levels, skills. `python -m sim words` shows it all.
 - Results (Nov 18, 3 worlds x 625 days): about 10 words learned per world ("tree",
@@ -444,6 +452,11 @@ discoveries his own.
   exams; then animals (grazers, predators, fish, breeding, young that resemble parents
   with small differences so evolution can happen by itself, food chains).
 - Reeds give both cloth and sheets (Dennis chose both; sheets tie to writing later).
+- Built (Nov 23): seeds in fruit (sprout with moisture, warmth, room; wait in winter),
+  drought/life-span/shade fixes so bushes and trees no longer die out (HISTORY 66);
+  slow-change memory (sim/slowmodel.py: he guesses how spots he returns to have changed)
+  and biology exams every 30 days (sim/bioexams.py, shown by `python -m sim exams`).
+- Next (Dennis): persuade him to start learning words (reasons and abilities, no scripts).
 
 ## Next steps decided (Nov 20, Dennis)
 1. Winter investigation (tools/winter_watch.py + cameras: sim/camera.py,

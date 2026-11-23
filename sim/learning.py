@@ -35,6 +35,7 @@ import operator
 
 from . import language
 from . import slowmodel
+from . import dictionary
 from . import worldmodel as wm
 from .brain_base import Brain
 
@@ -268,6 +269,7 @@ class LearningBrain(Brain):
         self.watched = 0                           # demonstrations seen
         self.watched_by = {}                       # ...per kind: {"put": n, "hit": n}
         self.slow = slowmodel.SlowModel()          # how places change over days
+        self.dictionary = dictionary.Dictionary()  # names that came to him + his own notes
         self.fire_looks = []                       # looks of things that made sparks/fire
         self.stone_spots = []                      # where such things lay
         self.feed_looks = []                       # looks of things that kept a fire going
@@ -288,6 +290,7 @@ class LearningBrain(Brain):
                 "event_worth": self.event_worth, "after_windows": self.after_windows,
                 "need_trend": self.need_trend, "watched": self.watched,
                 "watched_by": self.watched_by, "slow": self.slow.to_dict(),
+                "dictionary": self.dictionary.to_dict(),
                 "fire_looks": self.fire_looks, "stone_spots": self.stone_spots,
                 "feed_looks": self.feed_looks,
                 "steps": self.steps, "pending": self.pending, "last": self.last,
@@ -320,6 +323,7 @@ class LearningBrain(Brain):
             b.watched = d.get("watched", 0)
             b.watched_by = d.get("watched_by", {})
             b.slow = slowmodel.SlowModel.from_dict(d.get("slow"))
+            b.dictionary = dictionary.Dictionary.from_dict(d.get("dictionary"))
             b.fire_looks = d.get("fire_looks", [])
             b.stone_spots = d.get("stone_spots", [])
             b.feed_looks = d.get("feed_looks", [])
@@ -834,6 +838,7 @@ class LearningBrain(Brain):
         surprise = self._check_guess(act_name(action), target, tool, before, obs)
         self._aftermath(before, obs, rewards)
         new_words = self._words(action, target, obs)
+        self._write_dictionary(act_name(action), target)
         progress = self._check_skill()
         self._track_skill()
         self._bigger_skill()
@@ -1059,6 +1064,30 @@ class LearningBrain(Brain):
                 self.word_news.append(("word_heard", f"heard the word '{word}' for the first time{about}"))
         self._update_level()
         return new
+
+    def look_up(self, word, kind, desc):
+        """A name came to mind for a thing he sees (dictionary.py): it goes into his word
+        memory, linked to how the thing looks to him. Returns True the first time."""
+        now = self.steps
+        new = self.words.hear(word, kind, desc, now)
+        if self.dictionary.looked_up(word, now):
+            self.word_news.append(("dictionary", f"looked at something new and its name came to "
+                                                 f"mind: '{word}'"))
+        return new
+
+    def _write_dictionary(self, act, target):
+        """What he just did to a thing goes under the name HE gives it (his own guess)."""
+        if not dictionary.DICTIONARY or target is None or act in ("say", "ask", "move", "rest"):
+            return
+        if target[0] == "hand" and target[1] is None:
+            return
+        kind = "item" if target[0] == "hand" else target[0]
+        got = self.words.recall(kind, _thing_desc(target[0], target[1]), self.steps)
+        if not got or got[1] < 0.2:
+            return
+        if self.dictionary.note(got[0], act, self.last_y, self.steps):
+            self.word_news.append(("dictionary", f"wrote under '{got[0]}' for the first time: "
+                                                 f"what happens when he does '{act}' to it"))
 
     def see_page(self, before, action, y, page=None):
         """Looking at a book page: a picture (like watching someone else do an

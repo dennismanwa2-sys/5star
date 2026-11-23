@@ -596,3 +596,40 @@ Each entry: what Dennis asked → what was answered and why.
     looks per brain, from ~550-880 demonstrations). On 13 and 23 the runs changed and
     came out worse. Off (learning.FEED_PULL = False), code kept. The gap is earlier than
     feeding: he rarely ends up beside his fire with a stick in hand at all.
+
+65. New direction and reeds (Nov 23, Dennis). Goal is now understanding (physics,
+    chemistry, biology) more than surviving winter; exams are the main score. Reeds grow
+    on wet ground by fresh water and spread along it; general rules: pounding a stringy
+    thing splits it into fibre, loose fibres twist into cord (4+ into cloth, worn: warmer
+    than a grass bundle), wet stems pounded as a layer mat into a piece that dries on the
+    ground into a sheet. First test crashed when a reed patch burned (no fuel value for
+    reeds): fixed, with a test.
+
+66. Plant biology: seeds, and a drought bug fixed (Nov 23). Every fruit holds a seed;
+    fallen fruit that rots away leaves it in the ground; it sprouts only on moist soil/clay
+    (sand rarely), warm enough, with room; in winter it waits; too long and it dies; the
+    young bush is its parent's kind. Bushes spread only by seeds now and drop some fruit in
+    autumn. Found: a dry spell used to kill almost every bush and tree (386 -> 42 bushes,
+    612 -> 113 trees in 30 days, in the old code too), so all earlier training happened in
+    a world nearly out of food. Fixed with general rules: wilting before dying (deep roots
+    last longer), ground by fresh water never fully dry, life spans, no young trees in deep
+    shade, nothing sprouting or spreading in winter. Over a year now: bushes ~250-300,
+    trees ~1,300, reeds ~550.
+
+67. Slow-change memory and biology exams (Nov 23). His world model only guesses what an
+    action does at once; life is slow. New way his brain learns (slowmodel.py): he
+    remembers spots he stood on and, coming back a day or more later, guesses how they've
+    changed (plant, size, fruit, things lying there, wet ground), then sees; wrong guesses
+    are interesting. New sense: how wet the ground under him looks. Biology exams
+    (bioexams.py) every 30 days, read only, in tiny scratch worlds: seeds on wet soil /
+    dry sand / in winter, fruit rotting away, bushes in a dry vs watered summer, fruit on
+    a bush in spring, a reed away from water. A brain expecting nothing scores ~75.
+
+68. World dictionary (Nov 23, Dennis). When a thing is within reach, its name (words.json)
+    comes to mind by itself, at most one name every 8 ticks and the same one only once a
+    day; it goes into his word memory as if the teacher had answered "what's that?". Under
+    each name only his own experience is written (what he did to things he calls that and
+    what happened); a thing he avoids stays "seen N times", nothing more. No definitions,
+    no Earth knowledge. 20 days on island 13: 7 names; "water: drank 43x, thirst better
+    28x"; some notes land under a wrong name (his own guess), e.g. "book: ate 39x".
+    `python -m sim dictionary`. Switch: dictionary.DICTIONARY.

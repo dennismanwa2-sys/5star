@@ -5,7 +5,7 @@ import os
 
 from .bots import apply_action, observe, reach, update_body, spawn_founder
 from .dreams import have_dream, update_fear
-from . import books, exams, language, training
+from . import books, dictionary, exams, language, training
 from .brains import make_brain
 from .world import World
 
@@ -55,6 +55,7 @@ def step(world):
             bot.brain.news.clear()
         books.read(world, bot)
         language.demonstrate(world, bot)
+        dictionary.look_up(world, bot)
     exams.maybe_exam(world)
 
 
