@@ -663,3 +663,17 @@ Each entry: what Dennis asked → what was answered and why.
     The recall pull acted for only 2-3 words per island. He asks more but doesn't learn
     more. Off (learning.WORD_REASONS = False), code kept. Next: find out why ~700 words
     said per life give only ~8 learned (what he says them at).
+
+71. Word investigation (Nov 23): what does he say his words at? Every word said over a
+    240-day life on islands 37 / 11 / 29 was recorded (watch only):
+      right, but the word is already learned   75% / 76% / 91%
+      wrong word (memory mix-up)               10% / 11% /  1%
+      the thing has no name in words.json      10% /  9% /  5%
+      right and still counting toward learning  5% /  4% /  3%
+    He isn't failing at words: he says them right and keeps practising them. He has run
+    out of words to learn. By about day 60 he has learned nearly every named thing he meets
+    (10-11); the counting uses fall to almost none in the last half of life (e.g. 23, 9, 1,
+    3 per quarter). words.json names only 19 things, several he rarely meets (fire, pot,
+    coal, metal). Mix-ups are mostly ground that looks alike (dirt / sand / clay). Most
+    "no name" cases are reeds (he calls them "tree") and bundles / charred sticks.
+    So the motive tests of entry 70 couldn't work: there was nothing left to learn.
