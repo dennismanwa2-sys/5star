@@ -45,6 +45,12 @@ HUNT_BELOW = 0.6           # hunters hunt when their energy is below this
 HUNTERS_FISH = True        # a hungry hunter with no grazer in sight fishes at the water's edge
 SEEK_MATES = True          # in spring/summer a well-fed hunter heads for the nearest other hunter
 MATE_SEARCH = 20           # ...if one is within this many tiles
+# Newcomers over the sea ice (Nov 24): a small island loses kinds by bad luck; real islands
+# get newcomers. In winter, where the sea along the coast is frozen thick (winter physics),
+# a grazer or hunter now and then walks in from beyond the map, while its kind is scarce.
+ICE_ARRIVALS = True
+SCARCE = {"grazer": 30, "hunter": 4}
+ARRIVE_CHANCE = 0.08       # per day, per scarce kind, when there's thick sea ice by land
 CARRION_DAYS = 10          # a body that died of hunger or age lies this long for scavengers
 SEE = {"grazer": 5, "hunter": 10, "fish": 2}
 MUTATE = 0.06
@@ -238,6 +244,8 @@ def step(world):
         for c in born:
             world.animals.append(c)
             world.animal_at.setdefault(world.idx(c.x, c.y), []).append(c)
+    if ICE_ARRIVALS and winter and world.tick % TICKS_PER_DAY == TICKS_PER_DAY // 2:
+        _arrivals(world)
     if world.tick % (10 * TICKS_PER_DAY) == 0:
         world.animals = [a for a in world.animals if a.alive]
         carrion = getattr(world, "carrion", {})
@@ -369,6 +377,37 @@ def _maybe_breed(world, a):
     child = Animal(world.new_id(), a.kind, a.x, a.y, _child_genes(r, a.genes, mate.genes))
     child.energy = 0.6
     return child
+
+
+def _arrivals(world):
+    from .world import OCEAN
+    r = world.rng
+    counts = {k: 0 for k in SCARCE}
+    for a in world.animals:
+        if a.alive and a.kind in counts:
+            counts[a.kind] += 1
+    for kind, low in SCARCE.items():
+        if counts[kind] >= low or r.random() > ARRIVE_CHANCE:
+            continue
+        ice = [i for i, v in world.ice.items() if v >= 0.6 and world.ground[i] == OCEAN]
+        if not ice:
+            return
+        for _ in range(20):                      # a frozen sea spot next to land
+            x, y = world.xy(r.choice(ice))
+            land = [(x + dx, y + dy) for dx, dy in DIRS8 if world.inside(x + dx, y + dy)
+                    and _lives_on(world, kind, world.idx(x + dx, y + dy))]
+            if land:
+                lx, ly = r.choice(land)
+                a = Animal(world.new_id(), kind, lx, ly, _genes(r, kind),
+                           ADULT_DAYS[kind] * TICKS_PER_DAY)
+                world.animals.append(a)
+                world.animal_at.setdefault(world.idx(lx, ly), []).append(a)
+                n = world.__dict__.setdefault("animal_arrivals", {})
+                n[kind] = n.get(kind, 0) + 1
+                if n[kind] == 1:
+                    world.log(f"Animals: a {a.name} came across the sea ice to this island.",
+                              kind="animals")
+                break
 
 
 def census(world):
