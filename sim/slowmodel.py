@@ -14,12 +14,14 @@ how warm it felt then and how warm it feels now. No calendar, no names.
 """
 import math
 
+import numpy as np
+
 
 def _hue(h):
     return [math.sin(2 * math.pi * h), math.cos(2 * math.pi * h)]
 
 LOOK = ("plant", "size", "growth", "green", "fruit", "things", "count",
-        "hard", "burn", "dry", "length", "hue_s", "hue_c", "wet")
+        "hard", "burn", "dry", "length", "hue_s", "hue_c", "wet", "water_near")
 CHANGES = ("plant", "size", "growth", "green", "fruit", "things", "count", "wet")
 N_IN = 1 + len(LOOK) + 3
 MAX_SPOTS = 60          # spots he remembers (the oldest is forgotten)
@@ -44,6 +46,7 @@ def spot_look(obs):
     else:
         look += [0.0] * 6
     look.append(ground[0][4] if ground and len(ground[0]) > 4 else 0.0)  # wet-looking ground
+    look.append(1.0 if any(r["type"] == "water" for r in obs["reach"]) else 0.0)   # water next to it
     return look
 
 
@@ -55,31 +58,74 @@ def inputs(look, days, warm_then, warm_now):
     return [1.0] + list(look) + [days / (days + 5.0), warm_then, warm_now]
 
 
+# Its own small neural network (Nov 23): his simple guess + a network's correction, like
+# his main brain (neural.py), so it can combine conditions ("wet AND warm AND soil").
+# The network starts at zero, so a new slow memory guesses exactly like the simple one.
+NEURAL = True
+HIDDEN = 24
+NET_RATE = 0.05
+REPLAY_KEEP = 300        # recent comparisons he keeps to go over again (like the world model)
+REPLAY_EACH = 3          # old ones gone over each time he learns something new
+
+
 class SlowModel:
-    def __init__(self):
+    def __init__(self, seed=0):
         self.w = [[0.0] * N_IN for _ in CHANGES]
         self.spots = {}          # "x,y" -> [look, tick, warmth then]
         self.checks = 0          # how many returns he has compared
+        self.shown = 0           # time-lapse pictures the teacher showed him
         self.err = 0.3           # running average of how wrong his guesses were
+        r = np.random.default_rng(seed + 11)
+        self.W1 = r.normal(0, 0.3, (N_IN, HIDDEN))
+        self.b1 = np.zeros(HIDDEN)
+        self.W2 = np.zeros((HIDDEN, len(CHANGES)))
+        self.memory = []         # recent [x, real] to go over again
+        self.learned = 0         # how many things learned (picks what to go over, saved)
+
+    def _linear(self, x):
+        return [sum(a * b for a, b in zip(wk, x)) for wk in self.w]
 
     def predict(self, x):
-        return [max(0.0, min(1.0, sum(a * b for a, b in zip(wk, x)))) for wk in self.w]
+        out = self._linear(x)
+        if NEURAL:
+            h = np.tanh(np.asarray(x) @ self.W1 + self.b1)
+            out = [a + b for a, b in zip(out, (h @ self.W2).tolist())]
+        return [max(0.0, min(1.0, v)) for v in out]
 
-    def learn(self, x, real):
+    def learn(self, x, real, counts=True):
+        err = self._learn_one(x, real)
+        if counts:
+            self.err += 0.02 * (err - self.err)
+            self.checks += 1
+        self.learned += 1
+        if self.memory:
+            for r in range(REPLAY_EACH):
+                self._learn_one(*self.memory[(self.learned * 7919 + r * 104729) % len(self.memory)])
+        self.memory.append([list(x), list(real)])
+        del self.memory[:-REPLAY_KEEP]
+        return err
+
+    def _learn_one(self, x, real):
         guess = self.predict(x)
+        lin = self._linear(x)
         norm = sum(v * v for v in x) or 1.0
         err = 0.0
         for k, (g, y) in enumerate(zip(guess, real)):
             d = y - g
             err += abs(d)
-            step = RATE * d / norm
+            step = RATE * (y - max(0.0, min(1.0, lin[k]))) / norm    # the simple part on its own
             wk = self.w[k]
             for i, v in enumerate(x):
                 wk[i] += step * v
-        err /= len(CHANGES)
-        self.err += 0.02 * (err - self.err)
-        self.checks += 1
-        return err
+        if NEURAL:
+            xa = np.asarray(x)
+            h = np.tanh(xa @ self.W1 + self.b1)
+            d = np.asarray(real) - np.clip(np.asarray(lin) + h @ self.W2, 0, 1)   # what's left
+            gh = (self.W2 @ d) * (1 - h * h)
+            self.W2 += NET_RATE * np.outer(h, d)
+            self.W1 += NET_RATE * np.outer(xa, gh)
+            self.b1 += NET_RATE * gh
+        return err / len(CHANGES)
 
     def notice(self, obs, tick, ticks_per_day):
         """Called as he lives. Returns how surprised he was (0 if nothing compared)."""
@@ -103,7 +149,9 @@ class SlowModel:
         return surprise
 
     def to_dict(self):
-        return {"w": self.w, "spots": self.spots, "checks": self.checks, "err": self.err}
+        return {"w": self.w, "spots": self.spots, "checks": self.checks, "err": self.err,
+                "shown": self.shown, "W1": self.W1.tolist(), "b1": self.b1.tolist(),
+                "W2": self.W2.tolist(), "memory": self.memory, "learned": self.learned}
 
     @classmethod
     def from_dict(cls, d):
@@ -113,6 +161,16 @@ class SlowModel:
             m.spots = d.get("spots", {})
             m.checks = d.get("checks", 0)
             m.err = d.get("err", 0.3)
+            m.shown = d.get("shown", 0)
+            if "W1" in d:
+                m.W1, m.b1, m.W2 = np.array(d["W1"]), np.array(d["b1"]), np.array(d["W2"])
+            m.memory = d.get("memory", [])
+            m.learned = d.get("learned", 0)
+            if m.w and len(m.w[0]) != N_IN:             # saved before a new thing to look at
+                m.w = [wk + [0.0] * (N_IN - len(wk)) for wk in m.w]
+                m.memory = []
+                if m.W1.shape[0] != N_IN:
+                    m.W1 = np.vstack([m.W1, np.zeros((N_IN - m.W1.shape[0], HIDDEN))])
         return m
 
 
