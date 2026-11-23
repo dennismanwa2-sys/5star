@@ -58,6 +58,16 @@ Long-term goal: the main bot's knowledge can later move into a real-world body
   poisonous, and fruit rots (and browns as it does, from half its fresh time on). Dry plants burn.
 - Animals: small prey, bigger animals that fight back, fish, predators. They breed and move
   around with the seasons.
+  (NOT BUILT YET, found Nov 23: the world has only grass, bushes, trees and reeds. Animals
+  come after plant biology, see "New direction" below.)
+- Reeds (Nov 23, Dennis): tall stringy plants on wet ground next to fresh water; they
+  sprout and spread along the water by themselves and die if the water goes. General
+  rules (sim/items.py): pounded with something hard, a stringy thing splits into fibre;
+  loose fibres held together twist into cord, 4+ into cloth (worn: keeps in more warmth
+  than a grass bundle, less when wet); wet stems held together as a layer and pounded
+  mat into one flat piece that dries (on the ground, ~a week) into a pale sheet (for
+  marking later). First fibre/cord/cloth/sheet is logged ("Craft: the first ...") and
+  counts as a new material for `sim ready`. Switch: world.REEDS.
 - Founder (Adam): spawns at a random spot and knows nothing (no words, tools or fire). Has
   needs (hunger, thirst, warmth, energy), a lifespan, random traits (curiosity,
   bravery) and an empty skill library.
@@ -421,6 +431,19 @@ discoveries his own.
   moderator queue. (An AI that finds its own hardware and copies itself onto it is
   exactly what nobody could check or stop anymore.)
 - Realistic: very far away (today he can't survive a winter).
+
+## New direction (Nov 23, Dennis): understanding first
+- The goal is UNDERSTANDING, not just surviving: Adam should know what happens in his world
+  (physics, chemistry, and biology, "the whole of it"), e.g. what winter does to water,
+  plants, food and his body. Dennis wants to be "with him in a winter" and have him
+  understand it. His knowledge lives in his own brain file, so he needs no internet.
+- Main score from now on: exams on what happens (like the physics exams), more than bad
+  dreams. Survival is still tracked, and the winter help built so far stays.
+- Biology order (Dennis): plants first (reeds, seeds and sprouting that need water,
+  warmth and light, life cycles, rot, parents passing traits to young), with biology
+  exams; then animals (grazers, predators, fish, breeding, young that resemble parents
+  with small differences so evolution can happen by itself, food chains).
+- Reeds give both cloth and sheets (Dennis chose both; sheets tie to writing later).
 
 ## Next steps decided (Nov 20, Dennis)
 1. Winter investigation (tools/winter_watch.py + cameras: sim/camera.py,
