@@ -779,3 +779,19 @@ Each entry: what Dennis asked → what was answered and why.
     only his ~20 words; the level 3->4 test is easy (everyday sentences contain the event
     word itself); he still rarely holds a book, so he has barely seen Faraday's text, and
     almost every word in it is unknown to him. The limit is now vocabulary, not letters.
+
+80. Honest reading test and real English (Nov 24, Dennis: "do step 1 then train him on
+    real English"). (1) The sentence test (reading level 3->4) now scores only from the
+    words before the result, and fairly: does the result he expects most (spark, fire,
+    sharper, glow, sick, change) match what really happened? (The first try, dropping the
+    result word but keeping the old average over 10 results, still gave 92-100%: guessing
+    "probably nothing" scored high.) Islands 11/13/29/37: level 4 on day 180 / 120 / 60 /
+    120 (was day 60 everywhere), fair scores 73-100% over life. Most everyday sentences are
+    about a few common results, so a harder test needs more varied sentences.
+    (2) Real English (sim/english.py): a part of his brain that learns English from nothing
+    by guessing the next word in TinyStories (simple children's stories, knowledge given
+    from outside his world), numpy, 8,000 words, ~2.7M numbers, saved next to his save.
+    Tools for the laptop: tools/get_english.py (the stories can't be downloaded from this
+    cloud session), tools/train_english.py (resumable, ~110M words a night on one core);
+    `python -m sim english`. Tested on a small made-up text: it learns the patterns, saves
+    and resumes. Real training: Dennis's laptop.
