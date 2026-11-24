@@ -1,0 +1,232 @@
+{
+  "source": "C:\\Users\\denni\\5star-test\\saves\\validation\\plants-20261124-144117-214\\results.jsonl",
+  "source_sha256": "c562c77d24b83e0c69de6dfd287a58f09ba5362abc9ff6221ee4eb71733a9b86",
+  "days": 240,
+  "size": 96,
+  "seeds": [
+    11,
+    13,
+    29,
+    37
+  ],
+  "rows": 12,
+  "groups": {
+    "baseline": {
+      "biology": [
+        74,
+        70,
+        57,
+        47
+      ],
+      "biology_mean": 62,
+      "physics": [
+        76,
+        72,
+        69,
+        63
+      ],
+      "physics_mean": 70,
+      "bad_dreams": [
+        13,
+        21,
+        21,
+        19
+      ],
+      "bad_dreams_total": 74,
+      "longer_wait": [
+        85.06,
+        71.49,
+        51.7,
+        53.81
+      ],
+      "longer_wait_mean": 65.515,
+      "extra_lessons": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "extra_general": {
+      "biology": [
+        62,
+        66,
+        70,
+        61
+      ],
+      "biology_mean": 64.75,
+      "physics": [
+        77,
+        76,
+        67,
+        70
+      ],
+      "physics_mean": 72.5,
+      "bad_dreams": [
+        18,
+        22,
+        18,
+        17
+      ],
+      "bad_dreams_total": 75,
+      "longer_wait": [
+        66.26,
+        68.73,
+        66.69,
+        64.62
+      ],
+      "longer_wait_mean": 66.575,
+      "extra_lessons": [
+        480,
+        480,
+        480,
+        480
+      ]
+    },
+    "plants": {
+      "biology": [
+        59,
+        72,
+        54,
+        56
+      ],
+      "biology_mean": 60.25,
+      "physics": [
+        70,
+        71,
+        62,
+        62
+      ],
+      "physics_mean": 66.25,
+      "bad_dreams": [
+        18,
+        22,
+        19,
+        17
+      ],
+      "bad_dreams_total": 76,
+      "longer_wait": [
+        59.67,
+        74.11,
+        48.47,
+        63.3
+      ],
+      "longer_wait_mean": 61.3875,
+      "extra_lessons": [
+        480,
+        480,
+        478,
+        480
+      ]
+    }
+  },
+  "biology_error_increase_by_question": [
+    {
+      "question": "fruit_wet_soil_spring",
+      "mean_error_increase": 0.255,
+      "seed_deltas": [
+        0.62,
+        0.32999999999999996,
+        0.07000000000000006,
+        0.0
+      ]
+    },
+    {
+      "question": "bush_wet_spring",
+      "mean_error_increase": 0.19999999999999998,
+      "seed_deltas": [
+        0.18000000000000005,
+        0.58,
+        -0.14,
+        0.17999999999999994
+      ]
+    },
+    {
+      "question": "fruit_lies_spring",
+      "mean_error_increase": 0.06000000000000004,
+      "seed_deltas": [
+        0.5700000000000001,
+        -0.19,
+        0.030000000000000027,
+        -0.16999999999999993
+      ]
+    },
+    {
+      "question": "bush_dry_summer",
+      "mean_error_increase": 0.02750000000000001,
+      "seed_deltas": [
+        0.78,
+        -0.73,
+        0.47000000000000003,
+        -0.41000000000000003
+      ]
+    },
+    {
+      "question": "bush_wet_summer",
+      "mean_error_increase": 0.01999999999999999,
+      "seed_deltas": [
+        0.0,
+        0.07999999999999996,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "question": "stone_lies_spring",
+      "mean_error_increase": 0.0025000000000000022,
+      "seed_deltas": [
+        0.020000000000000018,
+        -0.010000000000000009,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "question": "reed_away_from_water",
+      "mean_error_increase": 0.0,
+      "seed_deltas": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "question": "reed_by_water",
+      "mean_error_increase": 0.0,
+      "seed_deltas": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "question": "fruit_dry_sand_summer",
+      "mean_error_increase": -0.20500000000000002,
+      "seed_deltas": [
+        -0.26,
+        -0.1,
+        0.0,
+        -0.46
+      ]
+    },
+    {
+      "question": "fruit_wet_soil_winter",
+      "mean_error_increase": -0.22749999999999998,
+      "seed_deltas": [
+        -0.48,
+        -0.15,
+        -0.18,
+        -0.1
+      ]
+    }
+  ],
+  "laptop_source_sha256": {
+    "sim/plant_teaching.py": "7b715c0c5806ac2300e04ae39d7c13a1203b77702ca6da41dcc0058c20900c54",
+    "sim/teaching.py": "7f2b0c11b826521ed458da026fabfc891ae962e499deaf14b64a733fe8704d53",
+    "sim/slowmodel.py": "c01fa501c7c93cee37126e9b1d6e3087b350f01ecf54a1f5ac0133217fb6baf0",
+    "tools/plant_teaching_test.py": "a4a93672cf4620012ee733d46d523164c00e05fc66147d33bba1f4bb9f83eebd"
+  },
+  "interpretation": "Disable extra plant lessons by default; no causal explanation established. Extra-general results are mixed per seed. Varied demonstrations are present in all arms and not independently evaluated."
+}

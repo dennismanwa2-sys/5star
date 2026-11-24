@@ -12,7 +12,7 @@ from . import bioexams as bio
 from . import slowmodel as sm
 from .world import CLAY, SOIL, TICKS_PER_DAY
 
-PLANT_TIMELAPSE = True
+PLANT_TIMELAPSE = False  # 240-day comparison regressed; experimental code retained (HISTORY 87)
 SAMPLING = 'plants'  # 'general' exists only as an equal-dose experimental control
 HOURS = (10, 18)
 DAYS = (4, 7, 11, 17, 23, 29, 37)  # disjoint from plant exam waits; snow questions also use 4

@@ -1124,3 +1124,22 @@ Each entry: what Dennis asked → what was answered and why.
     their explicit short-run setup. PowerShell launcher saves separate logs/results.
     Full suite: 125 tests pass. Short runner smoke check is not a science result.
 
+87. Longer plant test completed on Dennis's laptop (Nov 24). All 12 expected runs
+    reached 240 days on 96x96 islands, seeds 11/13/29/37. Earlier 10-row attempt
+    was incomplete and is not pooled with this repeat. Four relevant source files
+    match the published workspace. Mean scores / total bad dreams:
+
+      lessons               biology   physics   dreams   longer-wait
+      existing                62.00     70.00       74         65.52
+      extra general           64.75     72.50       75         66.58
+      extra plant             60.25     66.25       76         61.39
+
+    Plant lessons lower physics on all four islands. Disabled PLANT_TIMELAPSE by
+    default; code retained. This reverses the provisional 60-day keep decision.
+    Original general lessons stay; extra-general lessons are not enabled merely
+    from their higher mean. Varied physical demos were present in every group and
+    are not independently validated here. No cause of interference is proven.
+    Full suite: 125 tests pass. Raw data/source hash and summary are in
+    notes/plant-teaching-long-{results.jsonl,summary.json}. No saved Adam/English
+    was changed and no Claude handout was written (Dennis's latest instruction).
+

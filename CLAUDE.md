@@ -736,14 +736,33 @@ to build basic things in his own world.
   dictionary entries are preserved; mixed historical counts cannot be separated reliably.
 - HISTORY 81–85's 60-day, 48x48 comparisons are preliminary. They do not establish
   winter survival or justify final keep/drop decisions. WATER_CUES stays off;
-  plant/varied teachers retain their current switches pending longer validation.
+  varied demonstrations remain on pending their own longer comparison. Extra plant
+  lessons are now off after the completed longer comparison below.
 - Plant runner defaults are now 240 days, 96x96, seeds 11/13/29/37, three arms
   (baseline, equal-dose general, plants). `tools/validate_plant_lessons.ps1` prepares
   12 fresh islands and keeps timestamped results/progress, without loading saved Adam.
-  This long run is prepared, NOT completed. It validates plant lessons with varied
+  Dennis completed all 12 islands. This compares plant lessons with varied
   demonstrations present in every arm; it does not isolate the varied-demo benefit.
 - Plant wait wording excludes only plant exam waits; the snow exam also uses 4 days.
 - Use short plain HISTORY entries and report progress in Drive's "Adam - notes from GPT".
+
+## Longer plant comparison (Nov 24, HISTORY 87; supersedes the short-run keep decision)
+- All 12 runs completed: 240 days, 96x96, seeds 11/13/29/37. Existing lessons:
+  biology 62, physics 70, 74 bad dreams, longer-wait 65.52. Extra plant lessons:
+  60.25, 66.25, 76, 61.39. Equal-dose general lessons: 64.75, 72.5, 75, 66.58.
+- Plant lessons lower physics on all four seeds, biology and longer-wait on two.
+  PLANT_TIMELAPSE is now OFF by default; retain the code for experiments. Do not
+  silently substitute extra general teaching: its mixed per-seed/survival results
+  still need interpretation. The original general time-lapse teacher is unchanged.
+- Validated all expected seed/group pairs, recorded lengths and source SHA-256;
+  four relevant laptop source files match the published workspace. Source results:
+  saves/validation/plants-20261124-144117-214/results.jsonl in Dennis's 5star-test.
+  An earlier 10-row attempt is incomplete, overlaps these seeds, and is not pooled.
+- Raw results and summary: notes/plant-teaching-long-results.jsonl and
+  notes/plant-teaching-long-summary.json. Four islands are limited evidence, not
+  proof of general learning effects. No cause of interference has been isolated.
+- Only future extra lessons stop. No saved memories are removed or rewound.
+  Saved Adam/English are untouched. Dennis requested no Claude handout for now.
 
 ## Open decisions
 - Main bot lifespan: never ages, or its brain passes into a chosen kid when its body dies?
