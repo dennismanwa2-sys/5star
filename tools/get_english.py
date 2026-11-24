@@ -38,6 +38,23 @@ def fetch(name):
     print(f"\n  saved to {dest}")
 
 
+def fetch_with_retries(name, tries=4):
+    import time
+    for t in range(tries):
+        try:
+            fetch(name)
+            return True
+        except OSError as e:
+            print(f"\n  failed ({e}); {'trying again' if t < tries - 1 else 'giving up'}")
+            time.sleep(5 * (t + 1))
+    print(f"\nCouldn't download {name} with Python. Try Windows' own downloader instead:\n"
+          f"  mkdir data\\english -Force\n"
+          f"  curl.exe -L -o data\\english\\{name} {BASE}{name}\n"
+          f"or open {BASE}{name} in a browser and put the file in {OUT}")
+    return False
+
+
 if __name__ == "__main__":
     for name in FILES[:1] if "--small" in sys.argv else FILES:
-        fetch(name)
+        if not fetch_with_retries(name):
+            sys.exit(1)
