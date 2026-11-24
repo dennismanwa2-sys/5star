@@ -577,3 +577,30 @@ class NarrationTests(unittest.TestCase):
         named = {r for r, v in w.teacher.get(str(w.bots[0].id), {}).items() if v.get("taught")}
         self.assertTrue(set(events) <= set(language.vocab()["events"].values()))
         self.assertTrue(events or not named)
+
+
+class EverydayWritingTests(unittest.TestCase):
+    def test_seeing_words_written_teaches_letters_outside_books(self):
+        from sim import engine, language
+        w = engine.new_world(13, 48, "neural")
+        engine.step(w)
+        b = w.bots[0].brain
+        for word in ("stone", "stick", "water", "tree", "grass", "fruit", "bush", "sand"):
+            b.words.hear(word, "item", [0.0] * 30, b.steps)
+            for _ in range(4):
+                b.see_label(word, language.write(w, word))
+        self.assertGreaterEqual(language.letters_known(b.reading), 8)
+        self.assertGreaterEqual(b.reading["level"], 2)
+
+    def test_everyday_sentence_only_from_level_3(self):
+        from sim import engine, language, worldmodel as wm
+        w = engine.new_world(13, 48, "neural")
+        engine.step(w)
+        adam = w.bots[0]
+        y = [0.0] * len(wm.OUTCOMES)
+        y[wm.OUTCOMES.index("flash")] = 1.0
+        language.everyday_sentence(w, adam, ["stone", "hit", "stone"], y)
+        self.assertEqual(adam.brain.reading["sentences"], 0)
+        adam.brain.reading["level"] = 3
+        language.everyday_sentence(w, adam, ["stone", "hit", "stone"], y)
+        self.assertEqual(adam.brain.reading["sentences"], 1)

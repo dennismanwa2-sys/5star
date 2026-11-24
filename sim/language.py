@@ -83,7 +83,10 @@ def true_name(world, tgt):
 
 # ---------------- sounds ----------------
 def make_sound(world, x, y, who, word, to=None, about=None):
-    world.sounds.append({"x": x, "y": y, "who": who, "word": word, "to": to, "about": about})
+    s = {"x": x, "y": y, "who": who, "word": word, "to": to, "about": about}
+    if EVERYDAY_WRITING and who == "teacher":
+        s["written"] = write(world, word)              # the teacher shows it written, too
+    world.sounds.append(s)
 
 
 def heard_by(world, bot):
@@ -94,7 +97,7 @@ def heard_by(world, bot):
         if s["to"] is not None:
             if s["to"] == bot.id:
                 out.append({"word": s["word"], "from": "teacher" if s["who"] == "teacher" else "someone",
-                            "about": s.get("about")})
+                            "about": s.get("about"), "written": s.get("written")})
         elif max(abs(s["x"] - bot.x), abs(s["y"] - bot.y)) <= HEAR_RANGE:
             out.append({"word": s["word"], "from": "teacher" if s["who"] == "teacher" else "someone"})
     return out
@@ -133,12 +136,55 @@ def event_word(y):
     return None
 
 
-def narrate(world, bot, before, after):
+# Everyday writing (Nov 24, Dennis: "work on reading"). Before, he only ever saw writing
+# while holding a book (0-11 days in 240 on 4 islands). Now, like labels a parent points
+# to: whenever the teacher says a word or a name comes to his mind, he also sees it
+# written in this world's letters; and from reading level 3, after something happens
+# because of what he did, a short written sentence about it (like a book page's).
+# He still has to work out which shape goes with which sound himself.
+EVERYDAY_WRITING = True
+SENTENCE_EVERY = 12        # at most one everyday sentence per this many ticks
+
+
+def action_names(world, bot, action):
+    """What his action is done with and to, in the teacher's words (before it happens)."""
+    from .bots import _target, reach
+    v = vocab()
+    tool = bot.hands[action[1] % 2] if action[0] in ("hit", "drop") and len(action) > 1 else None
+    tgt = None
+    if action[0] in ("hit", "eat", "grab") and len(action) > 1:
+        tgt = _target(bot, reach(world, bot), action[-1])
+    elif action[0] == "drop" and len(action) > 2:
+        tgt = _target(bot, reach(world, bot), action[2])
+    return [true_name(world, ("hand", 0, tool)) if tool else None,
+            v["actions"].get(action[0]), true_name(world, tgt) if tgt else None]
+
+
+def everyday_sentence(world, bot, names, y):
+    """From reading level 3: a short written sentence about what just happened."""
+    brain = bot.brain
+    if not EVERYDAY_WRITING or not bot.is_main or not hasattr(brain, "see_sentence"):
+        return
+    if brain.reading["level"] < 3 or world.tick - getattr(bot, "last_sentence", -10 ** 9) < SENTENCE_EVERY:
+        return
+    word = event_word(y)
+    if not word or not names:
+        return
+    words = [w for w in names + [word] if w]
+    if len(words) < 2:
+        return
+    bot.last_sentence = world.tick
+    brain.see_sentence([write(world, w) for w in words], y)
+
+
+def narrate(world, bot, before, after, names=None):
     """After his own action: the teacher names what just happened (until it's learned)."""
     if not NARRATE or not bot.is_main:
         return False
     from . import worldmodel as wm
-    word = event_word(wm.outcome(before, after))
+    y = wm.outcome(before, after)
+    everyday_sentence(world, bot, names, y)
+    word = event_word(y)
     if not word:
         return False
     bot.last_event = [world.tick, word]

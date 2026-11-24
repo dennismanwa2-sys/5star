@@ -1121,6 +1121,8 @@ class LearningBrain(Brain):
             if h.get("about") == "event" and self.last_y is not None:
                 # The teacher named what just happened: linked to how it felt/looked to him.
                 k_, d_ = "event", [0.0] * len(TYPES) + language.event_look(self.last_y)
+            if h.get("written"):
+                self.see_label(word, h["written"])           # the teacher shows it written
             if self.words.hear(word, k_, d_, now):
                 new += 1
                 about = f" (asked about {wm.describe(target[0], target[1])})" if act == "ask" and target else ""
@@ -1128,11 +1130,25 @@ class LearningBrain(Brain):
         self._update_level()
         return new
 
-    def look_up(self, word, kind, desc, pos=None):
+    def see_label(self, word, written):
+        """He hears/thinks a word and sees it written (everyday writing, language.py)."""
+        if not written:
+            return
+        language.learn_caption(self.reading, written, word)
+        w, how = language.recognize(self.reading, self.words, written)
+        self._note_read(w, how)
+        self._update_level()
+
+    def see_sentence(self, written_words, y):
+        """A short written sentence about what just happened (from reading level 3)."""
+        self._read({"sentence": written_words}, None, None, y)
+
+    def look_up(self, word, kind, desc, pos=None, written=None):
         """A name came to mind for a thing he sees (dictionary.py): it goes into his word
         memory, linked to how the thing looks to him. Returns True the first time."""
         now = self.steps
         new = self.words.hear(word, kind, desc, now)
+        self.see_label(word, written)
         if self.dictionary.looked_up(word, now, pos):
             self.word_news.append(("dictionary", f"looked at something new and its name came to "
                                                  f"mind: '{word}'"))

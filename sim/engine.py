@@ -32,6 +32,7 @@ def step(world):
         before = sum(obs["needs"]) - bot.fear
         health_before = bot.health
         action = bot.brain.decide(obs, world.rng)
+        names = language.action_names(world, bot, action) if bot.is_main and language.EVERYDAY_WRITING else None
         apply_action(world, bot, action)
         update_body(world, bot, action[0])
         if not bot.alive and bot.is_main:
@@ -42,7 +43,7 @@ def step(world):
         if bot.alive:
             update_fear(world, bot, reach(world, bot), bot.health < health_before)
         after_obs = observe(world, bot) if bot.alive else obs
-        if bot.alive and language.narrate(world, bot, obs, after_obs):
+        if bot.alive and language.narrate(world, bot, obs, after_obs, names):
             after_obs["heard"] = language.heard_by(world, bot)     # he hears it at once
         reward = (sum(bot.needs()) - bot.fear - before) * 10
         bot.brain.feedback(reward, after_obs)

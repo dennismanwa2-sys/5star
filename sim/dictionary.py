@@ -102,7 +102,8 @@ def look_up(world, bot):
         if not word or not brain.dictionary.due(word, now):
             continue
         desc = _thing_desc(kind, _thing_features(world, kind, i, thing))
-        brain.look_up(word, kind, desc, world.xy(i))
+        brain.look_up(word, kind, desc, world.xy(i),
+                      language.write(world, word) if language.EVERYDAY_WRITING else None)
         return
 
 
