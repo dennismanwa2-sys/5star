@@ -5,7 +5,7 @@ import os
 
 from .bots import apply_action, observe, reach, update_body, spawn_founder
 from .dreams import have_dream, update_fear
-from . import animals, bioexams, books, dictionary, exams, language, teaching, training
+from . import animals, bioexams, books, dictionary, exams, language, plant_teaching, teaching, training
 from .brains import make_brain
 from .world import World
 
@@ -65,6 +65,7 @@ def step(world):
         teaching.demonstrate(world, bot)
         dictionary.look_up(world, bot)
         bioexams.timelapse(world, bot)
+        plant_teaching.timelapse(world, bot)
     exams.maybe_exam(world)
 
 
@@ -135,3 +136,4 @@ def load(path):
     from . import english
     world.english = english.load_for(path)       # his English (trained on the laptop), if any
     return world
+

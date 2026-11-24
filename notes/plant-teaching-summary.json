@@ -1,0 +1,59 @@
+{
+  "baseline": {
+    "seeds": [
+      11,
+      13,
+      29,
+      37
+    ],
+    "biology": [
+      60,
+      63,
+      66,
+      64
+    ],
+    "biology_mean": 63.25,
+    "focus_mean": 68.75,
+    "longer_wait_mean": 62.614999999999995,
+    "physics_mean": 66.25,
+    "bad_dreams": 8
+  },
+  "extra_general": {
+    "seeds": [
+      11,
+      13,
+      29,
+      37
+    ],
+    "biology": [
+      57,
+      55,
+      63,
+      66
+    ],
+    "biology_mean": 60.25,
+    "focus_mean": 77.75,
+    "longer_wait_mean": 64.52,
+    "physics_mean": 67,
+    "bad_dreams": 7
+  },
+  "plants": {
+    "seeds": [
+      11,
+      13,
+      29,
+      37
+    ],
+    "biology": [
+      58,
+      71,
+      68,
+      63
+    ],
+    "biology_mean": 65,
+    "focus_mean": 71.8325,
+    "longer_wait_mean": 67.9225,
+    "physics_mean": 70.25,
+    "bad_dreams": 7
+  }
+}

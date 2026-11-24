@@ -976,3 +976,82 @@ Each entry: what Dennis asked → what was answered and why.
     Anthropic SDK destructor warning remains. Raw controlled results and paired live
     results are saved separately; see notes/condition-controlled-results.jsonl,
     notes/condition-results.jsonl and notes/condition-saved-adam.json.
+
+84. Varied plant-growth demonstrations (Nov 24, Dennis approved). New module
+    sim/plant_teaching.py, behind PLANT_TIMELAPSE: two extra time-lapses per day,
+    alongside the three existing general lessons. A shuffled 48-setup coverage cycle
+    combines fruit/seeds, bushes, reeds, all four seasons, wet/dry ground and nearby
+    fresh water present/absent. Soil/clay, initial growth and elapsed days vary. The
+    4/7/11/17/23/29/37-day waits exclude the existing plant exam's exact durations.
+    Outcomes come only from the existing world processes in private scratch worlds.
+    No correct-answer table or action recipe is passed to Adam; main island and RNG
+    are not altered by generating an example. His ordinary choices may later change
+    through what he learns. SlowModel learns the observed comparison with counts=False
+    (teacher pictures do not pretend to be his own revisits). Total/extra/plant picture
+    counts persist in his brain; old saves load zeros without changing old weights.
+
+    This session moved to a Linux cloud workspace. The current GitHub source was
+    fetched; Windows saves and trained English were unavailable and untouched. Tests
+    use new neural islands only, no English file and no paid AI calls. Biology uses
+    numeric slow-change predictions; these tests do not establish text comprehension.
+
+    Three matched arms, 60 days on each 48x48 island, seeds 11/13/29/37:
+      baseline: the existing three general time-lapses/day;
+      extra_general: same plus two extra general lessons/day (equal-dose control);
+      plants: same plus two varied plant lessons/day.
+
+      island                  11      13      29      37       mean
+      biology, baseline       60      63      66      64      63.25
+      biology, extra general  57      55      63      66      60.25
+      biology, plants         58      71      68      63      65.00
+      physics, baseline       66      67      68      64      66.25
+      physics, extra general  71      67      72      58      67.00
+      physics, plants         79      67      71      64      70.25
+      bad dreams, baseline     2       4       2       0       8 total
+      bad dreams, extra        2       4       0       1       7 total
+      bad dreams, plants       2       4       1       0       7 total
+
+    The three weak watered-bush/reed/sprouting questions: baseline mean 68.75,
+    extra general 77.75, plants 71.83. Plant-focused lessons improved their average,
+    but extra general lessons did better on those three while harming the full exam.
+    Two plant-treated islands lost 2 and 1 full-exam points; the others gained 8 and
+    2. These are modest, uneven results on four seeds, not proof of a universal gain.
+
+    Longer-wait probe: eight plant/rot/fruiting cases, fresh clay scenes with 8 repeats
+    each, waits 43/47 days beyond every teacher's maximum of 40. Existing general lessons
+    and the new plant lessons therefore never demonstrate those waits. Natural revisits
+    are not restricted, so this is transfer beyond teacher durations, not a claim of
+    total novelty. Same plant families as training; no broader species claim. Evaluation
+    reads predictions before observing outcomes, does not update any brain state, and
+    keeps the original biology exam and pass marks unchanged.
+
+      island                  11      13      29      37       mean
+      baseline              65.72   58.50   58.50   67.74     62.62
+      extra general         69.95   49.43   64.36   74.34     64.52
+      plants                69.16   67.61   66.61   68.31     67.92
+
+    Plant lessons improve this longer-wait check on all four islands. Kept enabled
+    for modest full-exam improvement, better longer-wait predictions and no aggregate
+    survival cost. This does not establish winter survival or make every biology
+    prediction better. Raw rows (including per-question regressions and baselines):
+    notes/plant-teaching-results.jsonl; summary: notes/plant-teaching-summary.json.
+
+    Found a separate input limitation while checking mixed outcomes: SlowModel stores
+    only "water nearby", dropping the body's existing water-wave/colour cues. In 32
+    paired summer reed scenes (wet soil, wait 20 days), 31 lake/sea pairs have IDENTICAL
+    slow-model inputs, yet reeds survive 32/32 beside fresh water vs 11/32 beside the
+    sea under the current rules. Some sea scenes change during the run; no new water
+    physics was added. This is an observed information bottleneck, not proof that it
+    caused HISTORY 82's saved-Adam score drop. The new focused lessons use fresh water;
+    improved exam/longer-wait scores must not be presented as understanding salt water.
+    Read-only diagnostic and an explicit shared-input example are recorded in
+    notes/plant-input-diagnostic.json. Next proposal: retain existing visible water
+    differences in biology memory, preserve old saves and test discrimination/transfer.
+
+    Five new tests cover repeatable scratch scenes, unchanged real world/RNG, setup
+    coverage excluding exam waits, observation-only learning without policy/physics
+    updates, disabled-switch behavior and old/new save round trips. Full suite: 117
+    tests pass. Reproduce paired tests with one-thread NumPy settings:
+    python tools/plant_teaching_test.py --days 60 --workers 2
+    Diagnostic only: python tools/plant_teaching_test.py --diagnose-inputs
+

@@ -77,6 +77,8 @@ class SlowModel:
         self.spots = {}          # "x,y" -> [look, tick, warmth then]
         self.checks = 0          # how many returns he has compared
         self.shown = 0           # time-lapse pictures the teacher showed him
+        self.extra_shown = 0     # extra time-lapses, including equal-dose test controls
+        self.plant_shown = 0     # specifically plant-focused demonstrations
         self.err = 0.3           # running average of how wrong his guesses were
         r = np.random.default_rng(seed + 11)
         self.W1 = r.normal(0, 0.3, (N_IN, HIDDEN))
@@ -154,6 +156,7 @@ class SlowModel:
     def to_dict(self):
         return {"w": self.w, "spots": self.spots, "checks": self.checks, "err": self.err,
                 "shown": self.shown, "W1": self.W1.tolist(), "b1": self.b1.tolist(),
+                "extra_shown": self.extra_shown, "plant_shown": self.plant_shown,
                 "W2": self.W2.tolist(), "memory": self.memory, "learned": self.learned}
 
     @classmethod
@@ -165,6 +168,8 @@ class SlowModel:
             m.checks = d.get("checks", 0)
             m.err = d.get("err", 0.3)
             m.shown = d.get("shown", 0)
+            m.extra_shown = d.get('extra_shown', 0)
+            m.plant_shown = d.get('plant_shown', 0)
             if "W1" in d:
                 m.W1, m.b1, m.W2 = np.array(d["W1"]), np.array(d["b1"]), np.array(d["W2"])
             m.memory = d.get("memory", [])
@@ -196,4 +201,5 @@ def describe_change(before, after):
     if before[4] < 0.5 <= after[4]:
         out.append("fruit appeared")
     return ", ".join(out) or "little changed"
+
 

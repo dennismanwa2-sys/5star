@@ -673,6 +673,40 @@ to build basic things in his own world.
   questions responsible for HISTORY 82's 59 -> 56 saved-Adam score. Different
   experience is plausible, but that comparison does not isolate a causal mechanism.
 
+## Plant-growth demonstrations (Nov 24, HISTORY 84)
+- `plant_teaching.PLANT_TIMELAPSE` is on. Two extra time-lapses per day supplement
+  the existing three general lessons. A shuffled 48-setup cycle covers fruit/seeds,
+  bushes and reeds across seasons, moist/dry soil and fresh water present/absent.
+  Soil/clay, initial plant growth and waiting periods vary. Scratch worlds compute
+  outcomes; no rules, labels of correct predictions or action plans enter his brain.
+- The slow-change model learns observed before/after comparisons. The real island
+  and its RNG are untouched by staging a lesson; main action choices may later
+  change because his learned predictions change. Counter fields load safely from
+  older saves. `SAMPLING='general'` is an equal-dose experimental control only.
+- Four new 48x48 neural islands, 60 days, seeds 11/13/29/37: mean biology 63.25 ->
+  65.00 with plant lessons (two islands lower, two higher). Adding two extra GENERAL
+  lessons instead scored 60.25. The three previously weak questions averaged
+  68.75 -> 71.83; extra general lessons did better on those three alone (77.75),
+  while doing worse on the full exam. Lesson quality cannot be judged from a few
+  selected questions alone.
+- A separate probe at 43/47 days, beyond the teachers' maximum wait, improved on
+  all four islands: mean 62.62 -> 67.92 (extra general: 64.52). Same plant families;
+  this is limited time generalization, not broad biological understanding. Mean
+  physics 66.25 -> 70.25; total bad dreams 8 -> 7. Kept on for these modest benefits.
+- A read-only diagnostic found an input ambiguity: in 31/32 paired reed scenes,
+  the biology model got identical inputs for nearby lake vs sea. Observed survival
+  after 20 days was 100% vs 34.4%. The body's water-wave/colour cues exist already
+  but are dropped by slowmodel.spot_look. Extra lessons cannot reliably recover a
+  distinction missing from its inputs. This does not isolate why HISTORY 82's
+  saved-Adam score fell. Next proposal: retain visible water cues, then retest.
+- Short cloud tests only: no laptop save or trained English file was available or
+  changed. No borrowed language model or paid AI calls. The tests did not need an
+  English file; they evaluate slow numeric biology predictions, not text comprehension.
+- Reproduce: `python tools/plant_teaching_test.py --days 60 --workers 2` with one-thread
+  NumPy settings; `--diagnose-inputs` runs the read-only lake/sea check. Results:
+  notes/plant-teaching-results.jsonl, notes/plant-teaching-summary.json, and
+  notes/plant-input-diagnostic.json. All 117 unit tests pass.
+
 ## Open decisions
 - Main bot lifespan: never ages, or its brain passes into a chosen kid when its body dies?
   (Partly decided: body failure is a bad dream and it wakes with the same brain.
@@ -695,3 +729,4 @@ rule-based brain, learning brain, AI-powered brain, world rules, tick, time loop
 history log, skill library, basic actions, founder, main bot, canon event,
 moderator queue, curriculum learning, grounding, sim-to-real, bad dream, life,
 say, hear, ask, word memory, teacher, spaced repetition, signaling.
+
