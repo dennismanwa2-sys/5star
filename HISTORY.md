@@ -1162,3 +1162,27 @@ Each entry: what Dennis asked → what was answered and why.
     read-only evaluation/source worlds. Script: tools/plant_memory_test.py;
     results/summary in notes/plant-memory-*. No saved Adam or handout changes.
 
+89. Traced biology during eight normal lives (Nov 24, Dennis approved). Four seeds,
+    240 days, 96x96, plant lessons off/on. The same 80 read-only scratch scenes are
+    checked throughout; all eight ordinary biology/physics/dream results exactly
+    reproduce entry 87. Fixed-question mean scores:
+
+      day                 30       60      120      240
+      existing lessons  61.96    64.33    67.16    61.73
+      extra plant       62.07    61.63    57.81    60.46
+
+    Six of eight largest single-update drops happen before replay fills. Teacher
+    updates have positive net immediate effects on this test; revisits negative,
+    especially in plant runs. These include normal replay and do not isolate the
+    full causal effect of teaching on later choices/experience.
+
+    Found an input ambiguity too: 55/96 paired scenes have identical model inputs
+    but different outcomes when ground is kept wet versus allowed to dry. Initial
+    scenes match; two other pairs differ in final warmth and are excluded from
+    that count. Hidden future conditions can make observations conflict, but this
+    does not prove the cause of the whole regression. No model/exam/reward changes.
+    Observer transparency/read-only checks pass; full suite: 126 tests pass.
+    Scripts: tools/biology_{trace,conditions}.py and tools/summarize_biology_trace.py;
+    raw results and summary: notes/biology-trace-*, notes/biology-conditions.json.
+    Saved Adam/English and Claude handout remain untouched.
+

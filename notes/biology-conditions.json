@@ -1,0 +1,969 @@
+{
+  "pairs": 96,
+  "identical_inputs": 94,
+  "different_outcome_pairs": 57,
+  "identical_inputs_different_outcome": 55,
+  "rows": [
+    {
+      "world_seed": 11,
+      "test": "fruit_wet_soil_spring",
+      "repeat": 0,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.9,
+      "final_warmth_unwatered": 0.9,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 11,
+      "test": "fruit_wet_soil_spring",
+      "repeat": 1,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.9,
+      "final_warmth_unwatered": 0.9,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 11,
+      "test": "fruit_wet_soil_spring",
+      "repeat": 2,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.9,
+      "final_warmth_unwatered": 0.9,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 1.0
+    },
+    {
+      "world_seed": 11,
+      "test": "fruit_wet_soil_spring",
+      "repeat": 3,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.9,
+      "final_warmth_unwatered": 0.9,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 11,
+      "test": "fruit_wet_soil_spring",
+      "repeat": 4,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.9,
+      "final_warmth_unwatered": 0.9,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 11,
+      "test": "fruit_wet_soil_spring",
+      "repeat": 5,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.9,
+      "final_warmth_unwatered": 0.9,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 11,
+      "test": "fruit_wet_soil_spring",
+      "repeat": 6,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.9,
+      "final_warmth_unwatered": 0.9,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 11,
+      "test": "fruit_wet_soil_spring",
+      "repeat": 7,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.9,
+      "final_warmth_unwatered": 0.9,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 11,
+      "test": "bush_wet_summer",
+      "repeat": 0,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.55,
+      "final_warmth_unwatered": 0.55,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 11,
+      "test": "bush_wet_summer",
+      "repeat": 1,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.55,
+      "final_warmth_unwatered": 0.55,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 11,
+      "test": "bush_wet_summer",
+      "repeat": 2,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.55,
+      "final_warmth_unwatered": 0.55,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 11,
+      "test": "bush_wet_summer",
+      "repeat": 3,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.55,
+      "final_warmth_unwatered": 0.55,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 11,
+      "test": "bush_wet_summer",
+      "repeat": 4,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.55,
+      "final_warmth_unwatered": 0.55,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 11,
+      "test": "bush_wet_summer",
+      "repeat": 5,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.55,
+      "final_warmth_unwatered": 0.55,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 11,
+      "test": "bush_wet_summer",
+      "repeat": 6,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.55,
+      "final_warmth_unwatered": 0.55,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 11,
+      "test": "bush_wet_summer",
+      "repeat": 7,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.55,
+      "final_warmth_unwatered": 0.55,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 11,
+      "test": "bush_wet_spring",
+      "repeat": 0,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.625,
+      "final_warmth_unwatered": 0.625,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 1.0
+    },
+    {
+      "world_seed": 11,
+      "test": "bush_wet_spring",
+      "repeat": 1,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.625,
+      "final_warmth_unwatered": 0.625,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 1.0
+    },
+    {
+      "world_seed": 11,
+      "test": "bush_wet_spring",
+      "repeat": 2,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.625,
+      "final_warmth_unwatered": 0.625,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 1.0
+    },
+    {
+      "world_seed": 11,
+      "test": "bush_wet_spring",
+      "repeat": 3,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.625,
+      "final_warmth_unwatered": 0.625,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 1.0
+    },
+    {
+      "world_seed": 11,
+      "test": "bush_wet_spring",
+      "repeat": 4,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.625,
+      "final_warmth_unwatered": 0.625,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 1.0
+    },
+    {
+      "world_seed": 11,
+      "test": "bush_wet_spring",
+      "repeat": 5,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.625,
+      "final_warmth_unwatered": 0.625,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 1.0
+    },
+    {
+      "world_seed": 11,
+      "test": "bush_wet_spring",
+      "repeat": 6,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.625,
+      "final_warmth_unwatered": 0.625,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 1.0
+    },
+    {
+      "world_seed": 11,
+      "test": "bush_wet_spring",
+      "repeat": 7,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.625,
+      "final_warmth_unwatered": 0.625,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 1.0
+    },
+    {
+      "world_seed": 13,
+      "test": "fruit_wet_soil_spring",
+      "repeat": 0,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.9,
+      "final_warmth_unwatered": 0.9,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 13,
+      "test": "fruit_wet_soil_spring",
+      "repeat": 1,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.9,
+      "final_warmth_unwatered": 0.9,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 13,
+      "test": "fruit_wet_soil_spring",
+      "repeat": 2,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.9,
+      "final_warmth_unwatered": 0.9,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 13,
+      "test": "fruit_wet_soil_spring",
+      "repeat": 3,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.9,
+      "final_warmth_unwatered": 0.9,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 13,
+      "test": "fruit_wet_soil_spring",
+      "repeat": 4,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.9,
+      "final_warmth_unwatered": 0.9,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 13,
+      "test": "fruit_wet_soil_spring",
+      "repeat": 5,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.9,
+      "final_warmth_unwatered": 0.9,
+      "kept_wet": 0.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 13,
+      "test": "fruit_wet_soil_spring",
+      "repeat": 6,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.9,
+      "final_warmth_unwatered": 0.9,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 13,
+      "test": "fruit_wet_soil_spring",
+      "repeat": 7,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.9,
+      "final_warmth_unwatered": 0.9,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 13,
+      "test": "bush_wet_summer",
+      "repeat": 0,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.55,
+      "final_warmth_unwatered": 0.55,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 13,
+      "test": "bush_wet_summer",
+      "repeat": 1,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.55,
+      "final_warmth_unwatered": 0.55,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 13,
+      "test": "bush_wet_summer",
+      "repeat": 2,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.55,
+      "final_warmth_unwatered": 0.55,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 13,
+      "test": "bush_wet_summer",
+      "repeat": 3,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.55,
+      "final_warmth_unwatered": 0.55,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 13,
+      "test": "bush_wet_summer",
+      "repeat": 4,
+      "identical_inputs": false,
+      "final_warmth_kept": 0.375,
+      "final_warmth_unwatered": 0.55,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 13,
+      "test": "bush_wet_summer",
+      "repeat": 5,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.55,
+      "final_warmth_unwatered": 0.55,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 13,
+      "test": "bush_wet_summer",
+      "repeat": 6,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.55,
+      "final_warmth_unwatered": 0.55,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 13,
+      "test": "bush_wet_summer",
+      "repeat": 7,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.55,
+      "final_warmth_unwatered": 0.55,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 13,
+      "test": "bush_wet_spring",
+      "repeat": 0,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.625,
+      "final_warmth_unwatered": 0.625,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 1.0
+    },
+    {
+      "world_seed": 13,
+      "test": "bush_wet_spring",
+      "repeat": 1,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.625,
+      "final_warmth_unwatered": 0.625,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 1.0
+    },
+    {
+      "world_seed": 13,
+      "test": "bush_wet_spring",
+      "repeat": 2,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.625,
+      "final_warmth_unwatered": 0.625,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 1.0
+    },
+    {
+      "world_seed": 13,
+      "test": "bush_wet_spring",
+      "repeat": 3,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.625,
+      "final_warmth_unwatered": 0.625,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 1.0
+    },
+    {
+      "world_seed": 13,
+      "test": "bush_wet_spring",
+      "repeat": 4,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.625,
+      "final_warmth_unwatered": 0.625,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 1.0
+    },
+    {
+      "world_seed": 13,
+      "test": "bush_wet_spring",
+      "repeat": 5,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.625,
+      "final_warmth_unwatered": 0.625,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 1.0
+    },
+    {
+      "world_seed": 13,
+      "test": "bush_wet_spring",
+      "repeat": 6,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.625,
+      "final_warmth_unwatered": 0.625,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 1.0
+    },
+    {
+      "world_seed": 13,
+      "test": "bush_wet_spring",
+      "repeat": 7,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.625,
+      "final_warmth_unwatered": 0.625,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 1.0
+    },
+    {
+      "world_seed": 29,
+      "test": "fruit_wet_soil_spring",
+      "repeat": 0,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.9,
+      "final_warmth_unwatered": 0.9,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 29,
+      "test": "fruit_wet_soil_spring",
+      "repeat": 1,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.9,
+      "final_warmth_unwatered": 0.9,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 29,
+      "test": "fruit_wet_soil_spring",
+      "repeat": 2,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.9,
+      "final_warmth_unwatered": 0.9,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 29,
+      "test": "fruit_wet_soil_spring",
+      "repeat": 3,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.9,
+      "final_warmth_unwatered": 0.9,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 29,
+      "test": "fruit_wet_soil_spring",
+      "repeat": 4,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.9,
+      "final_warmth_unwatered": 0.9,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 29,
+      "test": "fruit_wet_soil_spring",
+      "repeat": 5,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.9,
+      "final_warmth_unwatered": 0.9,
+      "kept_wet": 0.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 29,
+      "test": "fruit_wet_soil_spring",
+      "repeat": 6,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.9,
+      "final_warmth_unwatered": 0.9,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 1.0
+    },
+    {
+      "world_seed": 29,
+      "test": "fruit_wet_soil_spring",
+      "repeat": 7,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.9,
+      "final_warmth_unwatered": 0.9,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 29,
+      "test": "bush_wet_summer",
+      "repeat": 0,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.55,
+      "final_warmth_unwatered": 0.55,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 29,
+      "test": "bush_wet_summer",
+      "repeat": 1,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.55,
+      "final_warmth_unwatered": 0.55,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 29,
+      "test": "bush_wet_summer",
+      "repeat": 2,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.55,
+      "final_warmth_unwatered": 0.55,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 29,
+      "test": "bush_wet_summer",
+      "repeat": 3,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.55,
+      "final_warmth_unwatered": 0.55,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 29,
+      "test": "bush_wet_summer",
+      "repeat": 4,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.55,
+      "final_warmth_unwatered": 0.55,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 29,
+      "test": "bush_wet_summer",
+      "repeat": 5,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.55,
+      "final_warmth_unwatered": 0.55,
+      "kept_wet": 0.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 29,
+      "test": "bush_wet_summer",
+      "repeat": 6,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.55,
+      "final_warmth_unwatered": 0.55,
+      "kept_wet": 0.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 29,
+      "test": "bush_wet_summer",
+      "repeat": 7,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.55,
+      "final_warmth_unwatered": 0.55,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 29,
+      "test": "bush_wet_spring",
+      "repeat": 0,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.625,
+      "final_warmth_unwatered": 0.625,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 1.0
+    },
+    {
+      "world_seed": 29,
+      "test": "bush_wet_spring",
+      "repeat": 1,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.625,
+      "final_warmth_unwatered": 0.625,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 1.0
+    },
+    {
+      "world_seed": 29,
+      "test": "bush_wet_spring",
+      "repeat": 2,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.625,
+      "final_warmth_unwatered": 0.625,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 1.0
+    },
+    {
+      "world_seed": 29,
+      "test": "bush_wet_spring",
+      "repeat": 3,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.625,
+      "final_warmth_unwatered": 0.625,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 1.0
+    },
+    {
+      "world_seed": 29,
+      "test": "bush_wet_spring",
+      "repeat": 4,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.625,
+      "final_warmth_unwatered": 0.625,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 1.0
+    },
+    {
+      "world_seed": 29,
+      "test": "bush_wet_spring",
+      "repeat": 5,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.625,
+      "final_warmth_unwatered": 0.625,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 1.0
+    },
+    {
+      "world_seed": 29,
+      "test": "bush_wet_spring",
+      "repeat": 6,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.625,
+      "final_warmth_unwatered": 0.625,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 1.0
+    },
+    {
+      "world_seed": 29,
+      "test": "bush_wet_spring",
+      "repeat": 7,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.625,
+      "final_warmth_unwatered": 0.625,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 1.0
+    },
+    {
+      "world_seed": 37,
+      "test": "fruit_wet_soil_spring",
+      "repeat": 0,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.9,
+      "final_warmth_unwatered": 0.9,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 37,
+      "test": "fruit_wet_soil_spring",
+      "repeat": 1,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.9,
+      "final_warmth_unwatered": 0.9,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 1.0
+    },
+    {
+      "world_seed": 37,
+      "test": "fruit_wet_soil_spring",
+      "repeat": 2,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.9,
+      "final_warmth_unwatered": 0.9,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 37,
+      "test": "fruit_wet_soil_spring",
+      "repeat": 3,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.9,
+      "final_warmth_unwatered": 0.9,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 37,
+      "test": "fruit_wet_soil_spring",
+      "repeat": 4,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.9,
+      "final_warmth_unwatered": 0.9,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 37,
+      "test": "fruit_wet_soil_spring",
+      "repeat": 5,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.9,
+      "final_warmth_unwatered": 0.9,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 37,
+      "test": "fruit_wet_soil_spring",
+      "repeat": 6,
+      "identical_inputs": false,
+      "final_warmth_kept": 0.9,
+      "final_warmth_unwatered": 0.825,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 37,
+      "test": "fruit_wet_soil_spring",
+      "repeat": 7,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.9,
+      "final_warmth_unwatered": 0.9,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 37,
+      "test": "bush_wet_summer",
+      "repeat": 0,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.55,
+      "final_warmth_unwatered": 0.55,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 37,
+      "test": "bush_wet_summer",
+      "repeat": 1,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.55,
+      "final_warmth_unwatered": 0.55,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 37,
+      "test": "bush_wet_summer",
+      "repeat": 2,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.55,
+      "final_warmth_unwatered": 0.55,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 37,
+      "test": "bush_wet_summer",
+      "repeat": 3,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.55,
+      "final_warmth_unwatered": 0.55,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 37,
+      "test": "bush_wet_summer",
+      "repeat": 4,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.55,
+      "final_warmth_unwatered": 0.55,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 37,
+      "test": "bush_wet_summer",
+      "repeat": 5,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.55,
+      "final_warmth_unwatered": 0.55,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 37,
+      "test": "bush_wet_summer",
+      "repeat": 6,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.55,
+      "final_warmth_unwatered": 0.55,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 37,
+      "test": "bush_wet_summer",
+      "repeat": 7,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.55,
+      "final_warmth_unwatered": 0.55,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 37,
+      "test": "bush_wet_spring",
+      "repeat": 0,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.625,
+      "final_warmth_unwatered": 0.625,
+      "kept_wet": 0.0,
+      "allowed_to_dry": 0.0
+    },
+    {
+      "world_seed": 37,
+      "test": "bush_wet_spring",
+      "repeat": 1,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.625,
+      "final_warmth_unwatered": 0.625,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 1.0
+    },
+    {
+      "world_seed": 37,
+      "test": "bush_wet_spring",
+      "repeat": 2,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.625,
+      "final_warmth_unwatered": 0.625,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 1.0
+    },
+    {
+      "world_seed": 37,
+      "test": "bush_wet_spring",
+      "repeat": 3,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.625,
+      "final_warmth_unwatered": 0.625,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 1.0
+    },
+    {
+      "world_seed": 37,
+      "test": "bush_wet_spring",
+      "repeat": 4,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.625,
+      "final_warmth_unwatered": 0.625,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 1.0
+    },
+    {
+      "world_seed": 37,
+      "test": "bush_wet_spring",
+      "repeat": 5,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.625,
+      "final_warmth_unwatered": 0.625,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 1.0
+    },
+    {
+      "world_seed": 37,
+      "test": "bush_wet_spring",
+      "repeat": 6,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.625,
+      "final_warmth_unwatered": 0.625,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 1.0
+    },
+    {
+      "world_seed": 37,
+      "test": "bush_wet_spring",
+      "repeat": 7,
+      "identical_inputs": true,
+      "final_warmth_kept": 0.625,
+      "final_warmth_unwatered": 0.625,
+      "kept_wet": 1.0,
+      "allowed_to_dry": 1.0
+    }
+  ],
+  "caution": "Initial scene/warmth and wait match; final warmth can differ. Count full-input aliases explicitly rather than assuming all match. Unobserved future moisture rule differs. Not a learner/survival experiment or proof of why the 240-day comparisons differ."
+}

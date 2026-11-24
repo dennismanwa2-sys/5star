@@ -786,6 +786,30 @@ to build basic things in his own world.
   notes/plant-memory-results.jsonl, notes/plant-memory-mixed-results.jsonl,
   notes/plant-memory-summary.json. No Claude handout is being written for now.
 
+## Normal-life biology trace (Nov 24, HISTORY 89)
+- Traced eight fresh 240-day, 96x96 lives (four seeds, plant lessons off/on).
+  A fixed bank of 80 scratch scenes evaluates the same questions throughout.
+  Observer transparency test compares complete traced/untraced world fingerprints;
+  all eight ordinary biology/physics/bad-dream results match HISTORY 87 exactly.
+- Fixed-bank mean scores, baseline/plant: day 30 61.96/62.07; day 60 64.33/61.63;
+  day 120 67.16/57.81; day 240 61.73/60.46. Scores fluctuate, not one permanent
+  failure point. Six of eight largest single-update drops occur before replay fills.
+- The trace records changes after each learning update INCLUDING its replay.
+  Teacher updates sum to positive fixed-bank changes; revisit updates sum negative
+  in both groups, more negative in the plant group. This describes each actual
+  trajectory, NOT a causal partition of the difference between two trajectories.
+- Separate moisture check: 96 paired scratch scenes start identically. Exams keep
+  wet soil wet; comparison scenes let it dry under the same clear-weather rules.
+  94 pairs have identical full model inputs; 55 of those have different outcomes
+  (26 sprouting, 29 summer-bush survival). Two pairs differ in final warmth, so
+  they are not counted as full-input aliases. Future watering is not represented.
+  This is a genuine information gap, not proof it caused the entire score drop.
+- No production model, exam, reward, memory or world-rule change. Plant lessons and
+  water cues remain off. No saved Adam/English or Claude handout was changed.
+  126 tests pass. tools/biology_trace.py, tools/summarize_biology_trace.py and
+  tools/biology_conditions.py reproduce this; raw results/summary are in
+  notes/biology-trace-{results.jsonl,summary.json} and notes/biology-conditions.json.
+
 ## Open decisions
 - Main bot lifespan: never ages, or its brain passes into a chosen kid when its body dies?
   (Partly decided: body failure is a bad dream and it wakes with the same brain.
