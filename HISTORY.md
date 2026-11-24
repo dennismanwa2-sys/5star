@@ -725,3 +725,29 @@ Each entry: what Dennis asked → what was answered and why.
     islands 11/13/17/23: normal-world bad dreams 10 / 17 / 16 / 16 = 59 (the last
     comparable run on these islands: 57), longest lives 107 / 92 / 94 / 94, cold the top
     cause everywhere, training winter level 3 at most, never graduated.
+
+76. Animals, biology part 2 (Nov 24, sim/animals.py). Grazers (eat grass, browse bushes
+    and trees when hungry, run from hunters and from anyone coming close), hunters (catch
+    grazers, eat carrion, fish at the water's edge when no grazer is near, may bite whoever
+    is next to them when starving or after being hit), fish (lakes and rivers). All age,
+    get hungry, breed in spring/summer, die of hunger, age or being caught; young get their
+    parents' size, speed, wariness and colour with small random differences (natural
+    selection is free to happen). A creature killed by a blow leaves meat (raw makes you
+    sick, heat breaks that down) and a hide (worn: warm). Adam senses creatures as
+    "someone" (his brain's layout unchanged), can hit them and grab fish. Names deer,
+    wolf, fish, meat, hide (Claude's picks). Balancing took several rounds (ecosystem alone,
+    no Adam): hunters starved in winter; then ate every grazer and starved; fixed with
+    crowding limits, hunter territory (no young within 8 tiles of another hunter), cover
+    (grazers among bushes/trees are hard to catch), a 12% base catch chance, carrion,
+    fishing, mate seeking. Over 4 years still 4 of 5 islands lost hunters by bad luck, so:
+    newcomers walk in over thick sea ice in winter while their kind is scarce (winter
+    physics made that possible). Then all 5 islands kept all three kinds for 4 years
+    (lowest hunters 1-6, grazers 8-25, in waves).
+
+77. Frost weathering (Nov 24, Dennis). Dennis's laptop run showed "stone: seen 5 times" in
+    1,240 days on island 11: no stones near where he lives, so no fire, no reed fibre (he
+    hit reeds 3,204 times, never with anything hard), no new materials. Rivers only dropped
+    pebbles when the world was made. New process: in freezing weather a stone now and then
+    breaks off bare rock (a spark stone only where that rock gives sparks), rolls downhill
+    and is carried down by rivers (max 600 per world). One year on island 11: 158 stones,
+    ~100 of them on soil, rivers and sand, 34 spark stones.
