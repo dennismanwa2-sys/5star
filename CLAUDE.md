@@ -58,8 +58,26 @@ Long-term goal: the main bot's knowledge can later move into a real-world body
   poisonous, and fruit rots (and browns as it does, from half its fresh time on). Dry plants burn.
 - Animals: small prey, bigger animals that fight back, fish, predators. They breed and move
   around with the seasons.
-  (NOT BUILT YET, found Nov 23: the world has only grass, bushes, trees and reeds. Animals
-  come after plant biology, see "New direction" below.)
+  Built Nov 24 (sim/animals.py, HISTORY 76-78; animals.ANIMALS on): grazers ("deer"),
+  hunters ("wolf"), fish. They age, get hungry, breed in spring/summer, die of hunger, age
+  or being caught; young inherit size/speed/wariness/colour with small random differences
+  (natural selection free to happen). Balance comes from general rules: crowding, hunter
+  territory, cover among bushes/trees, carrion, hunters fishing when prey is scarce, mate
+  seeking, and newcomers walking in over thick sea ice in winter while a kind is scarce.
+  4 years on 5 islands: all kinds last, in waves. Adam senses creatures as "someone", can
+  hit them (a blow that kills leaves meat: raw makes sick, cooking makes safe; and a hide:
+  warm to wear) and grab fish; wolves bite when starving or after being hit.
+  `python tools/eco_test.py 1440` runs the ecosystem alone. Old saves get no animals at
+  start (grazers/hunters arrive over sea ice).
+- Winter physics (Nov 24, HISTORY 74; world.WINTER_PHYSICS): fresh water freezes below 0,
+  sea below -4; thick ice walkable, no drinking through ice, hitting ice with something hard
+  breaks a hole (and a piece loose); snow falls below 0, piles up, melts; ice/snow can be
+  eaten (a little thirst, chills). Seen by Adam; "ice"/"snow" words; winter exam questions.
+  Makes winter a third deadlier ("thirst and cold"); Dennis to decide main world vs
+  training island first.
+- Frost weathering (Nov 24, HISTORY 77; world.FROST_WEATHERING): freezing breaks stones off
+  bare rock; they roll downhill and rivers carry them down (max 600), so stones (and
+  spark stones) reach the low land where he lives. Gave him his first reed fibre.
 - Reeds (Nov 23, Dennis): tall stringy plants on wet ground next to fresh water; they
   sprout and spread along the water by themselves and die if the water goes. General
   rules (sim/items.py): pounded with something hard, a stringy thing splits into fibre;

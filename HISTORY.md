@@ -751,3 +751,16 @@ Each entry: what Dennis asked → what was answered and why.
     breaks off bare rock (a spark stone only where that rock gives sparks), rolls downhill
     and is carried down by rivers (max 600 per world). One year on island 11: 158 stones,
     ~100 of them on soil, rivers and sand, 34 spark stones.
+
+78. Adam with animals and frost (Nov 24). 240-day lives on islands 11/13/29/37:
+      everything on   bad dreams 95  words 56  biology ~68.5 physics ~62.5  made fibre (2 islands)
+      no animals      bad dreams 102 words 49  biology ~64.5 physics ~63    made nothing
+      no frost        bad dreams 84  words 56  biology ~67.5 physics ~66.5  made nothing
+    Animals: no harm (a wolf bit him on all 4 islands, no injury deaths; he hit fish
+    everywhere, caught one by hand on island 37) -> switched ON (animals.ANIMALS). First reed
+    fibre ever, only with frost on, on the two islands where he met stones (34 and 62
+    days). Frost's effect on bad dreams is unclear in one winter (stones met varied 0-197
+    by island); kept on. No fire with a skill in any version. "Thirst and cold" (frozen
+    water, HISTORY 74) is 62-75 of the bad dreams in every version.
+    Note: old saves start with no animals; grazers and hunters arrive over thick sea ice
+    in winter (fish don't).

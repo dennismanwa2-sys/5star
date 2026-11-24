@@ -27,7 +27,7 @@ can hit them, and can try to grab a fish from water next to him.
 from . import items as it
 from .world import BUSH, DIRS8, GRASS, LAKE, NO_PLANT, RIVER, TICKS_PER_DAY, TREE, WATER
 
-ANIMALS = False            # off until the populations are balanced (tuning, Nov 24)
+ANIMALS = True             # on (Nov 24, HISTORY 78): balanced over 4 years, no harm to Adam
 KINDS = ("grazer", "hunter", "fish")
 START = {"grazer": 1 / 30, "hunter": 1 / 700, "fish": 1 / 25}      # per suitable tile
 STEP_EVERY = 2                                    # each creature acts every 2 ticks
