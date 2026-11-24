@@ -1143,3 +1143,22 @@ Each entry: what Dennis asked → what was answered and why.
     notes/plant-teaching-long-{results.jsonl,summary.json}. No saved Adam/English
     was changed and no Claude handout was written (Dennis's latest instruction).
 
+88. Investigated forgetting in four scratch learners (Nov 24, Dennis approved).
+    After 360 general lessons, identical clones get 360 further observations.
+    Unseen general-scene mean absolute error (lower is better):
+
+      before more lessons     general only   plants only   mixed 3:2
+                 .12820             .11086        .14869      .12558
+
+    Plant-only teaching replaces all old replay examples and can harm general
+    predictions. Keeping old examples reduces that block's error to .12252.
+    But general-only teaching also evicts the old examples and improves: eviction
+    alone is not the explanation. The normal 3:2 mix does not worsen the starting
+    average. Keeping all old rows in that mix helps general error slightly but
+    hurts plant error and helps general on only 2/4 seeds. This does NOT isolate
+    the cause of the longer world-test losses or validate a live replay fix.
+    No production learning changes. Plant lessons/water cues remain off. Existing
+    125 tests pass; harness checks identical clones, separate scene seeds and
+    read-only evaluation/source worlds. Script: tools/plant_memory_test.py;
+    results/summary in notes/plant-memory-*. No saved Adam or handout changes.
+

@@ -764,6 +764,28 @@ to build basic things in his own world.
 - Only future extra lessons stop. No saved memories are removed or rewound.
   Saved Adam/English are untouched. Dennis requested no Claude handout for now.
 
+## Controlled memory investigation (Nov 24, HISTORY 88)
+- Four scratch learners pretrain on 360 general observations, then identical clones
+  receive 360 more lessons. Read-only tests use 96 unseen general and 96 unseen
+  plant scenes plus the original 300-row replay buffer. Exam scenes are not trained.
+- A plant-only block raises general mean absolute error .12820 -> .14869; keeping
+  old examples reduces it to .12252 (rehearsing only the old buffer: .11865).
+  Normal FIFO drops all 300 original examples after 300 new observations; this also
+  happens with general-only lessons, which improve general error to .11086.
+  Eviction alone is therefore not enough to explain forgetting.
+- The more representative 3-general:2-plant mix yields general error .12558, slightly
+  better than before (.12820), not an average forgetting result. Keeping all old rows
+  yields .12184 but worsens plant error .13859 -> .14498; general improves on only
+  2/4 seeds. These are experimental harness variants, not live memory changes.
+- Conclusion: concentrated plant-only teaching can cause interference, but this does
+  not establish the cause of the 240-day regression. No replay fix is enabled.
+  Extra plant lessons and water cues remain off; saved Adam/English are untouched.
+- Reproduce: `python tools/plant_memory_test.py --output notes/new-memory-run.jsonl`.
+  All six arms run by default. Original block and mixed runs used separate output
+  files with the same initialization/probes (checked equal). Results and summary:
+  notes/plant-memory-results.jsonl, notes/plant-memory-mixed-results.jsonl,
+  notes/plant-memory-summary.json. No Claude handout is being written for now.
+
 ## Open decisions
 - Main bot lifespan: never ages, or its brain passes into a chosen kid when its body dies?
   (Partly decided: body failure is a bad dream and it wakes with the same brain.

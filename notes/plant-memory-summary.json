@@ -1,0 +1,172 @@
+{
+  "seeds": [
+    11,
+    13,
+    29,
+    37
+  ],
+  "base_general_lessons": 360,
+  "added_lessons": 360,
+  "probe_examples_per_distribution": 96,
+  "default_replay_capacity": 300,
+  "replays_per_lesson": 3,
+  "before": {
+    "unseen_general": 0.12820480589835667,
+    "unseen_plants": 0.1483884141857202,
+    "earlier_training_buffer": 0.13457986378974662
+  },
+  "arms": {
+    "general": {
+      "mean_mae": {
+        "unseen_general": 0.11085918140175251,
+        "unseen_plants": 0.1503663826576117,
+        "earlier_training_buffer": 0.11580034222144654
+      },
+      "general_mae_by_seed": [
+        0.11144227730430455,
+        0.093708714514373,
+        0.10282683598339175,
+        0.13545889780494075
+      ],
+      "old_replay_rows": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "total_replay_rows": [
+        300,
+        300,
+        300,
+        300
+      ]
+    },
+    "plants": {
+      "mean_mae": {
+        "unseen_general": 0.14869003884844925,
+        "unseen_plants": 0.12462485900427088,
+        "earlier_training_buffer": 0.15783253727696922
+      },
+      "general_mae_by_seed": [
+        0.1727905225304212,
+        0.1252063072851201,
+        0.13172427132078093,
+        0.16503905425747473
+      ],
+      "old_replay_rows": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "total_replay_rows": [
+        300,
+        300,
+        300,
+        300
+      ]
+    },
+    "plants_keep_all": {
+      "mean_mae": {
+        "unseen_general": 0.12251902061738455,
+        "unseen_plants": 0.13313350876579777,
+        "earlier_training_buffer": 0.12520888502439256
+      },
+      "general_mae_by_seed": [
+        0.12374819661913213,
+        0.09998859408633483,
+        0.14390655153407111,
+        0.12243274023000016
+      ],
+      "old_replay_rows": [
+        300,
+        300,
+        300,
+        300
+      ],
+      "total_replay_rows": [
+        660,
+        660,
+        660,
+        660
+      ]
+    },
+    "plants_old_replay": {
+      "mean_mae": {
+        "unseen_general": 0.11864931191047466,
+        "unseen_plants": 0.137357317177369,
+        "earlier_training_buffer": 0.11974204744472594
+      },
+      "general_mae_by_seed": [
+        0.1129233696574727,
+        0.11452350805248099,
+        0.12013159946434046,
+        0.12701877046760449
+      ],
+      "old_replay_rows": [
+        300,
+        300,
+        300,
+        300
+      ],
+      "total_replay_rows": [
+        300,
+        300,
+        300,
+        300
+      ]
+    },
+    "mixed": {
+      "mean_mae": {
+        "unseen_general": 0.125582725292921,
+        "unseen_plants": 0.13859497054306405,
+        "earlier_training_buffer": 0.12584076239230071
+      },
+      "general_mae_by_seed": [
+        0.12738940501604887,
+        0.12008573955524864,
+        0.11013395340538507,
+        0.14472180319500144
+      ],
+      "old_replay_rows": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "total_replay_rows": [
+        300,
+        300,
+        300,
+        300
+      ]
+    },
+    "mixed_keep_all": {
+      "mean_mae": {
+        "unseen_general": 0.12183778436645949,
+        "unseen_plants": 0.1449761913790218,
+        "earlier_training_buffer": 0.1259586057558949
+      },
+      "general_mae_by_seed": [
+        0.1294870104852421,
+        0.1104219828139509,
+        0.1213814015817029,
+        0.12606074258494207
+      ],
+      "old_replay_rows": [
+        300,
+        300,
+        300,
+        300
+      ],
+      "total_replay_rows": [
+        660,
+        660,
+        660,
+        660
+      ]
+    }
+  },
+  "caution": "Controlled scratch-predictor experiment, not a 240-day simulation or validation of a production fix. Plant-only blocks exaggerate the real 3:2 lesson mix. No causal attribution of the observed world-score drop.",
+  "conclusion": "Plant-only blocks can displace earlier examples and worsen general predictions; protected replay mitigates that narrow effect. The 3:2 mixed schedule does not show average general forgetting from the starting state, and preserving all old rows has mixed transfer effects. Keep plant lessons off; do not change live replay policy on this evidence."
+}
