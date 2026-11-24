@@ -590,6 +590,32 @@ to build basic things in his own world.
   shot: understanding Turing machines in the abstract.
 - Real code he writes (new things in his world) always goes to Dennis's moderator queue.
 
+## English grounding, first connection (Nov 24, HISTORY 81)
+- `sim/grounding.py` adds a separate text-to-outcome learner to Adam's existing brain.
+  Its inputs are three caption roles (tool, action, target) read through his learned
+  letters; its targets are what his own action actually caused. Includes uneventful
+  actions. No outcome words or hard-coded laws are inputs. English supplies word
+  vectors learned from stories; copies of encountered vectors are kept with this
+  learner so further English training cannot silently change its old coordinates.
+- Switch: `grounding.GROUNDING`. On for observation and separate predictions only.
+  It does not affect action choices, rewards, the physics model, or reading grades.
+  Old saves load an empty grounding part; existing memories and English stay intact.
+- Read-only inspection: `python -m sim --save saves/world.json.gz grounding --action
+  eat --target water` (optional `--tool stick`). Before paired experience, it says
+  there is no prediction. Words absent from English or below its frequency threshold
+  are unavailable; familiar story words alone are not evidence of grounded meaning.
+- Controlled check: `python tools/grounding_test.py --english saves/world.english.npz`.
+  Uses separate demonstrations and evaluation scenes, creates no saves. Optional
+  `--live-days 60` also watches four new 48x48 autonomous islands, without saving them.
+  Controlled results test the new learner, not Dennis's existing Adam's knowledge.
+- Four islands: caption learner beats a caption-blind mean and shuffled pairings.
+  Random word vectors do slightly better than story vectors on these short captions:
+  English semantic transfer is NOT demonstrated. Identical captions cannot separate
+  plain/spark stones, dry/wet grass, or safe/poison fruit. Natural-language sentences,
+  adjectives/negation, conversation, and improved action decisions remain future work.
+- Detailed results: HISTORY 81 and notes/grounding-results.jsonl. Next: richer observed
+  descriptions and tests of genuinely new combinations before giving it policy influence.
+
 ## Open decisions
 - Main bot lifespan: never ages, or its brain passes into a chosen kid when its body dies?
   (Partly decided: body failure is a bad dream and it wakes with the same brain.

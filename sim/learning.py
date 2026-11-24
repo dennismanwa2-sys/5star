@@ -36,6 +36,7 @@ import operator
 from . import language
 from . import slowmodel
 from . import dictionary
+from . import grounding
 from . import worldmodel as wm
 from .brain_base import Brain
 
@@ -265,6 +266,7 @@ class LearningBrain(Brain):
         self.news = []                             # new beliefs for the history log
         self.words = language.WordMemory(len(TYPES))   # word memory (grounding)
         self.reading = language.new_reading()
+        self.grounding = grounding.Grounding()
         self.skills = {}                           # skill library: step-chains that worked
         self.pictures = []                         # patterns from book pictures he has seen
         self.recent = []                           # his last few actions, described
@@ -295,6 +297,7 @@ class LearningBrain(Brain):
     def to_dict(self):
         return {"w": self.w, "state_size": STATE, "places": self.places, "model": self.model.to_dict(),
                 "visits": self.visits, "words": self.words.to_dict(), "reading": self.reading,
+                "grounding": self.grounding.to_dict(),
                 "skills": self.skills, "pictures": self.pictures, "recent": self.recent,
                 "recent_steps": self.recent_steps, "plan": self.plan, "plan_key": self.plan_key,
                 "plan_check": self.plan_check, "fire_on_purpose": self.fire_on_purpose,
@@ -321,6 +324,7 @@ class LearningBrain(Brain):
             b.model = wm.WorldModel.from_dict(d.get("model"))
             b.words = language.WordMemory.from_dict(d.get("words"), len(TYPES))
             b.reading = d.get("reading") or language.new_reading()
+            b.grounding = grounding.Grounding.from_dict(d.get("grounding"))
             b.skills = d.get("skills", {})
             b.pictures = [tuple(p) for p in d.get("pictures", [])]
             b.recent = d.get("recent", [])
@@ -1261,4 +1265,5 @@ class LearningBrain(Brain):
                 "letters_known": language.letters_known(R), "captions_seen": R["captions"],
                 "sentences_seen": R["sentences"],
                 "sentence_understanding": round(sum(comp) / len(comp), 2) if comp else None,
-                "book_words_seen": R["text_words"], "book_words_known": R["text_known"]}
+                "book_words_seen": R["text_words"], "book_words_known": R["text_known"],
+                "grounded_examples": self.grounding.examples}

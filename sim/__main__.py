@@ -9,6 +9,7 @@
   python -m sim words                         Adam's word memory, reading level, skill library
   python -m sim dictionary                    Adam's world dictionary (names + his own notes)
   python -m sim english                       Adam's English (trained from stories on the laptop)
+  python -m sim grounding --action eat --target water   text-to-outcome guesses (read only)
   python -m sim add-ai / add-listener         add an AI-powered bot / a rule-based listener
   python -m sim ready [save ...]              is Adam ready for a partner? (Dennis's checklist)
   python -m sim new --training --save X       a training island (winters grow with him)
@@ -250,6 +251,32 @@ def cmd_english(args):
     return 0
 
 
+def cmd_grounding(args):
+    from .brains import make_brain
+    from . import worldmodel as wm
+    world = engine.load(args.save)
+    bot = next((b for b in world.bots if b.is_main), None)
+    if bot is None:
+        print('No main bot in this save.')
+        return 1
+    brain = bot.brain or make_brain(bot)
+    if not hasattr(brain, 'grounding'):
+        print('This brain has no text-to-outcome learner.')
+        return 0
+    g = brain.grounding
+    print(f'Grounding: {g.examples} observed captions; {len(g.vectors)} word vectors linked.')
+    roles = [args.tool, args.action, args.target]
+    guess = g.predict(roles, getattr(world, 'english', None))
+    if guess is None:
+        print('No prediction: no paired experience yet, missing English, or an unavailable word.')
+        return 0
+    print('Caption roles: tool / action / target:', ' / '.join(w or '(none)' for w in roles))
+    print('These are learned guesses, not verified facts or a conversation response.')
+    for name, value in zip(wm.OUTCOMES, guess):
+        print(f'  {name}: {value:.3f}')
+    return 0
+
+
 def cmd_words(args):
     """Adam's word memory, the teacher's record, his reading level and skills."""
     from .brains import make_brain
@@ -357,6 +384,10 @@ def main(argv=None):
     sub.add_parser("words")
     sub.add_parser("dictionary")
     sub.add_parser("english")
+    gr = sub.add_parser("grounding")
+    gr.add_argument('--tool', default=None)
+    gr.add_argument('--action', required=True)
+    gr.add_argument('--target', required=True)
     mb = sub.add_parser("move-brain")
     mb.add_argument("--from", dest="src", required=True)
     mb.add_argument("--into", required=True)
@@ -370,7 +401,9 @@ def main(argv=None):
     args = p.parse_args(argv)
     return {"new": cmd_new, "run": cmd_run, "story": cmd_story, "book": cmd_book,
             "exams": cmd_exams, "fetch-books": cmd_fetch_books, "add-ai": cmd_add_ai,
-            "words": cmd_words, "dictionary": cmd_dictionary, "english": cmd_english, "add-listener": cmd_add_listener, "ready": cmd_ready, "move-brain": cmd_move_brain, "grow-brain": cmd_grow_brain}[args.cmd](args)
+            "words": cmd_words, "dictionary": cmd_dictionary, "english": cmd_english,
+            "grounding": cmd_grounding, "add-listener": cmd_add_listener, "ready": cmd_ready,
+            "move-brain": cmd_move_brain, "grow-brain": cmd_grow_brain}[args.cmd](args)
 
 
 if __name__ == "__main__":

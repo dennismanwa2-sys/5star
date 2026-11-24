@@ -795,3 +795,50 @@ Each entry: what Dennis asked → what was answered and why.
     cloud session), tools/train_english.py (resumable, ~110M words a night on one core);
     `python -m sim english`. Tested on a small made-up text: it learns the patterns, saves
     and resumes. Real training: Dennis's laptop.
+
+81. First English-to-experience connection (Nov 24, Dennis: "go"). Inspection found
+    the story model only counted frequently seen words as familiar while reading;
+    nearest words in its report came from stories, not Adam's world memories. Built
+    `sim/grounding.py`: a small learned map from three ordered caption roles (tool,
+    action, target) to the outcomes he observes. English's word vectors are features,
+    never answers. Starting weights contain no facts; no result word is an input.
+    Every 12 ticks, from reading level 3, pairs captions he can actually decode with
+    his own action's result, INCLUDING no event. Does not change actions, rewards,
+    physics learning, or reading grades. Switch grounding.GROUNDING; kept on only as
+    this separate observational learner. Saved with his existing brain; old saves
+    start empty here, keeping their other memories. The story file is only read.
+
+    Controlled demonstrations: 640 per seed, then 32 NEW scenes per question on
+    seeds 11/13/29/37, ten existing experiment setups; evaluation never updates the
+    learner. Smaller mean squared error is better (not a comprehension percentage):
+
+      island               11       13       29       37
+      story-vector bridge  .1113    .1238    .1106    .1171
+      no-caption mean      .4900    .5104    .4726    .5030
+      shuffled pairings    .5272    .5687    .4863    .4987
+      random-word vectors  .0900    .1044    .0908    .0976
+
+    Honest result: captions help predict their associated outcomes; this does NOT
+    establish a benefit from English story meanings (random vectors do better),
+    novel task comprehension, or general scientific understanding. Train/test use
+    different objects/scene seeds, but the same caption types. Captions cannot tell
+    plain vs spark stones, wet vs dry grass, safe vs poisonous fruit apart; they do
+    not describe those properties. Those failures stay visible in the report.
+
+    Separate ordinary-play runs: four NEW 48x48 neural islands, 60 days each, using
+    a read-only copy of Dennis's trained English. Reading levels 4/4/3/3; paired
+    observations 192/129/180/214. No reading skills were preloaded in these runs.
+    These counts prove the connection receives experience, not that autonomous
+    grounded prediction is already good. Dennis's saved world was not used or changed.
+
+    Validation: seven new tests cover learning from outcomes, ordered roles, read-only
+    predictions, unchanged English weights, saved vector stability after more story
+    training, old/new learning and neural save compatibility, reading/switch gates,
+    and a seeded on/off world-and-choice comparison. Full suite: 102 tests pass.
+    The installed Anthropic SDK emits an unrelated destructor warning during its
+    existing no-key test; the test passes. See notes/grounding-results.jsonl.
+    Read-only command: `python -m sim --save saves/world.json.gz grounding --action
+    eat --target water`. A save with no paired observations reports no prediction.
+    Reproduce: `python tools/grounding_test.py --english saves/world.english.npz
+    --live-days 60`. Next: richer observed captions and held-out combinations;
+    do not let this first bridge steer his actions yet.
