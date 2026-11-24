@@ -28,6 +28,8 @@ def step(world):
             continue
         if bot.brain is None:
             bot.brain = make_brain(bot)
+            if bot.is_main and getattr(world, "english", None) is not None:
+                bot.brain.english = world.english
         obs = observe(world, bot)
         before = sum(obs["needs"]) - bot.fear
         health_before = bot.health
@@ -128,4 +130,7 @@ def save(world, path):
 
 def load(path):
     with gzip.open(path, "rt", encoding="utf-8") as f:
-        return World.from_dict(json.load(f))
+        world = World.from_dict(json.load(f))
+    from . import english
+    world.english = english.load_for(path)       # his English (trained on the laptop), if any
+    return world

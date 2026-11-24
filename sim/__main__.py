@@ -8,6 +8,7 @@
   python -m sim fetch-books                   download the two books' text (Project Gutenberg)
   python -m sim words                         Adam's word memory, reading level, skill library
   python -m sim dictionary                    Adam's world dictionary (names + his own notes)
+  python -m sim english                       Adam's English (trained from stories on the laptop)
   python -m sim add-ai / add-listener         add an AI-powered bot / a rule-based listener
   python -m sim ready [save ...]              is Adam ready for a partner? (Dennis's checklist)
   python -m sim new --training --save X       a training island (winters grow with him)
@@ -218,6 +219,37 @@ def cmd_dictionary(args):
     return 0
 
 
+def cmd_english(args):
+    """How far Adam's English has come (trained on the laptop: tools/train_english.py)."""
+    from . import english
+    m = english.load_for(args.save)
+    if m is None:
+        print("No English yet. On the laptop: python tools/get_english.py, then "
+              "python tools/train_english.py --hours 8")
+        return 0
+    known = int((m.seen[2:] >= 50).sum())
+    print(f"Adam's English: {m.tokens:,} words read in stories; {known} of {len(m.words) - 2} words "
+          f"read often enough to count as understood; surprise {m.loss:.2f} (lower is better).")
+    for start in ("once upon a time there was a", "the fire was", "he drank the", "the stone was"):
+        print(f"  {start} ... {', '.join(w for w, _ in m.next_words(start, 5))}")
+    import os, re
+    for name in ("candle", "forces"):
+        p = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "books", f"{name}.txt")
+        if os.path.exists(p):
+            words = re.findall(r"[a-z]+", open(p, encoding="utf-8", errors="ignore").read().lower())
+            share = sum(1 for w in words if m.knows(w)) / max(1, len(words))
+            print(f"  Faraday's '{name}' book: he'd understand {share:.0%} of its words.")
+    # Grounding: which story words sit closest to words from his own world?
+    import numpy as np
+    E = m.E / (np.linalg.norm(m.E, axis=1, keepdims=True) + 1e-9)
+    for w in ("fire", "water", "stone", "tree", "fruit"):
+        i = m.index.get(w)
+        if i is not None:
+            near = np.argsort(-(E @ E[i]))[1:6]
+            print(f"  '{w}' (from his world) is closest to: {', '.join(m.words[j] for j in near)}")
+    return 0
+
+
 def cmd_words(args):
     """Adam's word memory, the teacher's record, his reading level and skills."""
     from .brains import make_brain
@@ -324,6 +356,7 @@ def main(argv=None):
     sub.add_parser("fetch-books")
     sub.add_parser("words")
     sub.add_parser("dictionary")
+    sub.add_parser("english")
     mb = sub.add_parser("move-brain")
     mb.add_argument("--from", dest="src", required=True)
     mb.add_argument("--into", required=True)
@@ -337,7 +370,7 @@ def main(argv=None):
     args = p.parse_args(argv)
     return {"new": cmd_new, "run": cmd_run, "story": cmd_story, "book": cmd_book,
             "exams": cmd_exams, "fetch-books": cmd_fetch_books, "add-ai": cmd_add_ai,
-            "words": cmd_words, "dictionary": cmd_dictionary, "add-listener": cmd_add_listener, "ready": cmd_ready, "move-brain": cmd_move_brain, "grow-brain": cmd_grow_brain}[args.cmd](args)
+            "words": cmd_words, "dictionary": cmd_dictionary, "english": cmd_english, "add-listener": cmd_add_listener, "ready": cmd_ready, "move-brain": cmd_move_brain, "grow-brain": cmd_grow_brain}[args.cmd](args)
 
 
 if __name__ == "__main__":

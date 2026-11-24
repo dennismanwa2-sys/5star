@@ -256,6 +256,17 @@ Long-term goal: the main bot's knowledge can later move into a real-world body
   about what his action just caused. Result: level 4 on 4 of 4 islands by day 60 (before:
   level 1-2, since he almost never held a book). He can sound out any word but understands
   only his ~20 words; the level 3->4 test is easy. Next limit: vocabulary.
+- Real English (Nov 24, Dennis: "train him on real English"; sim/english.py): curriculum
+  step 1, TinyStories (simple children's stories; knowledge given from outside his world,
+  as the plan says). A new part of his brain learns English from nothing by guessing the
+  next word (numpy; 8,000 words; ~2.7M numbers), saved next to his world save
+  (saves/world.english.npz; back it up with the save). On the laptop:
+  `python tools/get_english.py` (downloads ~2 GB to data/, not in git), then
+  `python tools/train_english.py --hours 8` (resumable; ~110M words a night on one core,
+  one pass over the stories in 2-4 nights). `python -m sim english` shows guesses, how much
+  of Faraday's books he'd understand, and which story words sit closest to his world's
+  words. Story words he has read 50+ times count as understood when he reads the books.
+  Sentence test made honest (Nov 24): only words before the result count for level 4.
 - Winter work paused (Nov 24, Dennis): ice/snow off (world.WINTER_PHYSICS = False), normal
   seasons stay. Later, once he can speak, put him through a winter to feel and understand it.
 - History log (first time per word): heard, said, learned, read; plus reminders,

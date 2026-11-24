@@ -1225,7 +1225,8 @@ class LearningBrain(Brain):
             for gw in page["text"]:
                 w, how = language.recognize(R, self.words, gw)
                 R["text_words"] += 1
-                if w and self.words.knows(w):
+                eng = getattr(self, "english", None)          # what he learned from stories
+                if w and (self.words.knows(w) or (eng is not None and eng.knows(w))):
                     R["text_known"] += 1
                     self._note_read(w, how)
         self._update_level()
