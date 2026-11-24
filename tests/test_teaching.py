@@ -10,6 +10,28 @@ from tests.test_grounding import english
 
 
 class TeachingTests(unittest.TestCase):
+    def test_picture_names_leave_personal_dictionary_and_lookup_timing_unchanged(self):
+        w = engine.new_world(11, size=16)
+        bot = next(b for b in w.bots if b.is_main)
+        b = bot.brain = LearningBrain()
+        page = teaching.example(w, 201, held_out=True)
+        word = page['roles'][0]
+        b.steps = 200
+        b.look_up(word, 'item', [0.] * 16, pos=(2, 3))
+        personal = copy.deepcopy(b.dictionary.to_dict())
+        heard = b.words.words[word]['heard']
+        b.steps += 96
+        self.assertTrue(b.dictionary.due(word, b.steps))
+        with patch.object(b, 'see_label', wraps=b.see_label) as labels:
+            teaching.show(w, bot, page)
+        self.assertEqual(b.dictionary.to_dict(), personal)
+        self.assertTrue(b.dictionary.due(word, b.steps))
+        self.assertGreater(b.words.words[word]['heard'], heard)
+        self.assertTrue(any(call.args[0] == word for call in labels.call_args_list))
+        b.look_up(word, 'item', [0.] * 16, pos=(4, 5))
+        self.assertEqual(b.dictionary.entries[word]['seen'], personal[word]['seen'] + 1)
+        self.assertIn([4, 5], b.dictionary.entries[word]['where'])
+
     def test_scenes_are_repeatable_and_do_not_touch_real_world_or_rng(self):
         world = World(11, 5, 5)
         before = copy.deepcopy(world.to_dict())

@@ -730,6 +730,21 @@ to build basic things in his own world.
   `python tools/water_cue_test.py --days 60 --workers 2`; `--controlled-only` runs
   just the targeted comparison. No long English training or main-save write occurred.
 
+## Claude review follow-up (Nov 24, HISTORY 86)
+- Demonstration names now teach word memory/writing without marking scratch objects
+  as encounters in Adam's personal dictionary. Real lookups are unchanged. Existing
+  dictionary entries are preserved; mixed historical counts cannot be separated reliably.
+- HISTORY 81–85's 60-day, 48x48 comparisons are preliminary. They do not establish
+  winter survival or justify final keep/drop decisions. WATER_CUES stays off;
+  plant/varied teachers retain their current switches pending longer validation.
+- Plant runner defaults are now 240 days, 96x96, seeds 11/13/29/37, three arms
+  (baseline, equal-dose general, plants). `tools/validate_plant_lessons.ps1` prepares
+  12 fresh islands and keeps timestamped results/progress, without loading saved Adam.
+  This long run is prepared, NOT completed. It validates plant lessons with varied
+  demonstrations present in every arm; it does not isolate the varied-demo benefit.
+- Plant wait wording excludes only plant exam waits; the snow exam also uses 4 days.
+- Use short plain HISTORY entries and report progress in Drive's "Adam - notes from GPT".
+
 ## Open decisions
 - Main bot lifespan: never ages, or its brain passes into a chosen kid when its body dies?
   (Partly decided: body failure is a bad dream and it wakes with the same brain.

@@ -1111,3 +1111,16 @@ Each entry: what Dennis asked → what was answered and why.
     Controlled only: add --controlled-only. Raw results and summary:
     notes/water-cue-results.jsonl and notes/water-cue-summary.json.
 
+86. Claude review #1 follow-up (Nov 24, Dennis approved). Teacher pictures now teach
+    words/writing without adding scratch objects to Adam's personal dictionary or
+    delaying real-world lookups. Existing entries stay intact. Clarified that plant
+    waits exclude plant exam durations, not snow questions. One regression test
+    checks teacher word learning, unchanged dictionary/timing, and real lookups.
+
+    Earlier 60-day, 48x48 results are quick checks, not winter evidence or final
+    keep/drop evidence. Prepared 240-day, 96x96, four-seed plant validation with an
+    equal-dose general control (12 islands); it has NOT run. WATER_CUES stays off.
+    Runner accepts --size and defaults to 240/96; its internal legacy callers keep
+    their explicit short-run setup. PowerShell launcher saves separate logs/results.
+    Full suite: 125 tests pass. Short runner smoke check is not a science result.
+

@@ -77,8 +77,10 @@ def show(world, bot, page):
     for word, obj in ((roles[0], ('item', tool) if tool else None), (roles[2], target)):
         if word and obj:
             kind, desc = obj
-            brain.look_up(word, 'item' if kind == 'hand' else kind,
-                          _thing_desc(kind, desc), written=language.write(world, word))
+            # Teacher pictures teach words, but are not encounters on his island.
+            brain.words.hear(word, 'item' if kind == 'hand' else kind,
+                             _thing_desc(kind, desc), brain.steps)
+            brain.see_label(word, language.write(world, word))
             properties.teach(world, brain, kind, desc)
     # Name the visible condition of vegetation in the scene, including failures.
     vegetation = next((r for r in page['before']['reach'] if r['type'] == 'plant'), None)

@@ -1,7 +1,8 @@
 """Paired tests of plant coverage vs extra general lessons vs the current teacher.
 
 Run on new islands only; never loads a saved Adam. Extra-general and plant-focused
-arms have the same two daily slots. Four seeds and 60 days are defaults. The added
+arms have the same two daily slots. Defaults: four seeds, 240 days, 96x96 islands
+(two winters). A 60-day 48x48 run is only a quick check, not a keep/drop decision. The added
 transfer probe waits 43/47 days, beyond every teacher's maximum of 40 days. Existing
 biology exams are unchanged. No English file is needed: this tests the slow model.
 """
@@ -75,12 +76,12 @@ def transfer(world, brain):
             'rows': rows}
 
 
-def run(job, extra_probe=None):
+def run(job, extra_probe=None, size=48):
     seed, arm, days = job
     aibot.set_budget(0)
     pt.PLANT_TIMELAPSE = arm != 'baseline'
     pt.SAMPLING = 'general' if arm == 'extra_general' else 'plants'
-    world = engine.new_world(seed, size=48, brain='neural')
+    world = engine.new_world(seed, size=size, brain='neural')
     began = time.monotonic()
     for i in range(days * 96):
         engine.step(world)
@@ -96,7 +97,7 @@ def run(job, extra_probe=None):
     assert before == brain.to_dict(), 'Evaluation must not train or alter his brain'
     focus = ('bush_wet_summer', 'reed_by_water', 'fruit_wet_soil_spring')
     focus_rows = [r for r in biology['rows'] if r['test'] in focus]
-    return {'seed': seed, 'arm': arm, 'days': days, 'size': 48,
+    return {'seed': seed, 'arm': arm, 'days': days, 'size': size,
             'biology': biology['score'], 'biology_newborn': biology['newborn'],
             'biology_no_change': biology['no_change'],
             'focus_score': round(100 * (1 - sum(abs(r['expected'] - r['real']) for r in focus_rows)
@@ -112,7 +113,8 @@ def run(job, extra_probe=None):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('--days', type=int, default=60)
+    ap.add_argument('--days', type=int, default=240)
+    ap.add_argument('--size', type=int, default=96)
     ap.add_argument('--seeds', nargs='+', type=int, default=[11, 13, 29, 37])
     ap.add_argument('--arms', nargs='+', choices=['baseline', 'extra_general', 'plants'],
                     default=['baseline', 'extra_general', 'plants'])
@@ -126,10 +128,10 @@ def main():
     jobs = [(seed, arm, args.days) for seed in args.seeds for arm in args.arms]
     if args.workers == 1:
         for job in jobs:
-            print(json.dumps(run(job)), flush=True)
+            print(json.dumps(run(job, size=args.size)), flush=True)
     else:
         with ProcessPoolExecutor(max_workers=args.workers) as pool:
-            for future in as_completed([pool.submit(run, job) for job in jobs]):
+            for future in as_completed([pool.submit(run, job, size=args.size) for job in jobs]):
                 print(json.dumps(future.result()), flush=True)
 
 
