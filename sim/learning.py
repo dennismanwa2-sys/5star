@@ -37,6 +37,7 @@ from . import language
 from . import slowmodel
 from . import dictionary
 from . import grounding
+from . import properties
 from . import worldmodel as wm
 from .brain_base import Brain
 
@@ -267,6 +268,7 @@ class LearningBrain(Brain):
         self.words = language.WordMemory(len(TYPES))   # word memory (grounding)
         self.reading = language.new_reading()
         self.grounding = grounding.Grounding()
+        self.properties = properties.PropertyWords()
         self.skills = {}                           # skill library: step-chains that worked
         self.pictures = []                         # patterns from book pictures he has seen
         self.picture_sources = {}                 # where an observed pattern was shown
@@ -299,6 +301,7 @@ class LearningBrain(Brain):
         return {"w": self.w, "state_size": STATE, "places": self.places, "model": self.model.to_dict(),
                 "visits": self.visits, "words": self.words.to_dict(), "reading": self.reading,
                 "grounding": self.grounding.to_dict(),
+                "properties": self.properties.to_dict(),
                 "varied_demonstrations": getattr(self, 'varied_demonstrations', 0),
                 "picture_sources": self.picture_sources,
                 "skills": self.skills, "pictures": self.pictures, "recent": self.recent,
@@ -328,6 +331,7 @@ class LearningBrain(Brain):
             b.words = language.WordMemory.from_dict(d.get("words"), len(TYPES))
             b.reading = d.get("reading") or language.new_reading()
             b.grounding = grounding.Grounding.from_dict(d.get("grounding"))
+            b.properties = properties.PropertyWords.from_dict(d.get('properties'))
             b.varied_demonstrations = d.get('varied_demonstrations', 0)
             b.skills = d.get("skills", {})
             b.pictures = [tuple(p) for p in d.get("pictures", [])]

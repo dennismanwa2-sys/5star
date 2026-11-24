@@ -1,8 +1,8 @@
 """Learn text -> observed outcomes; story embeddings are features, never answers.
 
 This is a shadow prediction path, not an action policy or a conversation model.
-Only three caption roles are supported: tool, action, target. Missing words stay
-missing. No synonyms, physical laws or answers are supplied by this module.
+Caption roles: tool, action, target, plus an optional learned condition word for
+nearby vegetation. No synonyms, physical laws or answers are supplied here.
 """
 import numpy as np
 
@@ -15,16 +15,16 @@ RATE = 0.3
 
 class Grounding:
     def __init__(self):
-        self.weights = np.zeros((3 * DIM + 1, len(wm.OUTCOMES)))
+        self.weights = np.zeros((4 * DIM + 1, len(wm.OUTCOMES)))
         self.vectors = {}  # snapshots: further English training cannot change old meanings
         self.examples = 0
 
-    def _features(self, roles, english, learn=False):
+    def _features(self, roles, english, learn=False, condition=None):
         if english is None or len(roles) != 3:
             return None
-        x = np.zeros(3 * DIM + 1)
+        x = np.zeros(4 * DIM + 1)
         found = 0
-        for slot, word in enumerate(roles):
+        for slot, word in enumerate(list(roles) + [condition]):
             if not word:
                 continue
             vector = self.vectors.get(word)
@@ -38,16 +38,17 @@ class Grounding:
                 vector = (v / max(float(np.linalg.norm(v)), 1e-9)).tolist()
                 if learn:
                     self.vectors[word] = vector
-            x[slot * DIM:(slot + 1) * DIM] = vector
+            offset = slot * DIM if slot < 3 else 3 * DIM + 1
+            x[offset:offset + DIM] = vector
             found += 1
         if not roles[1] or not roles[2] or found < 2:
             return None
-        x[-1] = 1
+        x[3 * DIM] = 1  # keep the old bias position: old saves' guesses stay the same
         return x
 
-    def predict(self, roles, english):
+    def predict(self, roles, english, condition=None):
         """Read only. Returns None before learning or when a word is unavailable."""
-        x = self._features(roles, english)
+        x = self._features(roles, english, condition=condition)
         if x is None or not self.examples:
             return None
         return self._predict(x).tolist()
@@ -58,9 +59,9 @@ class Grounding:
         y[:wm.BINARY] = 1 / (1 + np.exp(-np.clip(z[:wm.BINARY], -30, 30)))
         return y
 
-    def learn(self, roles, outcome, english):
+    def learn(self, roles, outcome, english, condition=None):
         """Called AFTER an observation. No outcome/result word is an input."""
-        x = self._features(roles, english, learn=True)
+        x = self._features(roles, english, learn=True, condition=condition)
         if x is None:
             return False
         truth = np.asarray(outcome, dtype=float)
@@ -82,12 +83,16 @@ class Grounding:
         obj = cls()
         if data:
             obj.weights = np.asarray(data['weights'], dtype=float)
+            if obj.weights.shape == (3 * DIM + 1, len(wm.OUTCOMES)):
+                obj.weights = np.pad(obj.weights, ((0, DIM), (0, 0)))
+            if obj.weights.shape != (4 * DIM + 1, len(wm.OUTCOMES)):
+                raise ValueError('Unrecognized grounding weight layout')
             obj.vectors = data['vectors']
             obj.examples = data['examples']
         return obj
 
 
-def observe(world, bot, names, outcome):
+def observe(world, bot, names, outcome, before=None):
     """Pair readable caption roles with what his own action actually caused.
 
     Includes uneventful actions; no filtering on the answer. Does not advance his
@@ -108,4 +113,6 @@ def observe(world, bot, names, outcome):
             if read != word:
                 return
             roles.append(read)
-    brain.grounding.learn(roles, outcome, getattr(brain, 'english', None))
+    from . import properties
+    condition = properties.context_word(brain, before, world) if before else None
+    brain.grounding.learn(roles, outcome, getattr(brain, 'english', None), condition)

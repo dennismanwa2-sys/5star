@@ -184,7 +184,7 @@ def narrate(world, bot, before, after, names=None):
     from . import worldmodel as wm
     y = wm.outcome(before, after)
     from . import grounding
-    grounding.observe(world, bot, names, y)
+    grounding.observe(world, bot, names, y, before)
     everyday_sentence(world, bot, names, y)
     word = event_word(y)
     if not word:

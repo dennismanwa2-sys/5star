@@ -903,3 +903,76 @@ Each entry: what Dennis asked → what was answered and why.
     notes/varied-demo-saved-adam.json. Reproduce: `python tools/varied_demo_test.py
     --english saves/world.english.npz --days 60`. Next proposal: paired words for
     observed conditions, followed by controlled discrimination and transfer tests.
+
+83. Words for wet/dry conditions (Nov 24, Dennis approved). Added labels in words.json
+    and a separate PropertyWords learner in sim/properties.py. Teacher labels are
+    paired with existing visible/touchable moisture, not hidden chemistry: items'
+    dryness sense and plants' greenness/moisture sense. Clearly wet >= .7 and dry <=
+    .3 are named by the TEACHER; the learner gets only the sensation and spoken word,
+    starts with no meanings, and learns a small classifier. Renamed/inverted labels
+    work in tests, demonstrating that the learner has no hard-coded wet/dry answer.
+    Material identity is not an input: the moisture axis was already provided by the
+    world's senses. This is learning a word for a sensation, not discovering water.
+
+    Teacher names the conditions of demonstrated objects and nearby vegetation and
+    shows the word written. From readable captions, Grounding can learn outcomes with
+    an optional word for nearby vegetation. It keeps that context separate from the
+    tool and target. The predicted label comes from the LEARNED mapping, never a
+    hidden property or result word. Old no-context guesses are preserved by adding
+    zero weights after the old bias row. Old meanings start empty. Stories/English
+    weights stay unchanged. Switch: properties.CONDITION_WORDS; no new policy rules.
+
+    Controlled tests on seeds 11/13/29/37:
+      recognition: 200/200 teacher labels matched on each seed's held-out reed/clay
+      cases after grass/stick examples; ambiguous teacher-label cases are not graded.
+      Learner input is the existing moisture axis, so this is a narrow recognition
+      test, not general object/scene comprehension.
+      fire: 2,048 grass demonstrations per seed, fresh REED test scenes (512 wet,
+      512 dry), new moisture levels and random growth. Compare the same captions with
+      and without condition words, plus shuffled word/condition pairings with the
+      same feature layout. Outcomes are computed by the world. Tests never train.
+
+      island                 11       13       29       37
+      condition MSE         .08121   .08096   .07843   .08458
+      no-condition MSE      .08684   .09082   .08550   .09438
+      shuffled-context MSE  .08678   .09210   .08596   .09288
+
+    Means .08129 / .08938 / .08943: correctly paired condition words lower error
+    about 9% against no context. Fire is stochastic; the learner is not always
+    correct. Uniform wet/dry surroundings only: mixed patches and natural sentences
+    remain untested. Shuffled-context checks were added after the initial live run
+    began and executed separately; they do not alter the live teacher or world.
+
+    Saved-Adam trial, from the same tick 50836 for 60 days, separate copy: reading 4,
+    441 grounded examples, physics 62, biology 56, 7 new bad dreams: unchanged from
+    the varied-demo trial without condition words. He paired wet 129 times, dry 94;
+    moisture probes 0/.25 -> dry, .75/1 -> wet, .5 -> uncertain. His actual stone/stone
+    fire guesses remain weak and nearly equal (dry .037, wet .036). The controlled
+    learner's fire improvement must NOT be presented as this Adam already mastering
+    fire. Original working save and English file unchanged; no paid AI calls.
+
+    Matched live checks, 60 days on each of four new 48x48 neural islands, varied
+    demonstrations ON in both arms, condition words OFF vs ON:
+      physics 66/67/68/64 in both arms (mean 66.25);
+      biology 60/63/66/64 in both arms (mean 63.25);
+      bad dreams 2/4/2/0 in both arms (total 8);
+      reading levels 3/4/4/4 in both arms.
+    This addition has no measured whole-island benefit or regression over this short
+    test. Kept on for the controlled language-to-outcome improvement and word meaning
+    ability, while the main physics model/action policy stay separate. It has not
+    repaired the earlier biology weakness.
+
+    Biology follow-up (Dennis asked why 59 -> 56 in HISTORY 82): largest error
+    increases were watered summer bushes (expected 1.00 -> .53, observed 1.00),
+    reeds beside water (1.00 -> .54, observed 1.00), and spring seeds on wet soil
+    (.86 -> .48, observed 1.00). Gains on dry/winter/rot questions offset most losses.
+    Compared revisits 140 -> 129. These identify the questions behind the score
+    decrease; different experiences are a plausible explanation, NOT an isolated
+    causal finding. Details in notes/biology-exam-comparison.json.
+
+    Validation: 112 tests pass, including arbitrary/renamed labels, missing meanings,
+    context discrimination, old grounding weights preserving identical predictions,
+    save round trips, read-only guesses and the disabled switch. Existing unrelated
+    Anthropic SDK destructor warning remains. Raw controlled results and paired live
+    results are saved separately; see notes/condition-controlled-results.jsonl,
+    notes/condition-results.jsonl and notes/condition-saved-adam.json.

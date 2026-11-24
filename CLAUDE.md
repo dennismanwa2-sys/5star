@@ -641,6 +641,38 @@ to build basic things in his own world.
   notes/varied-demo-saved-adam.json. Next: describe visible conditions in words
   (e.g. wet/dry) and test whether that supports discrimination and transfer.
 
+## Wet/dry words (Nov 24, HISTORY 83)
+- `properties.CONDITION_WORDS` is on. The teacher pairs names in words.json's
+  `properties` section with the existing sensed moisture of objects/plants shown in
+  demonstrations. Only clear endpoints are named; it gives no fire/growth rules.
+- A separate tiny word-to-moisture learner starts empty, learns the label mapping,
+  and can abstain when uncertain. The moisture axis already exists in Adam's senses;
+  recognizing the words across materials is a deliberately narrow test, not a new
+  discovery of moisture or broad understanding. Names can be changed in words.json.
+- The text-to-outcome learner has one optional context word, explicitly describing
+  NEARBY VEGETATION, separate from tool/action/target. The word comes from the learned
+  moisture mapping and decoded writing; it is not taken from a hidden chemical rule
+  or from the outcome. No extra policy inputs or reward rules are added.
+- Grounding save upgrade appends zero rows and preserves the old bias position;
+  an old save's no-condition guesses remain identical. Property meanings start empty
+  when absent from an old save. Existing English weights are never trained/changed.
+- Read only: `python -m sim --save saves/world.json.gz grounding --tool stone
+  --action hit --target stone --condition dry`. It reports paired condition labels
+  and learned guesses, not established physical facts.
+- Controlled recognition: all 200 scored reed/clay examples on each of four seeds
+  matched the teacher's wet/dry labels after training on grass/sticks. Fire tests
+  trained on grass then tested fresh reed scenes at new moisture levels: mean squared
+  error .08129 vs .08938 without condition words, .08943 with shuffled condition
+  pairings. About 9% lower error, not a nine-point comprehension improvement.
+- This does NOT mean Dennis's own saved Adam has good fire predictions: his short
+  trial learns the word mapping, but its stone/stone fire estimates still barely
+  distinguish wet vs dry. Whole-island and saved-Adam comparisons are in HISTORY 83.
+- Reproduce: `python tools/condition_test.py --english saves/world.english.npz
+  --days 60`; `--controlled-only` runs the narrow tests without simulated lives.
+  Biology diagnostic: notes/biology-exam-comparison.json identifies the plant
+  questions responsible for HISTORY 82's 59 -> 56 saved-Adam score. Different
+  experience is plausible, but that comparison does not isolate a causal mechanism.
+
 ## Open decisions
 - Main bot lifespan: never ages, or its brain passes into a chosen kid when its body dies?
   (Partly decided: body failure is a bad dream and it wakes with the same brain.

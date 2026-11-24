@@ -56,6 +56,10 @@
     "warmth": "warm",
     "health": "hurt"
   },
+  "properties": {
+    "wet": "wet",
+    "dry": "dry"
+  },
   "actions": {
     "hit": "hit",
     "eat": "eat",

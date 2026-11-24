@@ -6,7 +6,7 @@ The clay/fire combination is withheld for a separate transfer check.
 """
 import random
 
-from . import chemistry, experiments, grounding, items, language, worldmodel as wm
+from . import chemistry, experiments, grounding, items, language, properties, worldmodel as wm
 from .bots import apply_action, observe
 from .world import GRASS, LAKE, OCEAN, SOIL
 
@@ -79,6 +79,11 @@ def show(world, bot, page):
             kind, desc = obj
             brain.look_up(word, 'item' if kind == 'hand' else kind,
                           _thing_desc(kind, desc), written=language.write(world, word))
+            properties.teach(world, brain, kind, desc)
+    # Name the visible condition of vegetation in the scene, including failures.
+    vegetation = next((r for r in page['before']['reach'] if r['type'] == 'plant'), None)
+    if vegetation:
+        properties.teach(world, brain, 'plant', vegetation['f'])
     if roles[1]:
         brain.see_label(roles[1], language.write(world, roles[1]))
     shown = {}
@@ -93,7 +98,8 @@ def show(world, bot, page):
         read = [language.recognize(brain.reading, brain.words, language.write(world, w))[0]
                 if w else None for w in roles]
         if read == roles:
-            brain.grounding.learn(read, page['y'], getattr(brain, 'english', None))
+            condition = properties.context_word(brain, page['before'], world)
+            brain.grounding.learn(read, page['y'], getattr(brain, 'english', None), condition)
     brain.varied_demonstrations = getattr(brain, 'varied_demonstrations', 0) + 1
 
 

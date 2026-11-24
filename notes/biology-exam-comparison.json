@@ -1,0 +1,90 @@
+{
+  "comparison": "Same saved Adam at tick 50836, 60-day continuations with vs without varied demonstrations",
+  "score_before": 59,
+  "score_after": 56,
+  "compared_revisits_before": 140,
+  "compared_revisits_after": 129,
+  "interpretation": "These identify the exam losses. Changed experience is plausible, not an isolated causal explanation.",
+  "rows": [
+    {
+      "test": "bush_wet_summer",
+      "before_prediction": 1.0,
+      "after_prediction": 0.53,
+      "before_observed": 1.0,
+      "after_observed": 1.0,
+      "absolute_error_change": 0.47
+    },
+    {
+      "test": "reed_by_water",
+      "before_prediction": 1.0,
+      "after_prediction": 0.54,
+      "before_observed": 1.0,
+      "after_observed": 1.0,
+      "absolute_error_change": 0.46
+    },
+    {
+      "test": "fruit_wet_soil_spring",
+      "before_prediction": 0.86,
+      "after_prediction": 0.48,
+      "before_observed": 1.0,
+      "after_observed": 1.0,
+      "absolute_error_change": 0.38
+    },
+    {
+      "test": "stone_lies_spring",
+      "before_prediction": 1.0,
+      "after_prediction": 1.0,
+      "before_observed": 1.0,
+      "after_observed": 1.0,
+      "absolute_error_change": 0.0
+    },
+    {
+      "test": "bush_wet_spring",
+      "before_prediction": 0.15,
+      "after_prediction": 0.17,
+      "before_observed": 1.0,
+      "after_observed": 1.0,
+      "absolute_error_change": -0.02
+    },
+    {
+      "test": "bush_dry_summer",
+      "before_prediction": 0.97,
+      "after_prediction": 0.9,
+      "before_observed": 0.0,
+      "after_observed": 0.0,
+      "absolute_error_change": -0.07
+    },
+    {
+      "test": "fruit_wet_soil_winter",
+      "before_prediction": 0.36,
+      "after_prediction": 0.18,
+      "before_observed": 0.0,
+      "after_observed": 0.0,
+      "absolute_error_change": -0.18
+    },
+    {
+      "test": "fruit_lies_spring",
+      "before_prediction": 0.53,
+      "after_prediction": 0.33,
+      "before_observed": 0.0,
+      "after_observed": 0.0,
+      "absolute_error_change": -0.2
+    },
+    {
+      "test": "fruit_dry_sand_summer",
+      "before_prediction": 0.65,
+      "after_prediction": 0.42,
+      "before_observed": 0.0,
+      "after_observed": 0.0,
+      "absolute_error_change": -0.23
+    },
+    {
+      "test": "reed_away_from_water",
+      "before_prediction": 0.87,
+      "after_prediction": 0.52,
+      "before_observed": 0.25,
+      "after_observed": 0.25,
+      "absolute_error_change": -0.35
+    }
+  ]
+}

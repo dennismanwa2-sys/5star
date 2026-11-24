@@ -14,7 +14,8 @@ from tests.test_language import scene
 
 def english():
     words = ['<unk>', '<s>'] + sorted(set(language.vocab()['things'].values())
-                                    | set(language.vocab()['actions'].values()))
+                                    | set(language.vocab()['actions'].values())
+                                    | set(language.vocab().get('properties', {}).values()))
     return SimpleNamespace(index={w: i for i, w in enumerate(words)},
                            E=np.random.default_rng(5).normal(size=(len(words), 64)),
                            knows=lambda w: w in words[2:])

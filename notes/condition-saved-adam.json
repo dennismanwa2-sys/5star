@@ -1,0 +1,31 @@
+{
+  "start_tick": 50836,
+  "end_tick": 56596,
+  "reading": {
+    "level": 4,
+    "words_read": 15,
+    "letters_known": 19,
+    "captions_seen": 1313,
+    "sentences_seen": 365,
+    "sentence_understanding": 0.93,
+    "book_words_seen": 0,
+    "book_words_known": 0,
+    "grounded_examples": 441
+  },
+  "scored_sentences": 38,
+  "physics": 62,
+  "biology": 56,
+  "new_bad_dreams": 7,
+  "condition_labels": {
+    "wet": 129,
+    "dry": 94
+  },
+  "moisture_probes": {
+    "0.0": "dry",
+    "0.25": "dry",
+    "0.5": null,
+    "0.75": "wet",
+    "1.0": "wet"
+  },
+  "source_unchanged": true
+}

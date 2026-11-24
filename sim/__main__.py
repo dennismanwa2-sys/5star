@@ -265,13 +265,16 @@ def cmd_grounding(args):
         return 0
     g = brain.grounding
     print(f'Grounding: {g.examples} observed captions; {len(g.vectors)} word vectors linked.')
+    print('Condition labels paired with sensed moisture:', brain.properties.counts)
     roles = [args.tool, args.action, args.target]
-    guess = g.predict(roles, getattr(world, 'english', None))
+    guess = g.predict(roles, getattr(world, 'english', None), args.condition)
     if guess is None:
         print('No prediction: no paired experience yet, missing English, or an unavailable word.')
         return 0
     print('Caption roles: tool / action / target:', ' / '.join(w or '(none)' for w in roles))
     print('These are learned guesses, not verified facts or a conversation response.')
+    if args.condition:
+        print('Condition of nearby vegetation:', args.condition)
     for name, value in zip(wm.OUTCOMES, guess):
         print(f'  {name}: {value:.3f}')
     return 0
@@ -388,6 +391,7 @@ def main(argv=None):
     gr.add_argument('--tool', default=None)
     gr.add_argument('--action', required=True)
     gr.add_argument('--target', required=True)
+    gr.add_argument('--condition', default=None, help='word for nearby vegetation, e.g. wet/dry')
     mb = sub.add_parser("move-brain")
     mb.add_argument("--from", dest="src", required=True)
     mb.add_argument("--into", required=True)
