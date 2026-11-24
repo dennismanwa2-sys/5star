@@ -251,6 +251,13 @@ Long-term goal: the main bot's knowledge can later move into a real-world body
   things (Claude picked the reed/cloth/char names; Dennis can change them). Result on 6
   islands: 74 vs 64 words learned, 105 vs 121 bad dreams. Word investigation (HISTORY 71):
   he had simply run out of named things to learn.
+- Everyday writing (Nov 24, HISTORY 79; language.EVERYDAY_WRITING): the teacher's words and
+  names that come to mind are seen written; from reading level 3, short written sentences
+  about what his action just caused. Result: level 4 on 4 of 4 islands by day 60 (before:
+  level 1-2, since he almost never held a book). He can sound out any word but understands
+  only his ~20 words; the level 3->4 test is easy. Next limit: vocabulary.
+- Winter work paused (Nov 24, Dennis): ice/snow off (world.WINTER_PHYSICS = False), normal
+  seasons stay. Later, once he can speak, put him through a winter to feel and understand it.
 - History log (first time per word): heard, said, learned, read; plus reminders,
   reading levels, skills. `python -m sim words` shows it all.
 - Results (Nov 18, 3 worlds x 625 days): about 10 words learned per world ("tree",

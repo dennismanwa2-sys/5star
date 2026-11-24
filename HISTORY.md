@@ -764,3 +764,18 @@ Each entry: what Dennis asked → what was answered and why.
     water, HISTORY 74) is 62-75 of the bad dreams in every version.
     Note: old saves start with no animals; grazers and hunters arrive over thick sea ice
     in winter (fish don't).
+
+79. Reading (Nov 24, Dennis: "work on reading"). Winter work stopped for now (ice and snow
+    off, world.WINTER_PHYSICS = False; normal seasons stay; frost weathering still works;
+    exams skip winter questions while off). Measured reading on islands 11/13/29/37 over
+    240 days: he only ever saw writing while holding a book, and held one 0 / 2 / 11 / 0
+    days; levels 1 / 1 / 2 / 1, letters known 1 / 5 / 8 / 0 (level 3 needs 12-14).
+    Built everyday writing (language.EVERYDAY_WRITING): the teacher's words and names that
+    come to mind are also seen written in this world's letters (like labels a parent points
+    to); from level 3, after something his action caused, a short written sentence about it
+    (like a book page's). Same 4 islands: level 4 on all by day 60; 19-20 letters; 1,700-
+    3,000 written words and 540-930 sentences seen; sentence understanding 0.92-1.0.
+    Honest limits: he can sound out any word (one letter = one sound here) but understands
+    only his ~20 words; the level 3->4 test is easy (everyday sentences contain the event
+    word itself); he still rarely holds a book, so he has barely seen Faraday's text, and
+    almost every word in it is unknown to him. The limit is now vocabulary, not letters.
