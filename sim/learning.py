@@ -1209,7 +1209,10 @@ class LearningBrain(Brain):
             for w, how in read:
                 self._note_read(w, how)
             truth = y[:wm.BINARY]
-            known = [R["events"][w] for w in words if w in R["events"]]
+            # Honest test (Nov 24): only the words BEFORE the result count (what was done,
+            # with what, to what); the result word itself ("spark") would give it away.
+            results = set(language.vocab().get("events", {}).values())
+            known = [R["events"][w] for w in words if w in R["events"] and w not in results]
             if known:   # what does he expect from the sentence alone, before the picture?
                 guess = [sum(k[1][i] for k in known) / sum(k[0] for k in known) for i in range(wm.BINARY)]
                 score = 1 - sum(abs(g - t) for g, t in zip(guess, truth)) / wm.BINARY
