@@ -1213,10 +1213,14 @@ class LearningBrain(Brain):
             # with what, to what); the result word itself ("spark") would give it away.
             results = set(language.vocab().get("events", {}).values())
             known = [R["events"][w] for w in words if w in R["events"] and w not in results]
-            if known:   # what does he expect from the sentence alone, before the picture?
+            if known and any(t > 0.5 for t in truth[3:9]):
+                # What does he expect from the sentence alone, before the picture? Scored
+                # fairly (Nov 24): does the result he expects most (spark, fire, sharper,
+                # glow, sick, change) match what really happened?
                 guess = [sum(k[1][i] for k in known) / sum(k[0] for k in known) for i in range(wm.BINARY)]
-                score = 1 - sum(abs(g - t) for g, t in zip(guess, truth)) / wm.BINARY
-                R["comp"] = (R["comp"] + [round(score, 3)])[-50:]
+                top = max(range(3, 9), key=lambda i: guess[i])          # flash..changed
+                score = 1.0 if truth[top] > 0.5 else 0.0
+                R["comp"] = (R["comp"] + [score])[-50:]
             for w in words:
                 n, sums = R["events"].get(w, [0, [0.0] * wm.BINARY])
                 R["events"][w] = [n + 1, [a + b for a, b in zip(sums, truth)]]
