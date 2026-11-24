@@ -75,7 +75,7 @@ def transfer(world, brain):
             'rows': rows}
 
 
-def run(job):
+def run(job, extra_probe=None):
     seed, arm, days = job
     aibot.set_budget(0)
     pt.PLANT_TIMELAPSE = arm != 'baseline'
@@ -92,6 +92,7 @@ def run(job):
     biology = bio.take_exam(world, bot)
     physics = exams.take_exam(world, bot)
     extended = transfer(world, brain)
+    extra = extra_probe(world, brain) if extra_probe else None
     assert before == brain.to_dict(), 'Evaluation must not train or alter his brain'
     focus = ('bush_wet_summer', 'reed_by_water', 'fruit_wet_soil_spring')
     focus_rows = [r for r in biology['rows'] if r['test'] in focus]
@@ -105,7 +106,8 @@ def run(job):
             'reading_level': brain.reading['level'], 'compared_revisits': brain.slow.checks,
             'lessons': brain.slow.shown, 'extra_lessons': brain.slow.extra_shown,
             'plant_lessons': brain.slow.plant_shown,
-            'transfer': extended, 'seconds': round(time.monotonic() - began, 2)}
+            'transfer': extended, 'extra_probe': extra,
+            'seconds': round(time.monotonic() - began, 2)}
 
 
 def main():

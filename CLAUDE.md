@@ -707,6 +707,29 @@ to build basic things in his own world.
   notes/plant-teaching-results.jsonl, notes/plant-teaching-summary.json, and
   notes/plant-input-diagnostic.json. All 117 unit tests pass.
 
+## Experimental water cues in biology memory (Nov 24, HISTORY 85)
+- Implemented retaining the body's existing flow, wave and water-colour observations
+  in SlowModel. No salt/fresh labels or survival rules are supplied. BUT
+  `slowmodel.WATER_CUES = False` by default: narrow improvements did not carry over
+  to the whole simulation, so this remains reviewable experimental code.
+- Four controlled learners trained at 20 days and tested on fresh 13/27-day reed
+  scenes: mean squared error .23559 -> .13593 (about 42% lower), and 0/32 paired
+  lake/sea scenes have identical inputs when cues are enabled (previously 31/32).
+- Four new 60-day neural islands, plant teacher on in both arms: biology 65 -> 64,
+  physics 70.25 -> 68.25, bad dreams 7 -> 9. Water-probe error improved .35817 ->
+  .27311, but longer-wait score fell 67.92 -> 65.82. DO NOT enable by default on
+  the strength of the controlled test alone. Next: investigate the broader tradeoff.
+- Old linear/neural weights and time features retain their positions, with new
+  input rows zero-initialized. Old replay examples and remembered places are padded
+  with missing cues, not erased or retroactively labelled. Older memories with fewer
+  output channels train only their recorded channels. The off-switch masks cached
+  and replayed cues too. A read-only check of Dennis's working save retained all
+  258 replay examples and 31 places and left its file hash unchanged.
+- All 124 tests pass. Results: notes/water-cue-results.jsonl and
+  notes/water-cue-summary.json. Reproduce with one-thread NumPy settings:
+  `python tools/water_cue_test.py --days 60 --workers 2`; `--controlled-only` runs
+  just the targeted comparison. No long English training or main-save write occurred.
+
 ## Open decisions
 - Main bot lifespan: never ages, or its brain passes into a chosen kid when its body dies?
   (Partly decided: body failure is a bad dream and it wakes with the same brain.

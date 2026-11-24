@@ -1,0 +1,42 @@
+{
+  "False": {
+    "biology": [
+      58,
+      71,
+      68,
+      63
+    ],
+    "biology_mean": 65,
+    "physics": [
+      79,
+      67,
+      71,
+      64
+    ],
+    "physics_mean": 70.25,
+    "bad_dreams": 7,
+    "water_mse": 0.3581704088254567,
+    "longer_wait_mean": 67.9225
+  },
+  "True": {
+    "biology": [
+      60,
+      71,
+      63,
+      62
+    ],
+    "biology_mean": 64,
+    "physics": [
+      73,
+      67,
+      69,
+      64
+    ],
+    "physics_mean": 68.25,
+    "bad_dreams": 9,
+    "water_mse": 0.2731052889398361,
+    "longer_wait_mean": 65.82249999999999
+  },
+  "controlled_mse_off": 0.23558758547417138,
+  "controlled_mse_on": 0.1359251660106103
+}

@@ -20,10 +20,21 @@ import numpy as np
 def _hue(h):
     return [math.sin(2 * math.pi * h), math.cos(2 * math.pi * h)]
 
-LOOK = ("plant", "size", "growth", "green", "fruit", "things", "count",
+OLD_LOOK = ("plant", "size", "growth", "green", "fruit", "things", "count",
         "hard", "burn", "dry", "length", "hue_s", "hue_c", "wet", "water_near", "snow", "ice")
+WATER_LOOK = ('water_flow', 'water_waves', 'water_r', 'water_g', 'water_b')
+LOOK = OLD_LOOK + WATER_LOOK
+WATER_CUES = False  # experimental: water-specific gains, broader regressions (HISTORY 85)
 CHANGES = ("plant", "size", "growth", "green", "fruit", "things", "count", "wet", "snow", "ice")
 N_IN = 1 + len(LOOK) + 3
+
+
+def _cue_mask(x):
+    if WATER_CUES:
+        return x
+    start = 1 + len(OLD_LOOK)
+    return list(x[:start]) + [0.] * len(WATER_LOOK) + list(x[start + len(WATER_LOOK):])
+
 MAX_SPOTS = 60          # spots he remembers (the oldest is forgotten)
 MIN_DAYS = 1.0          # he only compares when at least this long has passed
 RATE = 0.1
@@ -50,6 +61,9 @@ def spot_look(obs):
     look.append(ground[0][5] if ground and len(ground[0]) > 5 else 0.0)  # snow lying here
     look.append(max([r["f"][5] for r in obs["reach"] if r["type"] == "water" and len(r["f"]) > 5]
                     or [0.0]))                                            # ice on water next to it
+    water = [r['f'] for r in obs['reach'] if r['type'] == 'water' and len(r['f']) >= 5]
+    look.extend([sum(f[k] for f in water) / len(water) for k in range(5)]
+                if WATER_CUES and water else [0.] * len(WATER_LOOK))
     return look
 
 
@@ -81,7 +95,10 @@ class SlowModel:
         self.plant_shown = 0     # specifically plant-focused demonstrations
         self.err = 0.3           # running average of how wrong his guesses were
         r = np.random.default_rng(seed + 11)
-        self.W1 = r.normal(0, 0.3, (N_IN, HIDDEN))
+        # Draw the original network first. New input rows start at zero, preserving
+        # the original initial guesses and the seeded off-switch comparison.
+        old = r.normal(0, 0.3, (1 + len(OLD_LOOK) + 3, HIDDEN))
+        self.W1 = np.vstack([old[:-3], np.zeros((len(WATER_LOOK), HIDDEN)), old[-3:]])
         self.b1 = np.zeros(HIDDEN)
         self.W2 = np.zeros((HIDDEN, len(CHANGES)))
         self.memory = []         # recent [x, real] to go over again
@@ -91,6 +108,7 @@ class SlowModel:
         return [sum(a * b for a, b in zip(wk, x)) for wk in self.w]
 
     def predict(self, x):
+        x = _cue_mask(x)
         out = self._linear(x)
         if NEURAL:
             h = np.tanh(np.asarray(x) @ self.W1 + self.b1)
@@ -111,6 +129,7 @@ class SlowModel:
         return err
 
     def _learn_one(self, x, real):
+        x = _cue_mask(x)
         guess = self.predict(x)
         lin = self._linear(x)
         norm = sum(v * v for v in x) or 1.0
@@ -125,12 +144,16 @@ class SlowModel:
         if NEURAL:
             xa = np.asarray(x)
             h = np.tanh(xa @ self.W1 + self.b1)
-            d = np.asarray(real) - np.clip(np.asarray(lin) + h @ self.W2, 0, 1)   # what's left
+            # Older replay memories may predate snow/ice outputs. Train only
+            # outcomes they actually recorded, rather than inventing zero labels.
+            predicted = np.clip(np.asarray(lin) + h @ self.W2, 0, 1)
+            d = np.zeros(len(CHANGES))
+            d[:len(real)] = np.asarray(real) - predicted[:len(real)]
             gh = (self.W2 @ d) * (1 - h * h)
             self.W2 += NET_RATE * np.outer(h, d)
             self.W1 += NET_RATE * np.outer(xa, gh)
             self.b1 += NET_RATE * gh
-        return err / len(CHANGES)
+        return err / max(1, len(real))
 
     def notice(self, obs, tick, ticks_per_day):
         """Called as he lives. Returns how surprised he was (0 if nothing compared)."""
@@ -157,6 +180,7 @@ class SlowModel:
         return {"w": self.w, "spots": self.spots, "checks": self.checks, "err": self.err,
                 "shown": self.shown, "W1": self.W1.tolist(), "b1": self.b1.tolist(),
                 "extra_shown": self.extra_shown, "plant_shown": self.plant_shown,
+                "look_layout": list(LOOK),
                 "W2": self.W2.tolist(), "memory": self.memory, "learned": self.learned}
 
     @classmethod
@@ -178,10 +202,14 @@ class SlowModel:
                 # new looks go in before the last 3 inputs (days, warm then, warm now)
                 old = len(m.w[0])
                 m.w = [wk[:old - 3] + [0.0] * (N_IN - old) + wk[old - 3:] for wk in m.w]
-                m.memory = []
+                # Keep old comparisons. Missing cues remain zero (unobserved),
+                # never reconstructed from hidden world state or assigned labels.
+                m.memory = [[x[:-3] + [0.] * (N_IN - len(x)) + x[-3:], y]
+                            for x, y in m.memory if len(x) <= N_IN]
                 if m.W1.shape[0] == old:
                     m.W1 = np.vstack([m.W1[:old - 3], np.zeros((N_IN - old, HIDDEN)), m.W1[old - 3:]])
-            m.spots = {k: v for k, v in m.spots.items() if len(v[0]) == len(LOOK)}
+            m.spots = {k: [v[0] + [0.] * (len(LOOK) - len(v[0])), v[1], v[2]]
+                       for k, v in m.spots.items() if len(v[0]) <= len(LOOK)}
             while len(m.w) < len(CHANGES):              # new things to guess
                 m.w.append([0.0] * N_IN)
             if m.W2.shape[1] < len(CHANGES):

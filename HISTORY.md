@@ -1055,3 +1055,59 @@ Each entry: what Dennis asked → what was answered and why.
     python tools/plant_teaching_test.py --days 60 --workers 2
     Diagnostic only: python tools/plant_teaching_test.py --diagnose-inputs
 
+85. Retaining visible water cues in biology (Nov 24, Dennis approved). Added the
+    existing flow/waves/colour observations to SlowModel, not hidden salt/fresh labels
+    or a rule about plants. The 5 appended input fields are behind WATER_CUES.
+    New neural input rows start at zero; original seeded rows and time inputs keep
+    their positions. This preserves old guesses before further learning. Old replay
+    examples and remembered places are kept, padding missing cues with zeros instead
+    of inventing their past water type. Older replay targets can have fewer channels;
+    only recorded targets receive a training error. The off-switch masks cached/replay
+    features as well as new observations. Existing snow/ice output migration remains.
+
+    The terminal disconnected mid-preparation (exec transport closed; then no usable
+    environment). Cause was not reported; do not attribute it to laptop power or code.
+    After the environment returned, Get-Location/Python 3.12.10/print succeeded with
+    exit 0. Only the SlowModel edit had survived; test files were recreated. No untested
+    active feature was pushed during the interruption. Work then finished on Windows.
+
+    Seven new unit tests cover visible cues/off-switch, absent/short observations,
+    zero new network rows, preservation of old predictions/replay/places, modern save
+    round trips, older shorter output vectors, and masking cached/replayed cues.
+    Full release suite: 124 tests pass. The existing unrelated Anthropic SDK no-key
+    destructor warning appears, but does not fail tests. A read-only check of Dennis's
+    working world retained all 258 replay memories and 31 remembered places. Source
+    save SHA-256 stayed unchanged. No English retraining and no paid AI calls.
+
+    Controlled comparison: same 256 summer reed examples per seed (128 paired lake/sea
+    scenes) at 20 days, then 128 fresh test scenes at 13/27 days. Four seeds 11/13/29/37.
+    Outcomes come from world rules; evaluation never updates the learner. Mean MSE:
+      no cues .23559; visible cues .13593 (42.3% lower).
+    New visible inputs distinguish all 32 lake/sea input pairs in the diagnostic;
+    previously 31/32 pairs were identical. This repairs an information bottleneck,
+    not general science understanding. The controlled examples concern reeds in
+    uniform wet summer soil, not every biological setting.
+
+    Matched ordinary lives: four new 48x48 neural islands, 60 days, same existing
+    teachers INCLUDING plant time-lapses in both arms. No saved Adam is trained.
+      island                11       13       29       37      mean/total
+      biology, cues off     58       71       68       63       65.00
+      biology, cues on      60       71       63       62       64.00
+      physics, cues off     79       67       71       64       70.25
+      physics, cues on      73       67       69       64       68.25
+      bad dreams, off        2        4        1        0        7 total
+      bad dreams, on         3        4        2        0        9 total
+    Fresh water-probe MSE after these lives: .35817 -> .27311 (23.7% lower).
+    Longer-wait score: 67.92 -> 65.82. Extra water information helps the narrow probe
+    but harms broader averages here. Therefore WATER_CUES is OFF by default. Keep
+    code/results for review, not as a claimed overall improvement. Next proposal:
+    investigate interference/learning effects before enabling it on Dennis's Adam.
+
+    Compatibility masks/short-target handling were completed during the experiment;
+    for the modern fixed-length, fresh-start experimental data they leave the same
+    values/gradients. The final off-default configuration was tested by the release
+    suite. Do not claim this was tested by overwriting or promoting a main save.
+    Reproduce: python tools/water_cue_test.py --days 60 --workers 2 (one-thread NumPy).
+    Controlled only: add --controlled-only. Raw results and summary:
+    notes/water-cue-results.jsonl and notes/water-cue-summary.json.
+
