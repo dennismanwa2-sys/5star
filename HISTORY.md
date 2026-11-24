@@ -842,3 +842,64 @@ Each entry: what Dennis asked → what was answered and why.
     Reproduce: `python tools/grounding_test.py --english saves/world.english.npz
     --live-days 60`. Next: richer observed captions and held-out combinations;
     do not let this first bridge steer his actions yet.
+
+82. Varied demonstrations (Nov 24, Dennis approved). Built `sim/teaching.py` behind
+    teaching.VARIED_DEMOS: twice a day, a scratch actor tries a sampled action on
+    sampled things. Materials: plain/spark stones, sticks, grass, fruit, clay, sand;
+    targets: another item, a fire, fresh/sea water, plants; wet/dry surroundings and
+    waits 0/1/4/8 ticks. Hitting and eating include failures and no change; the world
+    computes outcomes, not a table of correct answers. Private RNG, no items placed
+    in the real world. The teacher names what is shown, providing spoken/written
+    labels for his senses, not laws or recipes. Existing picture/sentence machinery
+    learns from the observation; the separate grounding learner gets decoded caption
+    roles, never the result word. No reading pass marks changed. Teacher pictures now
+    keep their source so a later copied skill is not falsely called a book discovery.
+    Existing saves keep loading; demonstration counts and sources are saved.
+
+    Matched new neural islands, 48x48, 60 days each, existing books/cold demos stay:
+
+      island                 11      13      29      37
+      physics, before        66      46      60      42
+      physics, varied        66      67      68      64
+      biology, before        61      68      68      56
+      biology, varied        60      63      66      64
+      bad dreams, before      1      14       2       2
+      bad dreams, varied      2       4       2       0
+      reading level, before   4       4       3       3
+      reading level, varied   3       4       4       4
+      grounded pairs before 192     129     180     214
+      grounded pairs varied 293     317     377     345
+
+    Means: physics 53.5 -> 66.25; biology unchanged 63.25; bad dreams total 19 -> 8.
+    No uniform improvement: island 11 has one more bad dream and has not yet got 30
+    scored sentences (29); biology lower on 3 islands, higher on the fourth. Kept on
+    for the physics, exposure and overall survival benefits; this is a short test,
+    not evidence that winter is solved. More text seen is not comprehension.
+
+    Controlled NEW-combination check, separate from the live islands: 768 random
+    demonstrations per seed, with ALL clay/fire combinations withheld; then 64 fresh
+    clay/fire scenes. No books or action experience can teach that pair here. Ask the
+    physics model if clay changes; evaluation never updates it. Squared error for
+    seeds 11/13/29/37: .2646 / .2544 / .2899 / .2238, versus untrained .25 each.
+    Average .2581: no reliable transfer to this unseen material/target combination.
+    The live exam gains show better predictions for fresh objects, not general
+    reasoning about unseen combinations. Text roles still omit visible conditions
+    such as wet/dry; more examples cannot fix that ambiguity by themselves.
+
+    Dennis's OWN saved Adam (the older learning brain), on a separate copy from tick
+    50836, 60 more days to 56596, compared with the already-run no-varied continuation:
+      reading level 3 -> 4; scored sentences 18 -> 38; letters 18 -> 19;
+      grounded examples 282 -> 441; physics 61 -> 62; biology 59 -> 56;
+      new bad dreams 8 -> 7. No real Faraday book text read on either copy.
+    Original working save and trained English were not changed. No paid AI calls.
+
+    Tests: repeatable scratch scenes, unchanged real-world RNG/state, diverse sampled
+    actions/materials/outcomes, held-out combination excluded, disabled switch has no
+    effects, original English weights unchanged, and save round trips/source labels.
+    Full suite: 106 tests pass. Existing Anthropic no-key SDK destructor warning stays
+    unrelated. Source-label bookkeeping was added after the four-island run; it only
+    changes saved provenance text, not predictions, rewards, RNG or action selection.
+    Raw results in notes/varied-demo-results.jsonl; saved-Adam trial summary in
+    notes/varied-demo-saved-adam.json. Reproduce: `python tools/varied_demo_test.py
+    --english saves/world.english.npz --days 60`. Next proposal: paired words for
+    observed conditions, followed by controlled discrimination and transfer tests.

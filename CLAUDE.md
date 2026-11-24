@@ -616,6 +616,31 @@ to build basic things in his own world.
 - Detailed results: HISTORY 81 and notes/grounding-results.jsonl. Next: richer observed
   descriptions and tests of genuinely new combinations before giving it policy influence.
 
+## Varied demonstrations (Nov 24, HISTORY 82)
+- `teaching.VARIED_DEMOS` is on: twice per day, the teacher shows a privately seeded
+  scratch scene with sampled materials, target (item/fire/water/plant), wet/dry fuel,
+  hitting/eating, and a short wait. The outcome comes from world rules, including
+  failures. Nothing is put in Adam's world and nobody makes him copy the action.
+- Names are paired with what is shown; written captions use his existing reading
+  machinery. His physics model sees the before/action/after; the English grounding
+  learner sees decoded tool/action/target roles with the result excluded from inputs.
+  Reading pass marks are unchanged. Observed skills record teacher vs book sources.
+- On/off comparisons: 60 days on each of four new 48x48 neural islands (11/13/29/37).
+  Mean physics 53.5 -> 66.25; mean biology 63.25 -> 63.25; total bad dreams 19 -> 8;
+  reading level 4 on 2/4 -> 3/4 islands. Kept on for these measured benefits.
+- Separate transfer check: withhold clay/fire from all 768 controlled demonstrations,
+  then test 64 fresh scenes, without books or autonomous action training. Average
+  squared error .2581 vs an untrained .25: NO reliable improvement on this new
+  combination. Increased exposure is not proof of general reasoning.
+- Separate copy of Dennis's saved Adam, same 60 days as HISTORY 81 continuation:
+  level 3 -> 4, grounded examples 282 -> 441, physics 61 -> 62, biology 59 -> 56,
+  bad dreams 8 -> 7. His original save and English file were unchanged. This saved
+  Adam is the older learning brain; the four new islands used neural brains.
+- Reproduce without changing a save: `python tools/varied_demo_test.py --english
+  saves/world.english.npz --days 60`. Results: notes/varied-demo-results.jsonl and
+  notes/varied-demo-saved-adam.json. Next: describe visible conditions in words
+  (e.g. wet/dry) and test whether that supports discrimination and transfer.
+
 ## Open decisions
 - Main bot lifespan: never ages, or its brain passes into a chosen kid when its body dies?
   (Partly decided: body failure is a bad dream and it wakes with the same brain.

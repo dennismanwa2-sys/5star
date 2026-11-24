@@ -269,6 +269,7 @@ class LearningBrain(Brain):
         self.grounding = grounding.Grounding()
         self.skills = {}                           # skill library: step-chains that worked
         self.pictures = []                         # patterns from book pictures he has seen
+        self.picture_sources = {}                 # where an observed pattern was shown
         self.recent = []                           # his last few actions, described
         self.recent_steps = []                     # ...and in a form he can repeat
         self.plan = []                             # steps left of a skill he's using
@@ -298,6 +299,8 @@ class LearningBrain(Brain):
         return {"w": self.w, "state_size": STATE, "places": self.places, "model": self.model.to_dict(),
                 "visits": self.visits, "words": self.words.to_dict(), "reading": self.reading,
                 "grounding": self.grounding.to_dict(),
+                "varied_demonstrations": getattr(self, 'varied_demonstrations', 0),
+                "picture_sources": self.picture_sources,
                 "skills": self.skills, "pictures": self.pictures, "recent": self.recent,
                 "recent_steps": self.recent_steps, "plan": self.plan, "plan_key": self.plan_key,
                 "plan_check": self.plan_check, "fire_on_purpose": self.fire_on_purpose,
@@ -325,8 +328,10 @@ class LearningBrain(Brain):
             b.words = language.WordMemory.from_dict(d.get("words"), len(TYPES))
             b.reading = d.get("reading") or language.new_reading()
             b.grounding = grounding.Grounding.from_dict(d.get("grounding"))
+            b.varied_demonstrations = d.get('varied_demonstrations', 0)
             b.skills = d.get("skills", {})
             b.pictures = [tuple(p) for p in d.get("pictures", [])]
+            b.picture_sources = d.get('picture_sources', {})
             b.recent = d.get("recent", [])
             b.recent_steps = d.get("recent_steps", [])
             b.plan = d.get("plan", [])
@@ -996,8 +1001,9 @@ class LearningBrain(Brain):
             if key in self.skills:
                 self.skills[key]["times"] += 1
                 continue
-            source = "copied from a book picture" if self._pattern(act, target, tool, name) in \
-                self.pictures else "his own discovery"
+            pattern = self._pattern(act, target, tool, name)
+            source = ('copied from ' + self.picture_sources.get(repr(pattern), 'a book picture')
+                      if pattern in self.pictures else 'his own discovery')
             self.skills[key] = {"steps": list(self.recent), "times": 1, "from": source,
                                 "outcome": name, "recipe": self._recipe(),
                                 "used": 0, "worked": 0}
@@ -1172,7 +1178,7 @@ class LearningBrain(Brain):
             self.word_news.append(("dictionary", f"wrote under '{got[0]}' for the first time: "
                                                  f"what happens when he does '{act}' to it"))
 
-    def see_page(self, before, action, y, page=None):
+    def see_page(self, before, action, y, page=None, source='a book picture'):
         """Looking at a book page: a picture (like watching someone else do an
         experiment), and, once he's ready, words under it, sentences, or text.
         A surprising picture is interesting."""
@@ -1186,6 +1192,9 @@ class LearningBrain(Brain):
                 pat = self._pattern(act, target, tool, name)
                 if pat not in self.pictures:
                     self.pictures = (self.pictures + [pat])[-50:]
+                self.picture_sources[repr(pat)] = source
+                self.picture_sources = {repr(p): self.picture_sources[repr(p)]
+                                        for p in self.pictures if repr(p) in self.picture_sources}
         if page:
             self._read(page, target, tool, y)
         return surprise
