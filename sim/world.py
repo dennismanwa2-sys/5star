@@ -61,7 +61,9 @@ GENTLE_DROUGHT = True
 #    ice comes loose. Pieces of ice and handfuls of snow melt away above 0.
 #  - Rain falling where it's below 0 is snow: it piles up (0..1) and melts when it warms.
 #    A handful of snow can be scooped from a snowy spot. Deep snow is tiring to walk in.
-WINTER_PHYSICS = True
+# Off (Nov 24, Dennis: "stop winter for now"; later, once he can speak, put him through a
+# winter so he feels it and understands it). Frost weathering still works without it.
+WINTER_PHYSICS = False
 FREEZE_FRESH = 0.0
 FREEZE_SEA = -4.0
 WALK_ON_ICE = 0.6
@@ -328,6 +330,11 @@ class World:
     def _freeze(self, i, wet):
         """Ice on water, snow on land: one look at one tile (~12 a day)."""
         t = self.temperature(i)
+        if not WINTER_PHYSICS:                           # only frost breaking stones off rock
+            if FROST_WEATHERING and t < 0 and self.ground[i] == ROCK and self.rng.random() < FROST_BREAK \
+                    and getattr(self, "frost_stones", 0) < FROST_MAX:
+                self._frost_break(i)
+            return
         if self.ground[i] in WATER:
             fp = FREEZE_SEA if self.ground[i] == OCEAN else FREEZE_FRESH
             ice = self.ice.get(i, 0.0)
@@ -473,7 +480,7 @@ class World:
         for _ in range(n // 8):
             i = r.randrange(n)
             k = self.plant[i]
-            if WINTER_PHYSICS:
+            if WINTER_PHYSICS or FROST_WEATHERING:
                 self._freeze(i, wet)
             if wet:
                 self.dry[i] = clamp(self.dry[i] - 0.2)

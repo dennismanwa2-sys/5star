@@ -145,7 +145,10 @@ def take_exam(world, bot):
         return None
     base = world.seed * 104729 + world.tick
     rows = []
+    from . import world as world_mod
     for n, (name, q) in enumerate(QUESTIONS.items()):
+        if name in WINTER_QUESTIONS and not world_mod.WINTER_PHYSICS:
+            continue                                 # no ice or snow in this world
         key, words = q[6], q[7]
         k = sm.CHANGES.index(key)
         real = guess = same = 0.0
@@ -172,6 +175,7 @@ def take_exam(world, bot):
 
 
 # ---------- the teacher's time-lapse pictures ----------
+WINTER_QUESTIONS = ("lake_winter", "sea_winter", "lake_ice_spring", "snow_winter", "snow_spring")
 THINGS = (_fruit, _fruit, _stone, _stick, _bush, _bush, _reed, _grass, _nothing, _snow, _ice_next)
 
 
@@ -188,7 +192,8 @@ def timelapse(world, bot):
     best, worst = None, -1.0
     for _ in range(TIMELAPSE_CHOICES):
         while True:
-            put = rng.choice(THINGS)
+            from . import world as world_mod
+            put = rng.choice(THINGS if world_mod.WINTER_PHYSICS else THINGS[:-2])   # no snow/ice
             setup = (rng.choice((SOIL, SOIL, CLAY, SAND)), rng.randrange(4), rng.random() < 0.5,
                      rng.randint(2, 40), put,
                      rng.choice((False, True, True, "sea")) if put in (_reed, _ice_next, _nothing)

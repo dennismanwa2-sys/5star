@@ -32,7 +32,10 @@ def take_exam(world, bot):
         return None
     base = world.seed * 7919 + world.tick
     rows = []
+    from . import world as world_mod
     for n, (name, (_, key, words)) in enumerate(ex.EXPERIMENTS.items()):
+        if name in ("drink_frozen", "break_ice") and not world_mod.WINTER_PHYSICS:
+            continue                                 # no ice in this world
         k = wm.OUTCOMES.index(key)
         real, guess = 0.0, 0.0
         for r in range(REPEATS):

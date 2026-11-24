@@ -277,7 +277,7 @@ class SlowMemoryTests(unittest.TestCase):
         engine.step(w)
         before = [list(r) for r in w.bots[0].brain.slow.w]
         r = bioexams.take_exam(w, w.bots[0])
-        self.assertEqual(len(r["rows"]), len(bioexams.QUESTIONS))
+        self.assertEqual(len(r["rows"]), len(bioexams.QUESTIONS) - len(bioexams.WINTER_QUESTIONS))   # winter off
         self.assertEqual(before, w.bots[0].brain.slow.w)      # never trained by the exam
         rows = {x["test"]: x["real"] for x in r["rows"]}
         self.assertEqual(rows["fruit_wet_soil_winter"], 0.0)   # seeds wait in winter
@@ -285,7 +285,16 @@ class SlowMemoryTests(unittest.TestCase):
 
 
 class WinterPhysicsTests(unittest.TestCase):
-    """Winter physics (Nov 24): ice and snow by general rules."""
+    """Winter physics (Nov 24): ice and snow by general rules (switched on for these tests)."""
+
+    def setUp(self):
+        from sim import world
+        self._was = world.WINTER_PHYSICS
+        world.WINTER_PHYSICS = True
+
+    def tearDown(self):
+        from sim import world
+        world.WINTER_PHYSICS = self._was
 
     def _world(self):
         from sim import engine
