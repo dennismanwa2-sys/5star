@@ -75,6 +75,19 @@ class ParseUtteranceTests(unittest.TestCase):
         self.assertEqual(p4["outcomes"], [("thirst", True)])
         self.assertTrue(p4["negated"])
 
+        p5 = dialogue.parse_utterance("eating sea doesn't quench thirst")
+        self.assertEqual(p5["outcome_specs"], [("thirst", False)])
+        self.assertTrue(p5["negated"])
+        self.assertEqual(p5["unrecognized"], [])
+
+        p6 = dialogue.parse_utterance("hitting grass with stone makes fire, not sparks")
+        self.assertEqual(p6["outcome_specs"], [("fire", True), ("flash", False)])
+        self.assertFalse(p6["negated"])
+
+        p7 = dialogue.parse_utterance("not wet grass with stone makes fire")
+        self.assertIsNone(p7["condition"])
+        self.assertEqual(p7["outcome_specs"], [("fire", True)])
+
     def test_parses_same_thing_as_tool_and_target(self):
         p = dialogue.parse_utterance("hitting stone with stone makes sparks")
         self.assertEqual(p["intent"], "claim")
@@ -152,10 +165,15 @@ class VerifyClaimTests(unittest.TestCase):
         for step in range(4):
             adam.brain.dictionary.note("grass", "hit", fire_y, step)
 
-        # Require known words: stone not yet taught/observed -> untested
+        # Require known words: seen-only / dictionary-only without learned vocabulary must still abstain
+        adam.brain.dictionary.looked_up("clay", 0, pos=(1, 1))
+        res_clay = dialogue.verify_claim(w, "eating clay quenches thirst", require_known_words=True)
+        self.assertEqual(res_clay["verdict"], "untested")
+        self.assertEqual(res_clay["unknown_words"], ["clay"])
+
         res = dialogue.verify_claim(w, "hitting grass with stone makes fire", require_known_words=True)
         self.assertEqual(res["verdict"], "untested")
-        self.assertEqual(res["unknown_words"], ["stone"])
+        self.assertEqual(res["unknown_words"], ["grass", "stone"])
 
         _teach_word(w, adam, "grass")
         _teach_word(w, adam, "stone")
@@ -208,6 +226,22 @@ class VerifyClaimTests(unittest.TestCase):
 
         self.assertEqual(dialogue.verify_claim(w, "hitting dry grass with stone makes fire")["verdict"], "supported")
         self.assertEqual(dialogue.verify_claim(w, "hitting wet grass with stone makes fire")["verdict"], "contradicted")
+
+        # Unconditioned dictionary observations must NOT bleed into wet/dry conditioned claims
+        for step in range(5):
+            adam.brain.dictionary.note("grass", "hit", y_dry, 50 + step, tool_word="stone")
+        wet_res = dialogue.verify_claim(w, "hitting wet grass with stone makes fire")
+        self.assertIsNone(wet_res["evidence"]["dictionary"])
+        self.assertEqual(wet_res["verdict"], "contradicted")
+
+        # Contraction & clause-scoped negation test
+        y_no_spark_only_fire = list(y_dry)
+        for step in range(4):
+            adam.brain.dictionary.note("grass", "hit", y_no_spark_only_fire, 60 + step, tool_word="stone")
+        scoped = dialogue.verify_claim(w, "hitting grass with stone makes fire, not sparks")
+        self.assertEqual(scoped["verdict"], "supported")
+        contr = dialogue.verify_claim(w, "hitting grass with stone doesn't make fire")
+        self.assertEqual(contr["verdict"], "contradicted")
 
     def test_reply_where_about_and_read_only_invariant(self):
         w, adam = _world_with_brain()

@@ -13,7 +13,7 @@ from . import language
 from . import worldmodel as wm
 from .world import TICKS_PER_DAY
 
-_TOKEN_RE = re.compile(r"[a-z]+")
+_TOKEN_RE = re.compile(r"[a-z]+|[,;:\n]")
 
 _ACTION_ALIASES = {
     "hit": "hit", "hits": "hit", "hitting": "hit", "strike": "hit", "striking": "hit",
@@ -41,7 +41,12 @@ _EVENT_ALIASES = {
     "hurt": ("health", False), "hurts": ("health", False),
 }
 
-_NEGATIONS = frozenset(("no", "not", "never", "wont", "doesnt", "dont", "cant", "cannot", "without", "fails"))
+_NEGATIONS = frozenset((
+    "no", "not", "never", "cannot", "without", "fails",
+    "wont", "doesnt", "dont", "cant", "isnt", "arent", "wasnt", "werent",
+    "didnt", "couldnt", "wouldnt", "shouldnt", "hasnt", "havent", "aint",
+))
+_CLAUSE_BREAKS = frozenset((",", ";", ":", "\n", "but", "while", "whereas"))
 _WORSE_MARKERS = frozenset(("worse", "bad", "hungrier", "thirstier", "colder"))
 _GRAMMAR_WORDS = frozenset((
     "a", "an", "the", "is", "are", "was", "were", "be", "been", "being",
@@ -50,12 +55,20 @@ _GRAMMAR_WORDS = frozenset((
     "create", "creates", "give", "gives", "help", "helps", "lead", "leads",
     "produce", "produces", "get", "gets", "try", "please", "check", "claim",
     "with", "using", "into", "onto", "on", "in", "at", "to", "from", "by", "for", "of",
-    "and", "or", "as", "when", "if", "whether", "that", "this", "these", "those", "it", "its",
+    "and", "or", "but", "while", "whereas", "only", "as", "when", "if", "whether",
+    "that", "this", "these", "those", "it", "its",
     "what", "where", "how", "why", "who", "which", "you", "your", "yours", "i", "me", "my", "we",
     "about", "know", "tell", "say", "says", "status", "feeling", "exam", "exams", "score",
     "book", "books", "read", "reading", "really", "actually", "still", "very", "much", "enough",
-    "more", "less", "s",
+    "more", "less",
 ))
+
+
+def _normalize_text(text):
+    t = (text or "").lower()
+    t = re.sub(r"([a-z]+)['’]t\b", r"\1t", t)
+    t = re.sub(r"([a-z]+)['’]s\b", r"\1", t)
+    return t
 
 
 def _vocab_tables():
@@ -85,7 +98,8 @@ def _brain_context(world):
 
 def parse_utterance(text):
     """Extract things, action, condition, expected outcomes, negation, and intent."""
-    tokens = _TOKEN_RE.findall((text or "").lower())
+    raw_tokens = _TOKEN_RE.findall(_normalize_text(text))
+    tokens = [t for t in raw_tokens if t.isalpha()]
     thing_vocab, action_map, event_map, prop_map = _vocab_tables()
 
     if any(w in tokens for w in ("status", "feeling", "how")) and not any(w in thing_vocab for w in tokens):
@@ -103,19 +117,39 @@ def parse_utterance(text):
     action = None
     condition = None
     outcomes = []
-    negated = False
-    has_worse = any(w in _WORSE_MARKERS for w in tokens)
+    outcome_specs = []
+    clause_neg = False
+    clause_worse = False
+    any_neg = False
+    negated_flags = []
+    skip_cond_idx = None
 
     # Track preposition hints ('with X' / 'using X' -> tool; 'into/onto/to/on X' -> target).
     prep_tool_idx = None
     prep_target_idx = None
-    for idx, tok in enumerate(tokens):
+    word_idx = -1
+    for r_i, tok in enumerate(raw_tokens):
+        if tok in _CLAUSE_BREAKS:
+            clause_neg = False
+            clause_worse = False
+            if not tok.isalpha():
+                continue
+        word_idx += 1
+        idx = word_idx
         matched = False
-        if tok in _NEGATIONS:
-            negated = True
+        if tok in _CLAUSE_BREAKS:
             matched = True
+        if tok in _NEGATIONS:
+            matched = True
+            next_alpha = next((raw_tokens[j] for j in range(r_i + 1, len(raw_tokens)) if raw_tokens[j].isalpha()), None)
+            if next_alpha in prop_map and tok in ("no", "not"):
+                # "not wet grass" negates the property modifier, not the downstream causal outcome.
+                skip_cond_idx = idx + 1
+            else:
+                clause_neg = True
+                any_neg = True
         if tok in prop_map:
-            if condition is None:
+            if idx != skip_cond_idx and condition is None:
                 condition = prop_map[tok]
             matched = True
         if tok in action_map:
@@ -125,9 +159,12 @@ def parse_utterance(text):
         if tok in thing_vocab:
             matched = True
             # 'fire' can name both target fire and the fire outcome; treat leading/object fire contextually.
-            if tok == "fire" and idx > 0 and tokens[idx - 1] in ("make", "makes", "start", "starts", "create", "causes", "a", "no"):
+            if tok == "fire" and idx > 0 and tokens[idx - 1] in ("make", "makes", "start", "starts", "create", "causes", "a", "no", "not"):
+                eff = not clause_neg
                 if ("fire", True) not in outcomes:
                     outcomes.append(("fire", True))
+                    outcome_specs.append(("fire", eff))
+                    negated_flags.append(clause_neg)
                 continue
             occ_pos = len(thing_occ)
             thing_occ.append((idx, tok))
@@ -140,13 +177,18 @@ def parse_utterance(text):
         elif tok in event_map:
             matched = True
             out_name, positive = event_map[tok]
-            if out_name in wm.OUTCOMES[wm.BINARY:] and has_worse:
+            if out_name in wm.OUTCOMES[wm.BINARY:] and clause_worse:
                 positive = False
             pair = (out_name, positive)
+            eff = (not positive) if clause_neg else positive
             if pair not in outcomes:
                 outcomes.append(pair)
+                outcome_specs.append((out_name, eff))
+                negated_flags.append(clause_neg)
         if not matched and tok not in _WORSE_MARKERS and tok not in _GRAMMAR_WORDS and tok not in unrecognized:
             unrecognized.append(tok)
+        if tok in _WORSE_MARKERS:
+            clause_worse = True
 
     if len(thing_occ) == 0:
         tool, target = None, None
@@ -181,6 +223,7 @@ def parse_utterance(text):
         else:
             intent = "unknown"
 
+    negated = all(negated_flags) if negated_flags else any_neg
     return {
         "intent": intent,
         "things": found_things,
@@ -189,6 +232,7 @@ def parse_utterance(text):
         "action": action,
         "condition": condition,
         "outcomes": outcomes,
+        "outcome_specs": outcome_specs,
         "negated": negated,
         "unrecognized": unrecognized,
         "tokens": tokens,
@@ -197,12 +241,11 @@ def parse_utterance(text):
 
 def _unknown_words(brain, parsed, world):
     words = getattr(brain, "words", None)
-    entries = getattr(getattr(brain, "dictionary", None), "entries", {})
     teacher = world.teacher.get(str(next(b.id for b in world.bots if b.is_main)), {})
     unlearned = list(parsed.get("unrecognized", []))
     for w in parsed["things"] + ([parsed["condition"]] if parsed["condition"] else []):
         known_in_world = bool(teacher.get(w, {}).get("learned"))
-        known_in_mem = bool(words and (words.knows(w) or w in entries))
+        known_in_mem = bool(words and words.knows(w))
         if not (known_in_world or known_in_mem) and w not in unlearned:
             unlearned.append(w)
     return unlearned
@@ -335,16 +378,18 @@ def verify_claim(world, claim, source=None, require_known_words=False):
             "reply": "I couldn't tell which world thing and result that claim is asking about.",
         }
 
-    dict_ev = _dictionary_evidence(brain, parsed)
-    wm_ev = _worldmodel_evidence(brain, parsed)
+    dict_ev = None if parsed["condition"] else _dictionary_evidence(brain, parsed)
+    wm_ev = None if parsed["condition"] else _worldmodel_evidence(brain, parsed)
     gr_ev = _grounding_evidence(brain, english, parsed)
 
-    has_direct = (dict_ev is not None and dict_ev["times"] >= 3) or (wm_ev is not None and not parsed["condition"])
+    has_direct = (dict_ev is not None and dict_ev["times"] >= 3) or (wm_ev is not None)
     scores = []
     notes = []
-    for outcome_name, positive in parsed["outcomes"]:
-        want_pos = (not positive) if parsed["negated"] else positive
-        # 1. Dictionary evidence (requires >= 3 direct trials to avoid single-fluke confidence)
+    specs = parsed.get("outcome_specs") or [
+        (name, (not pos) if parsed["negated"] else pos) for name, pos in parsed["outcomes"]
+    ]
+    for outcome_name, want_pos in specs:
+        # 1. Dictionary evidence (unconditioned only; requires >= 3 direct trials)
         if dict_ev and dict_ev["times"] >= 3:
             s = _outcome_score(outcome_name, want_pos, dict_ev["record"])
             if s is not None:
@@ -356,8 +401,8 @@ def verify_claim(world, claim, source=None, require_known_words=False):
                     b = dict_ev["record"].get(f"{outcome_name} better", 0)
                     w = dict_ev["record"].get(f"{outcome_name} worse", 0)
                     notes.append(f"dictionary {parsed['target']} ({dict_ev['action']} {dict_ev['times']}x): {outcome_name} better {b}x, worse {w}x")
-        # 2. World model prediction from Adam's own learned sensory prototypes
-        if wm_ev is not None and not parsed["condition"]:
+        # 2. World model prediction from Adam's own learned sensory prototypes (unconditioned only)
+        if wm_ev is not None:
             v = wm_ev[outcome_name]
             scores.append((1.0, _model_score(outcome_name, v, want_pos)))
             notes.append(f"world-model guess for {outcome_name}: {v:.2f}")
