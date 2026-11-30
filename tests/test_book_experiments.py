@@ -1,0 +1,153 @@
+"""Tests for Level 4 book-to-experiment bridge (sim.books, sim.dialogue, sim.learning)."""
+import json
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import numpy as np
+
+from sim import books, dialogue, engine, items as it, language, worldmodel as wm
+from sim.bots import Bot
+from sim.learning import LearningBrain
+from sim.world import LAKE, OCEAN, World
+
+
+def _teach(w, adam, *words):
+    rec = w.teacher.setdefault(str(adam.id), {})
+    for word in words:
+        rec[word] = {"learned": True, "right": 3, "tries": 3}
+
+
+def _seed_world():
+    w = World(11, 7, 7)
+    adam = Bot(w.new_id(), "Adam", 3, 3, is_main=True, brain_kind="learning")
+    adam.brain = LearningBrain()
+    w.bots.append(adam)
+    w.ground[w.idx(4, 3)] = LAKE
+    w.ground[w.idx(2, 3)] = OCEAN
+    return w, adam
+
+
+def _english_for(*extra):
+    vocab_words = (
+        set(language.vocab()["things"].values())
+        | set(language.vocab()["actions"].values())
+        | set(language.vocab().get("properties", {}).values())
+        | set(extra)
+    )
+    words = ["<unk>", "<s>"] + sorted(vocab_words)
+    return SimpleNamespace(
+        index={w: i for i, w in enumerate(words)},
+        E=np.random.default_rng(3).normal(size=(len(words), 64)),
+        knows=lambda w: w in words[2:],
+    )
+
+
+class BookExperimentBridgeTests(unittest.TestCase):
+    def test_flag_off_preserves_exact_baseline(self):
+        w1 = engine.new_world(19, size=24, brain="learning")
+        w2 = engine.new_world(19, size=24, brain="learning")
+        for _ in range(40):
+            engine.step(w1)
+            engine.step(w2)
+        self.assertEqual(json.dumps(w1.to_dict(), sort_keys=True), json.dumps(w2.to_dict(), sort_keys=True))
+        self.assertEqual(w1.bots[0].brain.hypotheses, [])
+
+    def test_requires_level4_and_known_words(self):
+        w, adam = _seed_world()
+        _teach(w, adam, "water", "sea")
+        adam.brain.reading["level"] = 3
+        with patch.object(books, "BOOK_EXPERIMENTS", True):
+            self.assertEqual(
+                books.ingest_source(w, "Eating water quenches thirst.", source="candle"),
+                [],
+            )
+            adam.brain.reading["level"] = 4
+            # Unknown world noun "mithril" still rejected
+            self.assertEqual(
+                books.ingest_source(w, "Eating mithril quenches thirst.", source="candle"),
+                [],
+            )
+            # Known world claim with missing dictionary trials becomes pending hypothesis
+            added = books.ingest_source(w, "Eating water quenches thirst.", source="candle")
+            self.assertEqual(len(added), 1)
+            self.assertEqual(added[0]["target"], "water")
+            self.assertEqual(added[0]["action"], "eat")
+            self.assertEqual(added[0]["status"], "pending")
+
+    def test_english_filler_allows_readable_prose_without_admitting_unseen_nouns(self):
+        w, adam = _seed_world()
+        _teach(w, adam, "water")
+        adam.brain.reading["level"] = 4
+        w.english = _english_for("pouring", "crystal", "glass")
+        with patch.object(books, "BOOK_EXPERIMENTS", True):
+            # Literary filler ('crystal', 'glass') known via English does not block 'water',
+            # while unknown 'mithril' is still blocked!
+            ok = books.ingest_source(w, "Drinking water from a crystal glass quenches thirst.", source="prose")
+            bad = books.ingest_source(w, "Eating mithril from a crystal glass quenches thirst.", source="prose")
+            self.assertEqual(len(ok), 1)
+            self.assertEqual(len(bad), 0)
+
+    def test_curiosity_drives_own_hands_verification_including_false_claim(self):
+        w, adam = _seed_world()
+        _teach(w, adam, "water", "sea")
+        adam.brain.reading["level"] = 4
+        # Teach WordMemory prototypes so Adam recognizes LAKE ("water") and SEA ("sea") himself
+        from sim.bots import _thing_features
+        from sim.learning import _thing_desc
+        adam.brain.words.hear("water", "water", _thing_desc("water", _thing_features(w, "water", w.idx(4, 3), LAKE)), 0)
+        adam.brain.words.hear("sea", "water", _thing_desc("water", _thing_features(w, "water", w.idx(2, 3), OCEAN)), 0)
+        # Keep survival needs high so curiosity pulls clearly toward testing
+        adam.hunger = 0.8
+        adam.thirst = 0.8
+        adam.warmth = 0.8
+
+        # Feed a FALSE claim from an untrusted text: "Eating sea quenches thirst."
+        with patch.object(books, "BOOK_EXPERIMENTS", True):
+            added = books.ingest_source(w, "Eating sea quenches thirst.", source="MythBook")
+            self.assertEqual(len(added), 1)
+            for _ in range(35):
+                engine.step(w)
+                if adam.brain.hypotheses[0]["status"] != "pending":
+                    break
+
+        hyp = adam.brain.hypotheses[0]
+        # Adam tested sea with his own mouth/hands and proved the false book claim CONTRADICTED!
+        self.assertGreaterEqual(hyp["tried"], 3)
+        self.assertEqual(hyp["status"], "contradicted")
+        self.assertEqual(
+            dialogue.verify_claim(w, "Eating sea quenches thirst")["verdict"],
+            "contradicted",
+        )
+
+    def test_hypotheses_roundtrip_and_legacy_save_compat(self):
+        b = LearningBrain()
+        b.add_hypothesis({"target": "grass", "tool": "stone", "action": "hit", "claim": "stone hit grass fire", "outcomes": [["fire", True]], "tried": 1, "status": "pending"})
+        saved = b.to_dict()
+        restored = LearningBrain.from_dict(json.loads(json.dumps(saved)))
+        self.assertEqual(len(restored.hypotheses), 1)
+        self.assertEqual(restored.hypotheses[0]["target"], "grass")
+
+        # Legacy dict without hypotheses key loads cleanly
+        legacy = dict(saved)
+        legacy.pop("hypotheses")
+        old = LearningBrain.from_dict(legacy)
+        self.assertEqual(old.hypotheses, [])
+
+    def test_books_read_extracts_level4_page_hypotheses(self):
+        w, adam = _seed_world()
+        _teach(w, adam, "stone", "grass", "stick", "fire")
+        adam.brain.reading["level"] = 4
+        w.books["candle"] = {"found": True, "spots": [], "lost": False, "placed_tick": 0, "pages_seen": 0}
+        adam.hands[0] = books._make(w, "candle")
+        w.tick = books.TICKS_PER_PAGE  # trigger books.read on this tick
+        with patch.object(books, "BOOK_EXPERIMENTS", True):
+            books.read(w, adam)
+        # First page of candle is 'spark_on_dry_grass' -> stone hit grass fire
+        self.assertTrue(len(adam.brain.hypotheses) >= 1)
+        self.assertEqual(adam.brain.hypotheses[0]["source"], "candle")
+        self.assertEqual(adam.brain.hypotheses[0]["status"], "pending")
+
+
+if __name__ == "__main__":
+    unittest.main()

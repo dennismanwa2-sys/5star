@@ -290,6 +290,7 @@ class LearningBrain(Brain):
         self.fire_looks = []                       # looks of things that made sparks/fire
         self.stone_spots = []                      # where such things lay
         self.feed_looks = []                       # looks of things that kept a fire going
+        self.hypotheses = []                       # Level 4 book claims queued to test hands-on
         self.word_news = []                        # (kind, text) for the history log
         self.visits = {}                           # how often it has been in each area
         self.steps = 0
@@ -315,7 +316,7 @@ class LearningBrain(Brain):
                 "word_recalled": getattr(self, "word_recalled", {}),
                 "event_seen": getattr(self, "event_seen", None),
                 "fire_looks": self.fire_looks, "stone_spots": self.stone_spots,
-                "feed_looks": self.feed_looks,
+                "feed_looks": self.feed_looks, "hypotheses": self.hypotheses,
                 "steps": self.steps, "pending": self.pending, "last": self.last,
                 "trace": [{str(k): v for k, v in t.items()} for t in self.trace]}
 
@@ -356,6 +357,7 @@ class LearningBrain(Brain):
             b.fire_looks = d.get("fire_looks", [])
             b.stone_spots = d.get("stone_spots", [])
             b.feed_looks = d.get("feed_looks", [])
+            b.hypotheses = [dict(h) for h in d.get("hypotheses", [])]
             for wk in b.w:                         # saves from before new blocks existed
                 wk.extend([0.0] * (N_WEIGHTS - len(wk)))
             b.visits = d.get("visits", {})
@@ -644,6 +646,7 @@ class LearningBrain(Brain):
             self._feed_pull(obs, cands, totals)
         if WORD_REASONS:
             self._word_pull(obs, pulls)
+        self._hypothesis_pull(obs, cands, totals, pulls)
         for u, (dx, dy) in pulls:
             for i, c in enumerate(cands):
                 if c[0][0] != "move":
@@ -909,6 +912,7 @@ class LearningBrain(Brain):
             self.event_seen = [self.steps, look]          # what just happened, for a few ticks
         new_words = self._words(action, target, obs)
         self._write_dictionary(act_name(action), target, tool)
+        self._update_hypotheses(act_name(action), target, tool)
         progress = self._check_skill()
         self._track_skill()
         self._bigger_skill()
@@ -1189,6 +1193,90 @@ class LearningBrain(Brain):
         if self.dictionary.note(got[0], act, self.last_y, self.steps, tool_word=tool_word):
             self.word_news.append(("dictionary", f"wrote under '{got[0]}' for the first time: "
                                                  f"what happens when he does '{act}' to it"))
+
+    # ---------- Level 4 book hypotheses ----------
+    def _recall_word(self, kind, features):
+        if features is None:
+            return None
+        k = "item" if kind == "hand" else kind
+        got = self.words.recall(k, _thing_desc(kind, features), self.steps)
+        return got[0] if got and got[1] >= 0.25 else None
+
+    def add_hypothesis(self, hyp):
+        """Queue an untested readable claim for hands-on testing (returns True if newly added)."""
+        if not hyp or not hyp.get("target") or not hyp.get("action"):
+            return False
+        key = (hyp.get("target"), hyp.get("tool"), hyp.get("action"), hyp.get("condition"))
+        for existing in self.hypotheses:
+            if (existing.get("target"), existing.get("tool"), existing.get("action"), existing.get("condition")) == key:
+                return False
+        pending = [h for h in self.hypotheses if h.get("status") == "pending"]
+        if len(pending) >= 12:
+            return False
+        self.hypotheses.append(dict(hyp))
+        del self.hypotheses[:-24]
+        return True
+
+    def _hypothesis_pull(self, obs, cands, totals, pulls):
+        """Gentle curiosity toward running untested Level 4 book experiments himself."""
+        from . import books
+        if not books.BOOK_EXPERIMENTS:
+            return
+        pending = [h for h in getattr(self, "hypotheses", ()) if h.get("status") == "pending"]
+        if not pending:
+            return
+        # Urgent survival needs (hunger/thirst/cold) always outrank book curiosity.
+        calm = 1.0 if min(obs["needs"][:3]) > 0.35 else 0.25
+        held_words = {self._recall_word("item", h) for h in obs["hands"] if h is not None} - {None}
+        px, py = obs["pos"]
+        matched_reach = False
+        need_tools = set()
+
+        for i, c in enumerate(cands):
+            act = act_name(c[0])
+            tgt_word = self._recall_word(c[3][0], c[3][1]) if c[3] else None
+            tool_word = self._recall_word("item", c[4]) if c[4] is not None else None
+            for h in pending:
+                if act == h["action"] and tgt_word == h["target"] and (not h.get("tool") or tool_word == h["tool"]):
+                    totals[i] += INSTINCT * 0.75 * calm
+                    matched_reach = True
+                elif act == "grab" and tgt_word and tgt_word == h.get("tool") and tgt_word not in held_words:
+                    totals[i] += INSTINCT * 0.65 * calm
+                    matched_reach = True
+        for h in pending:
+            if h.get("tool") and h["tool"] not in held_words:
+                need_tools.add(h["tool"])
+        if not matched_reach:
+            for word in ({h["target"] for h in pending} | need_tools):
+                spots = self.dictionary.entries.get(word, {}).get("where") or []
+                if spots:
+                    x, y = min(spots, key=lambda p: max(abs(p[0] - px), abs(p[1] - py)))
+                    pulls.append((0.45 * calm, (x - px, y - py)))
+
+    def _update_hypotheses(self, act, target, tool):
+        pending = [h for h in getattr(self, "hypotheses", ()) if h.get("status") == "pending"]
+        if not pending or target is None:
+            return
+        tgt_word = self._recall_word(target[0], target[1])
+        if not tgt_word:
+            return
+        tool_word = self._recall_word("item", tool) if tool is not None else None
+        from . import dialogue
+        for h in pending:
+            if h["action"] != act or h["target"] != tgt_word:
+                continue
+            if h.get("tool") and tool_word != h["tool"]:
+                continue
+            h["tried"] = h.get("tried", 0) + 1
+            verdict, times = dialogue.dictionary_verdict(
+                self, h["target"], h["action"], h.get("tool"), h.get("outcomes", []),
+            )
+            if verdict is not None:
+                h["status"] = verdict
+                self.word_news.append((
+                    "hypothesis",
+                    f"tested '{h['claim']}' ({h.get('source', 'book')}): {verdict} ({times} tries)",
+                ))
 
     def see_page(self, before, action, y, page=None, source='a book picture'):
         """Looking at a book page: a picture (like watching someone else do an

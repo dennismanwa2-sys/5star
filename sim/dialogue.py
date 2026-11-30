@@ -182,6 +182,8 @@ def parse_utterance(text):
                 prep_target_idx = occ_pos
         elif tok in event_map:
             matched = True
+            if tok == "full" and not any(w in tokens for w in ("eat", "eats", "eating", "food", "fruit", "hunger", "hungry")):
+                continue
             out_name, positive = event_map[tok]
             if out_name in wm.OUTCOMES[wm.BINARY:] and clause_worse:
                 positive = False
@@ -240,10 +242,14 @@ def parse_utterance(text):
     }
 
 
-def _unknown_words(brain, parsed, world):
+def _unknown_words(brain, parsed, world, allow_english_filler=False, english=None):
     words = getattr(brain, "words", None)
     teacher = world.teacher.get(str(next(b.id for b in world.bots if b.is_main)), {})
-    unlearned = list(parsed.get("unrecognized", []))
+    unlearned = []
+    for u in parsed.get("unrecognized", []):
+        if allow_english_filler and english is not None and english.knows(u):
+            continue
+        unlearned.append(u)
     for w in parsed["things"] + ([parsed["condition"]] if parsed["condition"] else []):
         known_in_world = bool(teacher.get(w, {}).get("learned"))
         known_in_mem = bool(words and words.knows(w))
@@ -356,7 +362,7 @@ def _grounding_evidence(brain, english, parsed):
     return {name: round(float(pred[i]), 3) for i, name in enumerate(wm.OUTCOMES)}
 
 
-def verify_claim(world, claim, source=None, require_known_words=False):
+def verify_claim(world, claim, source=None, require_known_words=False, allow_english_filler=False):
     """Compare a plain-English science claim against Adam's learned observations."""
     bot, brain, english = _brain_context(world)
     if bot is None or brain is None:
@@ -364,7 +370,7 @@ def verify_claim(world, claim, source=None, require_known_words=False):
                 "evidence": {}, "reply": "No learning brain is present here yet."}
 
     parsed = parse_utterance(claim)
-    unknown = _unknown_words(brain, parsed, world) if require_known_words else []
+    unknown = _unknown_words(brain, parsed, world, allow_english_filler=allow_english_filler, english=english) if require_known_words else []
     if unknown:
         return {
             "claim": claim, "source": source, "parsed": parsed, "unknown_words": unknown,
@@ -534,7 +540,7 @@ def reply(world, text, source=None, require_known_words=False):
 _SENTENCE_SPLIT = re.compile(r"[.!?\n;]+")
 
 
-def check_source_text(world, text, source=None, require_known_words=False):
+def check_source_text(world, text, source=None, require_known_words=False, allow_english_filler=False):
     """Extract factual outcome claims from an offline passage and check each against Adam's state."""
     chunks = [c.strip() for c in _SENTENCE_SPLIT.split(text or "") if c.strip()]
     results = []
@@ -546,7 +552,8 @@ def check_source_text(world, text, source=None, require_known_words=False):
         )
         if not has_claim:
             continue
-        res = verify_claim(world, sent, source=source, require_known_words=require_known_words)
+        res = verify_claim(world, sent, source=source, require_known_words=require_known_words,
+                           allow_english_filler=allow_english_filler)
         counts[res["verdict"]] += 1
         results.append(res)
     tag = f"[Source: {source}] " if source else ""
@@ -563,3 +570,67 @@ def check_source_text(world, text, source=None, require_known_words=False):
         "results": results,
         "summary": summary,
     }
+
+
+TEST_ACTIONS = ("hit", "eat", "put", "combine")
+
+
+def dictionary_verdict(brain, target, action, tool, outcome_specs):
+    """Evaluate a claim strictly from Adam's own dictionary observations (>= 3 direct trials)."""
+    ev = _dictionary_evidence(brain, {"target": target, "action": action, "tool": tool})
+    if not ev or ev["times"] < 3 or not outcome_specs:
+        return None, (ev["times"] if ev else 0)
+    vals = []
+    for name, want_pos in outcome_specs:
+        s = _outcome_score(name, want_pos, ev["record"])
+        if s is not None:
+            vals.append(s)
+    if not vals:
+        return None, ev["times"]
+    mean_s = sum(vals) / len(vals)
+    if any(s > 0.2 for s in vals) and any(s < -0.2 for s in vals) and abs(mean_s) < 0.25:
+        return "mixed", ev["times"]
+    if mean_s >= 0.2:
+        return "supported", ev["times"]
+    if mean_s <= -0.2:
+        return "contradicted", ev["times"]
+    return "mixed", ev["times"]
+
+
+def extract_experiment_claims(world, text, source=None, require_known_words=True, allow_english_filler=True):
+    """Return untested hands-on experiment hypotheses from a readable source passage."""
+    _, brain, _ = _brain_context(world)
+    if brain is None:
+        return []
+    rep = check_source_text(world, text, source=source, require_known_words=require_known_words,
+                            allow_english_filler=allow_english_filler)
+    hyps = []
+    seen = set()
+    for res in rep["results"]:
+        p = res.get("parsed", {})
+        if res.get("unknown_words"):
+            continue
+        act = p.get("action")
+        tgt = p.get("target")
+        tool = p.get("tool")
+        if act not in TEST_ACTIONS or not tgt or not p.get("outcome_specs"):
+            continue
+        verdict, _ = dictionary_verdict(brain, tgt, act, tool, p["outcome_specs"])
+        if verdict is not None:
+            continue  # Adam already verified this with his own hands in dictionary
+        key = (tgt, tool, act, p.get("condition"))
+        if key in seen:
+            continue
+        seen.add(key)
+        hyps.append({
+            "target": tgt,
+            "tool": tool,
+            "action": act,
+            "condition": p.get("condition"),
+            "claim": res["claim"],
+            "source": source or "book",
+            "outcomes": [list(pair) for pair in p["outcome_specs"]],
+            "tried": 0,
+            "status": "pending",
+        })
+    return hyps

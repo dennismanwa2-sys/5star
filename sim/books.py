@@ -46,6 +46,7 @@ BOOKS = {
 START_DAY = 3
 MOVE_AFTER_DAYS = 3
 TICKS_PER_PAGE = 4
+BOOK_EXPERIMENTS = False    # when True at Level 4, untested readable book claims become curiosity hypotheses
 
 
 def text_path(key):
@@ -139,23 +140,72 @@ def update(world):
 
 
 _TEXT = {}
+_SENTS = {}
+
+
+def _clean_body(key):
+    path = text_path(key)
+    if not os.path.exists(path):
+        return ""
+    with open(path, encoding="utf-8", errors="replace") as f:
+        text = f.read()
+    start = text.find("*** START")
+    end = text.find("*** END")
+    if start >= 0:
+        text = text[text.find("\n", start) + 1:end if end > start else None]
+    return text
 
 
 def book_words(key):
     """The real book's words (Project Gutenberg text), without the licence parts."""
     if key not in _TEXT:
-        path = text_path(key)
-        words = []
-        if os.path.exists(path):
-            with open(path, encoding="utf-8", errors="replace") as f:
-                text = f.read()
-            start = text.find("*** START")
-            end = text.find("*** END")
-            if start >= 0:
-                text = text[text.find("\n", start) + 1:end if end > start else None]
-            words = re.findall(r"[a-z]+", text.lower())
-        _TEXT[key] = words
+        body = _clean_body(key)
+        _TEXT[key] = re.findall(r"[a-z]+", body.lower()) if body else []
     return _TEXT[key]
+
+
+def book_sentences_at(key, prev_pos, count=10):
+    """Sentences from books/<key>.txt whose end word falls inside [prev_pos, prev_pos + count)."""
+    if key not in _SENTS:
+        body = _clean_body(key)
+        spans = []
+        idx = 0
+        for raw in re.split(r"[.!?;\n]+", body):
+            sent = raw.strip()
+            n_words = len(re.findall(r"[a-z]+", sent.lower()))
+            if n_words:
+                spans.append((idx, idx + n_words, sent))
+                idx += n_words
+        _SENTS[key] = (idx, spans)
+    total, spans = _SENTS[key]
+    if not total or count <= 0:
+        return []
+    end_pos = prev_pos + count
+    out = [sent for _, e, sent in spans if prev_pos < e <= end_pos]
+    if end_pos > total:
+        rem = end_pos - total
+        out.extend(sent for _, e, sent in spans if 0 < e <= rem)
+    return out
+
+
+def ingest_source(world, text, source="source"):
+    """Extract readable untested hypotheses from offline text for a Level 4+ Adam."""
+    if not BOOK_EXPERIMENTS or not text:
+        return []
+    bot = next((b for b in world.bots if b.is_main), None)
+    if bot is None or bot.brain is None or not hasattr(bot.brain, "add_hypothesis"):
+        return []
+    if getattr(bot.brain, "reading", {}).get("level", 0) < 4:
+        return []
+    from . import dialogue
+    hyps = dialogue.extract_experiment_claims(world, text, source=source, require_known_words=True)
+    added = []
+    for h in hyps:
+        if bot.brain.add_hypothesis(h):
+            added.append(h)
+            world.log(f"{bot.name} read an untested idea in {source}: '{h['claim']}'.",
+                      who=bot.id, kind="book")
+    return added
 
 
 def sentence(page):
@@ -216,9 +266,16 @@ def read(world, bot):
         state = world.books[key]
         pages = BOOKS[key]["pages"]
         n = state.get("pages_seen", 0)
+        prev_pos = state.get("text_pos", 0)
         page, shown = make_page(world, key, bot, n)
         bot.brain.see_page(page["before"], page["action"], page["y"], shown)
         state["pages_seen"] = n + 1
+        if BOOK_EXPERIMENTS and getattr(bot.brain, "reading", {}).get("level", 0) >= 4:
+            for sent in book_sentences_at(key, prev_pos, 10):
+                ingest_source(world, sent, source=key)
+            page_sent = " ".join(sentence(page))
+            if page_sent:
+                ingest_source(world, page_sent, source=key)
         if n == 0:
             world.log(f"{bot.name} looked at the pictures in '{BOOKS[key]['title']}' "
                       f"for the first time.", who=bot.id, kind="book")
