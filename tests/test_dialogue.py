@@ -88,6 +88,15 @@ class ParseUtteranceTests(unittest.TestCase):
         self.assertIsNone(p7["condition"])
         self.assertEqual(p7["outcome_specs"], [("fire", True)])
 
+        p8 = dialogue.parse_utterance("hitting grass with stone makes fire, not fire")
+        self.assertEqual(p8["outcome_specs"], [("fire", True), ("fire", False)])
+        self.assertFalse(p8["negated"])
+
+        for punct in (".", "!", "?"):
+            p9 = dialogue.parse_utterance(f"won't make fire{punct} hitting stone makes sparks")
+            self.assertEqual(p9["outcome_specs"], [("fire", False), ("flash", True)])
+            self.assertFalse(p9["negated"])
+
     def test_parses_same_thing_as_tool_and_target(self):
         p = dialogue.parse_utterance("hitting stone with stone makes sparks")
         self.assertEqual(p["intent"], "claim")
@@ -242,6 +251,8 @@ class VerifyClaimTests(unittest.TestCase):
         self.assertEqual(scoped["verdict"], "supported")
         contr = dialogue.verify_claim(w, "hitting grass with stone doesn't make fire")
         self.assertEqual(contr["verdict"], "contradicted")
+        self.assertEqual(dialogue.verify_claim(w, "hitting grass with stone makes fire, not fire")["verdict"], "mixed")
+        self.assertEqual(dialogue.verify_claim(w, "won't make sparks. hitting grass with stone makes fire")["verdict"], "supported")
 
     def test_reply_where_about_and_read_only_invariant(self):
         w, adam = _world_with_brain()

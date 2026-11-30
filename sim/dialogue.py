@@ -13,7 +13,7 @@ from . import language
 from . import worldmodel as wm
 from .world import TICKS_PER_DAY
 
-_TOKEN_RE = re.compile(r"[a-z]+|[,;:\n]")
+_TOKEN_RE = re.compile(r"[a-z]+|[.,;!?\n:]")
 
 _ACTION_ALIASES = {
     "hit": "hit", "hits": "hit", "hitting": "hit", "strike": "hit", "striking": "hit",
@@ -46,7 +46,7 @@ _NEGATIONS = frozenset((
     "wont", "doesnt", "dont", "cant", "isnt", "arent", "wasnt", "werent",
     "didnt", "couldnt", "wouldnt", "shouldnt", "hasnt", "havent", "aint",
 ))
-_CLAUSE_BREAKS = frozenset((",", ";", ":", "\n", "but", "while", "whereas"))
+_CLAUSE_BREAKS = frozenset((".", ",", ";", ":", "!", "?", "\n", "but", "while", "whereas"))
 _WORSE_MARKERS = frozenset(("worse", "bad", "hungrier", "thirstier", "colder"))
 _GRAMMAR_WORDS = frozenset((
     "a", "an", "the", "is", "are", "was", "were", "be", "been", "being",
@@ -124,6 +124,15 @@ def parse_utterance(text):
     negated_flags = []
     skip_cond_idx = None
 
+    def _record_outcome(out_name, positive):
+        pair = (out_name, positive)
+        eff = (not positive) if clause_neg else positive
+        if pair not in outcomes:
+            outcomes.append(pair)
+        if (out_name, eff) not in outcome_specs:
+            outcome_specs.append((out_name, eff))
+            negated_flags.append(clause_neg)
+
     # Track preposition hints ('with X' / 'using X' -> tool; 'into/onto/to/on X' -> target).
     prep_tool_idx = None
     prep_target_idx = None
@@ -132,6 +141,7 @@ def parse_utterance(text):
         if tok in _CLAUSE_BREAKS:
             clause_neg = False
             clause_worse = False
+            skip_cond_idx = None
             if not tok.isalpha():
                 continue
         word_idx += 1
@@ -160,11 +170,7 @@ def parse_utterance(text):
             matched = True
             # 'fire' can name both target fire and the fire outcome; treat leading/object fire contextually.
             if tok == "fire" and idx > 0 and tokens[idx - 1] in ("make", "makes", "start", "starts", "create", "causes", "a", "no", "not"):
-                eff = not clause_neg
-                if ("fire", True) not in outcomes:
-                    outcomes.append(("fire", True))
-                    outcome_specs.append(("fire", eff))
-                    negated_flags.append(clause_neg)
+                _record_outcome("fire", True)
                 continue
             occ_pos = len(thing_occ)
             thing_occ.append((idx, tok))
@@ -179,12 +185,7 @@ def parse_utterance(text):
             out_name, positive = event_map[tok]
             if out_name in wm.OUTCOMES[wm.BINARY:] and clause_worse:
                 positive = False
-            pair = (out_name, positive)
-            eff = (not positive) if clause_neg else positive
-            if pair not in outcomes:
-                outcomes.append(pair)
-                outcome_specs.append((out_name, eff))
-                negated_flags.append(clause_neg)
+            _record_outcome(out_name, positive)
         if not matched and tok not in _WORSE_MARKERS and tok not in _GRAMMAR_WORDS and tok not in unrecognized:
             unrecognized.append(tok)
         if tok in _WORSE_MARKERS:
