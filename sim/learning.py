@@ -908,7 +908,7 @@ class LearningBrain(Brain):
         if any(v > 0.5 for v in look):
             self.event_seen = [self.steps, look]          # what just happened, for a few ticks
         new_words = self._words(action, target, obs)
-        self._write_dictionary(act_name(action), target)
+        self._write_dictionary(act_name(action), target, tool)
         progress = self._check_skill()
         self._track_skill()
         self._bigger_skill()
@@ -1168,7 +1168,7 @@ class LearningBrain(Brain):
                                                  f"mind: '{word}'"))
         return new
 
-    def _write_dictionary(self, act, target):
+    def _write_dictionary(self, act, target, tool=None):
         """What he just did to a thing goes under the name HE gives it (his own guess)."""
         if not dictionary.DICTIONARY or target is None or act in ("say", "ask", "move", "rest"):
             return
@@ -1178,7 +1178,15 @@ class LearningBrain(Brain):
         got = self.words.recall(kind, _thing_desc(target[0], target[1]), self.steps)
         if not got or got[1] < 0.2:
             return
-        if self.dictionary.note(got[0], act, self.last_y, self.steps):
+        tool_word = None
+        if act in ("hit", "combine", "put"):
+            if tool is None:
+                tool_word = "bare hand"
+            else:
+                tgot = self.words.recall("item", _thing_desc("item", tool), self.steps)
+                if tgot and tgot[1] >= 0.2:
+                    tool_word = tgot[0]
+        if self.dictionary.note(got[0], act, self.last_y, self.steps, tool_word=tool_word):
             self.word_news.append(("dictionary", f"wrote under '{got[0]}' for the first time: "
                                                  f"what happens when he does '{act}' to it"))
 

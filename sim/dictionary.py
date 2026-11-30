@@ -25,6 +25,19 @@ EVENTS = ("flash", "fire", "sharper", "lit", "sick", "changed")
 NEEDS = ("hunger", "thirst", "warmth", "energy", "health")
 
 
+def _tally_outcome(d, y):
+    d["times"] += 1
+    for name in EVENTS:
+        if y[wm.OUTCOMES.index(name)] > 0.5:
+            d[name] = d.get(name, 0) + 1
+    for name in NEEDS:
+        v = y[wm.OUTCOMES.index(name)]
+        if v > 0.2:
+            d[name + " better"] = d.get(name + " better", 0) + 1
+        elif v < -0.2:
+            d[name + " worse"] = d.get(name + " worse", 0) + 1
+
+
 class Dictionary:
     def __init__(self):
         self.entries = {}         # word -> {"seen", "first", "last_lookup", "did": {act: {...}}}
@@ -68,20 +81,14 @@ class Dictionary:
             return 0
         return sum(d.get(need + " better", 0) for d in e["did"].values())
 
-    def note(self, word, act, y, now):
+    def note(self, word, act, y, now, tool_word=None):
         """What happened when he did `act` to a thing he calls `word`."""
         e = self._entry(word, now)
         d = e["did"].setdefault(act, {"times": 0})
-        d["times"] += 1
-        for name in EVENTS:
-            if y[wm.OUTCOMES.index(name)] > 0.5:
-                d[name] = d.get(name, 0) + 1
-        for name in NEEDS:
-            v = y[wm.OUTCOMES.index(name)]
-            if v > 0.2:
-                d[name + " better"] = d.get(name + " better", 0) + 1
-            elif v < -0.2:
-                d[name + " worse"] = d.get(name + " worse", 0) + 1
+        _tally_outcome(d, y)
+        if tool_word is not None:
+            w = e.setdefault("with", {}).setdefault(f"{act} with {tool_word}", {"times": 0})
+            _tally_outcome(w, y)
         return d["times"] == 1
 
 

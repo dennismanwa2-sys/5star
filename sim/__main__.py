@@ -18,6 +18,7 @@
 """
 import argparse
 import datetime
+import json
 import os
 import random
 import sys
@@ -359,6 +360,43 @@ def cmd_ready(args):
     return 0
 
 
+def cmd_ask(args):
+    from . import dialogue
+    world = engine.load(args.save)
+    res = dialogue.reply(world, " ".join(args.text), require_known_words=args.strict)
+    print(res["reply"])
+    return 0
+
+
+def cmd_verify_claim(args):
+    from . import dialogue
+    world = engine.load(args.save)
+    res = dialogue.verify_claim(world, " ".join(args.text), source=args.source,
+                                require_known_words=args.strict)
+    print(f"[{res['verdict']}] {res['reply']}")
+    return 0
+
+
+def cmd_check_source(args):
+    from . import dialogue
+    world = engine.load(args.save)
+    if args.file:
+        with open(args.file, encoding="utf-8", errors="ignore") as f:
+            text = f.read()
+        source = args.source or os.path.basename(args.file)
+    else:
+        text = " ".join(args.text)
+        source = args.source
+    rep = dialogue.check_source_text(world, text, source=source, require_known_words=args.strict)
+    if args.json:
+        print(json.dumps(rep, indent=2))
+    else:
+        print(rep["summary"])
+        for r in rep["results"]:
+            print(f"  [{r['verdict']}] {r['claim']} -> {r['reply']}")
+    return 0
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="python -m sim")
     p.add_argument("--save", default=SAVE)
@@ -402,11 +440,25 @@ def main(argv=None):
     li.add_argument("--name", default="Eve")
     ai = sub.add_parser("add-ai")
     ai.add_argument("--name", default="Nova")
+    ask = sub.add_parser("ask")
+    ask.add_argument("--strict", action="store_true", help="require learned words in Adam's vocabulary")
+    ask.add_argument("text", nargs="+")
+    vc = sub.add_parser("verify-claim")
+    vc.add_argument("--source", default=None)
+    vc.add_argument("--strict", action="store_true")
+    vc.add_argument("text", nargs="+")
+    cs = sub.add_parser("check-source")
+    cs.add_argument("--source", default=None)
+    cs.add_argument("--file", default=None, help="offline text file of source claims")
+    cs.add_argument("--strict", action="store_true")
+    cs.add_argument("--json", action="store_true")
+    cs.add_argument("text", nargs="*")
     args = p.parse_args(argv)
     return {"new": cmd_new, "run": cmd_run, "story": cmd_story, "book": cmd_book,
             "exams": cmd_exams, "fetch-books": cmd_fetch_books, "add-ai": cmd_add_ai,
             "words": cmd_words, "dictionary": cmd_dictionary, "english": cmd_english,
             "grounding": cmd_grounding, "add-listener": cmd_add_listener, "ready": cmd_ready,
+            "ask": cmd_ask, "verify-claim": cmd_verify_claim, "check-source": cmd_check_source,
             "move-brain": cmd_move_brain, "grow-brain": cmd_grow_brain}[args.cmd](args)
 
 
