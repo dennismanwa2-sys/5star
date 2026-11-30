@@ -13,6 +13,7 @@ their colour), how wet the ground looks. What he knows besides: how many days pa
 how warm it felt then and how warm it feels now. No calendar, no names.
 """
 import math
+import copy
 
 import numpy as np
 
@@ -27,6 +28,10 @@ LOOK = OLD_LOOK + WATER_LOOK
 WATER_CUES = False  # experimental: water-specific gains, broader regressions (HISTORY 85)
 CHANGES = ("plant", "size", "growth", "green", "fruit", "things", "count", "wet", "snow", "ice")
 N_IN = 1 + len(LOOK) + 3
+CONDITIONAL_CONTEXT = False  # experimental; known lab programs, never inferred future weather
+BASE_INPUT_LAYOUT = ('bias',) + LOOK + ('wait', 'warm_then', 'warm_now')
+CONTEXT_INPUT_LAYOUT = BASE_INPUT_LAYOUT[:-3] + ('condition_known', 'moisture_program') + BASE_INPUT_LAYOUT[-3:]
+PROGRAMS = {'kept_dry': -1., 'uncontrolled': 0., 'kept_wet': 1.}
 
 
 def _cue_mask(x):
@@ -71,8 +76,11 @@ def warmth_of(temp):
     return max(0.0, min(1.0, (temp + 10.0) / 40.0))
 
 
-def inputs(look, days, warm_then, warm_now):
-    return [1.0] + list(look) + [days / (days + 5.0), warm_then, warm_now]
+def inputs(look, days, warm_then, warm_now, program=None):
+    if program is not None and program not in PROGRAMS:
+        raise ValueError('Unknown experimental moisture program')
+    context = ([0., 0.] if program is None else [1., PROGRAMS[program]]) if CONDITIONAL_CONTEXT else []
+    return [1.0] + list(look) + context + [days / (days + 5.0), warm_then, warm_now]
 
 
 # Its own small neural network (Nov 23): his simple guess + a network's correction, like
@@ -103,19 +111,50 @@ class SlowModel:
         self.W2 = np.zeros((HIDDEN, len(CHANGES)))
         self.memory = []         # recent [x, real] to go over again
         self.learned = 0         # how many things learned (picks what to go over, saved)
+        self.conditional = None
+        self.matched_shown = 0   # supplementary lab lessons, separate from general shown
+        self._conditional_seed = seed
+
+    @staticmethod
+    def _split(x):
+        x = list(x)
+        program = None
+        if len(x) == N_IN + 2:
+            known, code = x[N_IN - 3:N_IN - 1]
+            if (known not in (0., 1.) or code not in PROGRAMS.values()
+                    or (known == 0. and code != 0.)):
+                raise ValueError('Invalid conditional program envelope')
+            program = code if known == 1. else None
+            x = x[:N_IN - 3] + x[-3:]
+        if len(x) != N_IN:
+            raise ValueError('SlowModel input width does not match its base layout')
+        return _cue_mask(x), program
+
+    def _prepare(self, x):
+        return self._split(x)[0]
 
     def _linear(self, x):
         return [sum(a * b for a, b in zip(wk, x)) for wk in self.w]
 
-    def predict(self, x):
-        x = _cue_mask(x)
+    def _base_predict(self, x):
+        x = self._prepare(x)
         out = self._linear(x)
         if NEURAL:
             h = np.tanh(np.asarray(x) @ self.W1 + self.b1)
             out = [a + b for a, b in zip(out, (h @ self.W2).tolist())]
         return [max(0.0, min(1.0, v)) for v in out]
 
+    def predict(self, x):
+        base_x, program = self._split(x)
+        out = self._base_predict(base_x)
+        if CONDITIONAL_CONTEXT and program is not None and self.conditional is not None:
+            ctx_x = base_x[:-3] + [1., program] + base_x[-3:]
+            return self.conditional.predict(ctx_x, out)
+        return out
+
     def learn(self, x, real, counts=True):
+        x, program = self._split(x)
+        # Always exactly one unconditional update, with the original replay schedule.
         err = self._learn_one(x, real)
         if counts:
             self.err += 0.02 * (err - self.err)
@@ -126,11 +165,26 @@ class SlowModel:
                 self._learn_one(*self.memory[(self.learned * 7919 + r * 104729) % len(self.memory)])
         self.memory.append([list(x), list(real)])
         del self.memory[:-REPLAY_KEEP]
+        if program is not None:
+            ctx_x = x[:-3] + [1., program] + x[-3:]
+            self.learn_conditional(ctx_x, real)
         return err
 
+    def learn_conditional(self, x, real):
+        """A lab-only update: no base learning, replay, error, surprise or counters."""
+        base_x, program = self._split(x)
+        if not CONDITIONAL_CONTEXT or program is None:
+            return False
+        if self.conditional is None:
+            from .conditional import ResidualSpecialist
+            self.conditional = ResidualSpecialist(self._conditional_seed)
+        ctx_x = base_x[:-3] + [1., program] + base_x[-3:]
+        self.conditional.learn(ctx_x, real, self._base_predict)
+        return True
+
     def _learn_one(self, x, real):
-        x = _cue_mask(x)
-        guess = self.predict(x)
+        x = self._prepare(x)
+        guess = self._base_predict(x)
         lin = self._linear(x)
         norm = sum(v * v for v in x) or 1.0
         err = 0.0
@@ -177,16 +231,40 @@ class SlowModel:
         return surprise
 
     def to_dict(self):
-        return {"w": self.w, "spots": self.spots, "checks": self.checks, "err": self.err,
+        data = {"w": self.w, "spots": self.spots, "checks": self.checks, "err": self.err,
                 "shown": self.shown, "W1": self.W1.tolist(), "b1": self.b1.tolist(),
                 "extra_shown": self.extra_shown, "plant_shown": self.plant_shown,
                 "look_layout": list(LOOK),
+                "input_layout": list(BASE_INPUT_LAYOUT),
                 "W2": self.W2.tolist(), "memory": self.memory, "learned": self.learned}
+        if self.conditional is not None:
+            data['conditional'] = self.conditional.to_dict()
+        if self.matched_shown:
+            data['matched_shown'] = self.matched_shown
+        return data
 
     @classmethod
     def from_dict(cls, d):
+        d = copy.deepcopy(d)
+        width = len(d['w'][0]) if d and d.get('w') else N_IN
+        layout = tuple(d.get('input_layout', ())) if d else ()
+        if layout and layout not in (BASE_INPUT_LAYOUT, CONTEXT_INPUT_LAYOUT):
+            raise ValueError('Unsupported SlowModel input layout; refusing to guess a migration')
+        if layout == CONTEXT_INPUT_LAYOUT:
+            raise ValueError('Unsupported candidate-1 shared weights; load an untouched base save')
+        if width > N_IN or width < 4 or (layout and width != N_IN):
+            raise ValueError('Unsupported or unversioned wider SlowModel inputs')
+        if d and (any(len(row) != width for row in d.get('w', []))
+                  or any(len(x) > N_IN or len(x) < 4 for x, _ in d.get('memory', []))):
+            raise ValueError('Unsupported SlowModel weight/replay width')
+        if d and 'W1' in d and np.asarray(d['W1']).shape != (width, HIDDEN):
+            raise ValueError('Unsupported SlowModel network input width')
         m = cls()
         if d:
+            matched_shown = d.get('matched_shown', 0)
+            if type(matched_shown) is not int or matched_shown < 0:
+                raise ValueError('Malformed matched lesson counter')
+            m.matched_shown = matched_shown
             m.w = d.get("w", m.w)
             m.spots = d.get("spots", {})
             m.checks = d.get("checks", 0)
@@ -204,16 +282,18 @@ class SlowModel:
                 m.w = [wk[:old - 3] + [0.0] * (N_IN - old) + wk[old - 3:] for wk in m.w]
                 # Keep old comparisons. Missing cues remain zero (unobserved),
                 # never reconstructed from hidden world state or assigned labels.
-                m.memory = [[x[:-3] + [0.] * (N_IN - len(x)) + x[-3:], y]
-                            for x, y in m.memory if len(x) <= N_IN]
                 if m.W1.shape[0] == old:
                     m.W1 = np.vstack([m.W1[:old - 3], np.zeros((N_IN - old, HIDDEN)), m.W1[old - 3:]])
+            m.memory = [[x[:-3] + [0.] * (N_IN - len(x)) + x[-3:], y] for x, y in m.memory]
             m.spots = {k: [v[0] + [0.] * (len(LOOK) - len(v[0])), v[1], v[2]]
                        for k, v in m.spots.items() if len(v[0]) <= len(LOOK)}
             while len(m.w) < len(CHANGES):              # new things to guess
                 m.w.append([0.0] * N_IN)
             if m.W2.shape[1] < len(CHANGES):
                 m.W2 = np.hstack([m.W2, np.zeros((HIDDEN, len(CHANGES) - m.W2.shape[1]))])
+        if d and 'conditional' in d:
+            from .conditional import ResidualSpecialist
+            m.conditional = ResidualSpecialist.from_dict(d['conditional'])
         return m
 
 

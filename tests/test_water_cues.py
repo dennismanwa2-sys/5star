@@ -40,6 +40,7 @@ class WaterCueTests(unittest.TestCase):
         d['memory'] = [[cut(x), y] for x,y in d['memory']]
         d['spots']['2,3'][0] = d['spots']['2,3'][0][:-5]
         d.pop('look_layout')
+        d.pop('input_layout')
         before = copy.deepcopy(d)
         upgraded = sm.SlowModel.from_dict(d)
         for x,y in before['memory']:

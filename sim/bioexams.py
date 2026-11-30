@@ -28,6 +28,9 @@ SPRING, SUMMER, AUTUMN, WINTER = range(4)
 TIMELAPSE = True                    # the teacher's daily time-lapse picture
 TIMELAPSE_HOURS = (8, 14, 20)       # shown three times a day
 TIMELAPSE_CHOICES = 1               # scenes the teacher considers before picking one
+MATCHED_TIMELAPSE = False           # supplementary specialist-only labs; general lessons retained
+MATCHED_PROGRAMS = ('kept_dry', 'uncontrolled', 'kept_wet')
+MATCHED_WAITS = (4, 7, 11, 17, 23, 29, 37)  # held-out waits 13/27 stay out of teaching
 
 
 def _fruit(sw, i):
@@ -179,6 +182,54 @@ WINTER_QUESTIONS = ("lake_winter", "sea_winter", "lake_ice_spring", "snow_winter
 THINGS = (_fruit, _fruit, _stone, _stick, _bush, _bush, _reed, _grass, _nothing, _snow, _ice_next)
 
 
+def matched_lesson(world, ordinal):
+    """One deterministic lesson per slot; each three slots share a starting scene.
+
+    Stateless indexing supports restart without losing triad position. Two triads
+    balance wet/dry starts and every program, regardless of model or context arm.
+    The source world's RNG, tick and saved state are never changed.
+    """
+    if type(ordinal) is not int or ordinal < 0:
+        raise ValueError('Matched lesson ordinal must be a nonnegative integer')
+    triad, slot = divmod(ordinal, 3)
+    seed = world.seed * 1000003 + 310000000 + triad
+    rng = random.Random(seed)
+    wet_start = triad % 2 == 0
+    setup = {'ground': rng.choice((SOIL, CLAY)), 'season': rng.choice((SPRING, SUMMER)),
+             'initial_dry': rng.choice((.1, .2) if wet_start else (.85, 1.)),
+             'days': rng.choice(MATCHED_WAITS), 'kind': rng.choice(('fruit', 'bush')),
+             'growth': rng.uniform(.45, 1.)}
+    programs = list(MATCHED_PROGRAMS)
+    rng.shuffle(programs)  # plan/order assigned before any outcome is generated
+    program = programs[slot]
+    sw, actor = _scratch(world, random.Random(seed))
+    for i in range(sw.w * sw.h):
+        sw.ground[i], sw.height[i], sw.dry[i] = SOIL, .2, setup['initial_dry']
+    i = sw.idx(2, 2)
+    sw.ground[i] = setup['ground']
+    sw.tick = setup['season'] * DAYS_PER_SEASON * TICKS_PER_DAY + 9 * TICKS_PER_DAY // 24
+    (_fruit if setup['kind'] == 'fruit' else _bush)(sw, i)
+    if setup['kind'] == 'bush':
+        sw.growth[i] = setup['growth']
+    sw.dry[i] = setup['initial_dry']
+    before = observe(sw, actor)
+    look = sm.spot_look(before)
+    warm = sm.warmth_of(before['felt_temp'])
+    x = sm.inputs(look, setup['days'], warm, warm, program=program)
+    for _ in range(setup['days'] * TICKS_PER_DAY):
+        sw.weather = 'clear'
+        if program == 'kept_wet':
+            sw.dry[i] = min(sw.dry[i], .2)
+        elif program == 'kept_dry':
+            sw.dry[i] = 1.
+        sw.step_world()  # uncontrolled moisture follows world rules
+    after = sm.spot_look(observe(sw, actor))
+    return {'x': x,
+            'real': [after[sm.LOOK.index(c)] for c in sm.CHANGES],
+            'days': setup['days'], 'program': program, 'setup': setup,
+            'triad': triad, 'slot': slot}
+
+
 def timelapse(world, bot):
     """Once a day: the teacher shows him how one random spot changed over some days."""
     if not TIMELAPSE or not bot.is_main or bot.brain is None:
@@ -186,6 +237,12 @@ def timelapse(world, bot):
     slow = getattr(bot.brain, "slow", None)
     if slow is None or world.tick % TICKS_PER_DAY not in {h * TICKS_PER_DAY // 24 for h in TIMELAPSE_HOURS}:
         return
+    ordinal = None
+    if MATCHED_TIMELAPSE:
+        slots = sorted(h * TICKS_PER_DAY // 24 for h in TIMELAPSE_HOURS)
+        if len(slots) != 3 or len(set(slots)) != 3:
+            raise ValueError('Matched teaching requires three distinct daily lesson slots')
+        ordinal = (world.tick // TICKS_PER_DAY) * 3 + slots.index(world.tick % TICKS_PER_DAY)
     rng = random.Random(world.seed * 7 + world.tick)
     exam = {q[:6] for q in QUESTIONS.values()}
     # A good teacher: of a few possible scenes, show the one he'd guess worst.
@@ -200,10 +257,15 @@ def timelapse(world, bot):
                      else (rng.random() < 0.2))
             if setup not in exam:               # never one of the exam's own scenes
                 break
+        program = 'kept_wet' if setup[2] else 'kept_dry'  # assigned before running the scene
         look0, look1, days, warm0, warm1 = scene(world, rng, *setup)
-        x = sm.inputs(look0, days, warm0, warm1)
+        # Supplementary mode keeps original general training unconditional;
+        # only the matched lab stream trains the separate program heads.
+        x = sm.inputs(look0, days, warm0, warm1, program=None if MATCHED_TIMELAPSE else program)
         real = [look1[sm.LOOK.index(c)] for c in sm.CHANGES]
-        off = sum(abs(g - y) for g, y in zip(slow.predict(x), real))
+        # Selection stays unconditional so enabling a specialist cannot change lessons.
+        base_x = sm.inputs(look0, days, warm0, warm1)
+        off = sum(abs(g - y) for g, y in zip(slow.predict(base_x), real))
         if off > worst:
             best, worst = (x, real, days), off
     x, real, days = best
@@ -212,3 +274,7 @@ def timelapse(world, bot):
     if slow.shown in (1, 10, 100):
         world.log(f"The teacher showed {bot.name} how a spot changed over {days} days "
                   f"({slow.shown}x so far).", who=bot.id, kind="teacher")
+    if ordinal is not None:
+        lesson = matched_lesson(world, ordinal)
+        slow.learn_conditional(lesson['x'], lesson['real'])
+        slow.matched_shown += 1

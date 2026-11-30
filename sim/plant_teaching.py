@@ -51,8 +51,9 @@ def sample(world, ordinal, seed, sampling='plants'):
         kind, growth = put.__name__.lstrip('_'), None
     else:
         raise ValueError('Unknown plant teacher sampling mode')
+    program = 'kept_wet' if wet else 'kept_dry'  # plan chosen before the outcome
     before, after, days, warm0, warm1 = bio.scene(world, rng, *setup)
-    return {'x': sm.inputs(before, days, warm0, warm1),
+    return {'x': sm.inputs(before, days, warm0, warm1, program=program),
             'real': [after[sm.LOOK.index(c)] for c in sm.CHANGES],
             'setup': {'kind': kind, 'ground': ground, 'season': season, 'wet': wet,
                       'water': water, 'days': days, 'growth': growth}}

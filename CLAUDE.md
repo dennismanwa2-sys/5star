@@ -1,3 +1,14 @@
+# Candidate 8 integration review (November 30, 2026)
+This section supersedes older experimental status below. Local branch review/candidate-8
+is a real descendant of published1b0b29cd10c75619b99114995269948e200ed5c2. Reviewed C8 code
+is staged with MATCHED_TIMELAPSE=False and CONDITIONAL_CONTEXT=False. No push, live install,
+activation, saved-model replacement or8-hour run authorized by this preparation.
+35 focused tests passed. Separate copies of both actual world saves load/roundtrip, hydrate
+brains, preserve English and match the published baseline after one OFF tick. Originals'
+world/English/position hashes unchanged. notes/C8_INTEGRATION_REVIEW.md records evidence.
+GPT light code/review; Forza owns full validation. Keep checkpoint in Drive current and
+use a fresh GPT chat at next review; discover only needed detailed reference sections.
+
 # AI Civilization Sim — Project Plan
 
 ## What this is

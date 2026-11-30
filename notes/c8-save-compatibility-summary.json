@@ -1,0 +1,24 @@
+{
+  "verified_base": "1b0b29cd10c75619b99114995269948e200ed5c2",
+  "cases": [
+    {
+      "case": "main",
+      "initialized_slow_models": 1,
+      "load_prediction_parity": true,
+      "roundtrip_exact": true,
+      "one_tick_off_matches_baseline": true,
+      "english_preserved": true,
+      "english_present": false
+    },
+    {
+      "case": "trained",
+      "initialized_slow_models": 1,
+      "load_prediction_parity": true,
+      "roundtrip_exact": true,
+      "one_tick_off_matches_baseline": true,
+      "english_preserved": true,
+      "english_present": true
+    }
+  ],
+  "protected_file_hashes_unchanged": 4
+}

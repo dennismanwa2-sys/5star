@@ -1186,3 +1186,13 @@ Each entry: what Dennis asked → what was answered and why.
     raw results and summary: notes/biology-trace-*, notes/biology-conditions.json.
     Saved Adam/English and Claude handout remain untouched.
 
+
+90. Prepared Candidate8 conditional-lab integration on a proper descendant of published
+    1b0b29c (November30). Both experimental switches remain OFF. Separate nonlinear
+    dry/wet RLS heads and supplementary labs preserve ordinary general learning;
+    hardened schema3 validation rejects invalid covariance and old experimental1/2 saves.
+    Ordinary legacy saves remain supported.35 focused tests passed. Two isolated copies
+    of actual saved worlds (including the trained English companion) match baseline
+    load/roundtrip/initialized predictions and one-tick OFF continuation. Original4
+    world/English/position files retain their hashes. No live install, push, activation
+    or training run. See notes/C8_INTEGRATION_REVIEW.md and source hashes for provenance.
