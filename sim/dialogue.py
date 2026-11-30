@@ -575,8 +575,10 @@ def check_source_text(world, text, source=None, require_known_words=False, allow
 TEST_ACTIONS = ("hit", "eat", "put", "combine")
 
 
-def dictionary_verdict(brain, target, action, tool, outcome_specs, require_tool_record=False):
+def dictionary_verdict(brain, target, action, tool, outcome_specs, require_tool_record=False, condition=None):
     """Evaluate a claim strictly from Adam's own dictionary observations (>= 3 direct trials)."""
+    if condition:
+        return None, 0
     ev = _dictionary_evidence(brain, {"target": target, "action": action, "tool": tool},
                               require_tool_record=require_tool_record)
     if not ev or ev["times"] < 3 or not outcome_specs:
@@ -614,12 +616,15 @@ def extract_experiment_claims(world, text, source=None, require_known_words=True
         act = p.get("action")
         tgt = p.get("target")
         tool = p.get("tool")
-        if act not in TEST_ACTIONS or not tgt or not p.get("outcome_specs"):
+        cond = p.get("condition")
+        if cond or act not in TEST_ACTIONS or not tgt or not p.get("outcome_specs"):
             continue
-        verdict, _ = dictionary_verdict(brain, tgt, act, tool, p["outcome_specs"], require_tool_record=True)
+        verdict, _ = dictionary_verdict(brain, tgt, act, tool, p["outcome_specs"],
+                                        require_tool_record=True, condition=cond)
         if verdict is not None:
             continue  # Adam already verified this with his own hands in dictionary
-        key = (tgt, tool, act, p.get("condition"))
+        out_key = tuple(sorted((o, bool(v)) for o, v in p["outcome_specs"]))
+        key = (tgt, tool, act, cond, out_key)
         if key in seen:
             continue
         seen.add(key)
@@ -627,7 +632,7 @@ def extract_experiment_claims(world, text, source=None, require_known_words=True
             "target": tgt,
             "tool": tool,
             "action": act,
-            "condition": p.get("condition"),
+            "condition": None,
             "claim": res["claim"],
             "source": source or "book",
             "outcomes": [list(pair) for pair in p["outcome_specs"]],

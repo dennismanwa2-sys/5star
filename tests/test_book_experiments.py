@@ -174,6 +174,44 @@ class BookExperimentBridgeTests(unittest.TestCase):
                 added = books.ingest_source(loaded, "Eating water quenches thirst.", source="LazyBook")
             self.assertEqual(len(added), 1)
 
+    def test_conditioned_claims_not_queued_or_resolved_by_unconditioned_records(self):
+        w, adam = _seed_world()
+        _teach(w, adam, "grass", "stone", "wet", "dry")
+        adam.brain.reading["level"] = 4
+        with patch.object(books, "BOOK_EXPERIMENTS", True):
+            self.assertEqual(
+                books.ingest_source(w, "Hitting dry grass with stone makes fire. Hitting wet grass with stone makes fire.", source="CondBook"),
+                [],
+            )
+            self.assertFalse(adam.brain.add_hypothesis({
+                "target": "grass", "tool": "stone", "action": "hit",
+                "condition": "wet", "outcomes": [["fire", True]], "status": "pending",
+            }))
+        self.assertEqual(dialogue.dictionary_verdict(adam.brain, "grass", "hit", "stone", [("fire", True)], condition="wet"), (None, 0))
+
+    def test_separate_claims_same_setup_different_outcomes_retained_and_resolved(self):
+        w, adam = _seed_world()
+        _teach(w, adam, "water")
+        adam.brain.reading["level"] = 4
+        from sim.bots import _thing_features
+        from sim.learning import _thing_desc
+        adam.brain.words.hear("water", "water", _thing_desc("water", _thing_features(w, "water", w.idx(4, 3), LAKE)), 0)
+        adam.hunger = 0.8
+        adam.thirst = 0.35
+        adam.warmth = 0.8
+
+        with patch.object(books, "BOOK_EXPERIMENTS", True):
+            added = books.ingest_source(w, "Eating water quenches thirst. Eating water makes sick.", source="DualClaims")
+            self.assertEqual(len(added), 2)
+            for _ in range(35):
+                engine.step(w)
+                if all(h["status"] != "pending" for h in adam.brain.hypotheses):
+                    break
+
+        statuses = {h["outcomes"][0][0]: h["status"] for h in adam.brain.hypotheses}
+        self.assertEqual(statuses["thirst"], "supported")
+        self.assertEqual(statuses["sick"], "contradicted")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1204,11 +1204,13 @@ class LearningBrain(Brain):
 
     def add_hypothesis(self, hyp):
         """Queue an untested readable claim for hands-on testing (returns True if newly added)."""
-        if not hyp or not hyp.get("target") or not hyp.get("action"):
+        if not hyp or not hyp.get("target") or not hyp.get("action") or hyp.get("condition"):
             return False
-        key = (hyp.get("target"), hyp.get("tool"), hyp.get("action"), hyp.get("condition"))
+        out_key = tuple(sorted((o, bool(v)) for o, v in hyp.get("outcomes", ())))
+        key = (hyp.get("target"), hyp.get("tool"), hyp.get("action"), None, out_key)
         for existing in self.hypotheses:
-            if (existing.get("target"), existing.get("tool"), existing.get("action"), existing.get("condition")) == key:
+            ex_out = tuple(sorted((o, bool(v)) for o, v in existing.get("outcomes", ())))
+            if (existing.get("target"), existing.get("tool"), existing.get("action"), existing.get("condition"), ex_out) == key:
                 return False
         pending = [h for h in self.hypotheses if h.get("status") == "pending"]
         if len(pending) >= 12:
@@ -1222,7 +1224,7 @@ class LearningBrain(Brain):
         from . import books
         if not books.BOOK_EXPERIMENTS:
             return
-        pending = [h for h in getattr(self, "hypotheses", ()) if h.get("status") == "pending"]
+        pending = [h for h in getattr(self, "hypotheses", ()) if h.get("status") == "pending" and not h.get("condition")]
         if not pending:
             return
         # Urgent survival needs (hunger/thirst/cold) always outrank book curiosity.
@@ -1254,7 +1256,7 @@ class LearningBrain(Brain):
                     pulls.append((0.45 * calm, (x - px, y - py)))
 
     def _update_hypotheses(self, act, target, tool):
-        pending = [h for h in getattr(self, "hypotheses", ()) if h.get("status") == "pending"]
+        pending = [h for h in getattr(self, "hypotheses", ()) if h.get("status") == "pending" and not h.get("condition")]
         if not pending or target is None:
             return
         tgt_word = self._recall_word(target[0], target[1])
@@ -1270,7 +1272,7 @@ class LearningBrain(Brain):
             h["tried"] = h.get("tried", 0) + 1
             verdict, times = dialogue.dictionary_verdict(
                 self, h["target"], h["action"], h.get("tool"), h.get("outcomes", []),
-                require_tool_record=True,
+                require_tool_record=True, condition=h.get("condition"),
             )
             if verdict is not None:
                 h["status"] = verdict
