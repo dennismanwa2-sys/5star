@@ -193,7 +193,12 @@ def ingest_source(world, text, source="source"):
     if not BOOK_EXPERIMENTS or not text:
         return []
     bot = next((b for b in world.bots if b.is_main), None)
-    if bot is None or bot.brain is None or not hasattr(bot.brain, "add_hypothesis"):
+    if bot is None:
+        return []
+    if bot.brain is None:
+        from .brains import make_brain
+        bot.brain = make_brain(bot)
+    if not hasattr(bot.brain, "add_hypothesis"):
         return []
     if getattr(bot.brain, "reading", {}).get("level", 0) < 4:
         return []

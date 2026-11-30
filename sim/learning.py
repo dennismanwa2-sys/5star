@@ -1270,6 +1270,7 @@ class LearningBrain(Brain):
             h["tried"] = h.get("tried", 0) + 1
             verdict, times = dialogue.dictionary_verdict(
                 self, h["target"], h["action"], h.get("tool"), h.get("outcomes", []),
+                require_tool_record=True,
             )
             if verdict is not None:
                 h["status"] = verdict

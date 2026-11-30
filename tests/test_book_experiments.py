@@ -148,6 +148,32 @@ class BookExperimentBridgeTests(unittest.TestCase):
         self.assertEqual(adam.brain.hypotheses[0]["source"], "candle")
         self.assertEqual(adam.brain.hypotheses[0]["status"], "pending")
 
+    def test_legacy_unsplit_hit_history_still_queues_tool_specific_hypothesis(self):
+        w, adam = _seed_world()
+        _teach(w, adam, "stone", "grass")
+        adam.brain.reading["level"] = 4
+        zero_y = [0.0] * len(wm.OUTCOMES)
+        for step in range(50):
+            adam.brain.dictionary.note("stone", "hit", zero_y, step)  # legacy unsplit hit (tool_word=None)
+        with patch.object(books, "BOOK_EXPERIMENTS", True):
+            added = books.ingest_source(w, "Hitting stone with stone makes spark.", source="LegacyCheck")
+        self.assertEqual(len(added), 1)
+        self.assertEqual(added[0]["tool"], "stone")
+
+    def test_ingest_source_hydrates_lazy_loaded_save_brain(self):
+        w, adam = _seed_world()
+        _teach(w, adam, "water")
+        adam.brain.reading["level"] = 4
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            p = f"{tmp}/lazy.json.gz"
+            engine.save(w, p)
+            loaded = engine.load(p)
+            self.assertIsNone(loaded.bots[0].brain)
+            with patch.object(books, "BOOK_EXPERIMENTS", True):
+                added = books.ingest_source(loaded, "Eating water quenches thirst.", source="LazyBook")
+            self.assertEqual(len(added), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

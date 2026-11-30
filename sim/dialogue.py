@@ -278,7 +278,7 @@ def _outcome_score(outcome_name, positive, row_dict):
     return max(-1.0, min(1.0, 2.0 * net)) if positive else max(-1.0, min(1.0, -2.0 * net))
 
 
-def _dictionary_evidence(brain, parsed):
+def _dictionary_evidence(brain, parsed, require_tool_record=False):
     d_obj = getattr(brain, "dictionary", None)
     entries = getattr(d_obj, "entries", {}) if d_obj else {}
     target = parsed["target"]
@@ -290,7 +290,7 @@ def _dictionary_evidence(brain, parsed):
     act = parsed["action"]
     tool = parsed["tool"]
     if act:
-        if tool and any(k.startswith(f"{act} with ") for k in with_map):
+        if tool and (require_tool_record or any(k.startswith(f"{act} with ") for k in with_map)):
             key = f"{act} with {tool}"
             rec = with_map.get(key)
             if not rec or rec.get("times", 0) == 0:
@@ -575,9 +575,10 @@ def check_source_text(world, text, source=None, require_known_words=False, allow
 TEST_ACTIONS = ("hit", "eat", "put", "combine")
 
 
-def dictionary_verdict(brain, target, action, tool, outcome_specs):
+def dictionary_verdict(brain, target, action, tool, outcome_specs, require_tool_record=False):
     """Evaluate a claim strictly from Adam's own dictionary observations (>= 3 direct trials)."""
-    ev = _dictionary_evidence(brain, {"target": target, "action": action, "tool": tool})
+    ev = _dictionary_evidence(brain, {"target": target, "action": action, "tool": tool},
+                              require_tool_record=require_tool_record)
     if not ev or ev["times"] < 3 or not outcome_specs:
         return None, (ev["times"] if ev else 0)
     vals = []
@@ -615,7 +616,7 @@ def extract_experiment_claims(world, text, source=None, require_known_words=True
         tool = p.get("tool")
         if act not in TEST_ACTIONS or not tgt or not p.get("outcome_specs"):
             continue
-        verdict, _ = dictionary_verdict(brain, tgt, act, tool, p["outcome_specs"])
+        verdict, _ = dictionary_verdict(brain, tgt, act, tool, p["outcome_specs"], require_tool_record=True)
         if verdict is not None:
             continue  # Adam already verified this with his own hands in dictionary
         key = (tgt, tool, act, p.get("condition"))
