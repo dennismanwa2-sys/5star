@@ -1227,9 +1227,9 @@ class LearningBrain(Brain):
         pending = [h for h in getattr(self, "hypotheses", ()) if h.get("status") == "pending" and not h.get("condition")]
         if not pending:
             return
-        # Only test book hypotheses when warm, fed, hydrated, rested, and calm;
-        # never pull cross-map away from shelter/fire during winter or need drops.
-        if min(obs["needs"][:4]) < 0.55 or obs["fear"] > 0.15:
+        # Only test book hypotheses when warm, fed, hydrated, rested, healthy, and calm;
+        # never pull cross-map away from shelter/fire during winter or need/health drops.
+        if min(obs["needs"]) < 0.55 or obs["fear"] > 0.15:
             return
         hand_words = [self._recall_word("item", h) for h in obs["hands"] if h is not None]
         for i, c in enumerate(cands):

@@ -233,7 +233,7 @@ class BookExperimentBridgeTests(unittest.TestCase):
             "contradicted",
         )
 
-    def test_winter_safety_guard_suppresses_curiosity_when_cold_or_afraid(self):
+    def test_winter_safety_guard_suppresses_curiosity_when_unwell_or_afraid(self):
         w, adam = _seed_world()
         _teach(w, adam, "sea")
         adam.brain.reading["level"] = 4
@@ -242,16 +242,35 @@ class BookExperimentBridgeTests(unittest.TestCase):
         adam.brain.words.hear("sea", "water", _thing_desc("water", _thing_features(w, "water", w.idx(2, 3), OCEAN)), 0)
         with patch.object(books, "BOOK_EXPERIMENTS", True):
             books.ingest_source(w, "Eating sea quenches thirst.", source="WinterTest")
-            adam.hunger = 0.8
-            adam.thirst = 0.8
-            adam.warmth = 0.30  # cold in winter -> curiosity must stay silent
+            cases = [
+                {"warmth": 0.30, "health": 0.80, "fear": 0.0},  # cold
+                {"warmth": 0.80, "health": 0.30, "fear": 0.0},  # low health
+                {"warmth": 0.80, "health": 0.80, "fear": 0.30}, # afraid
+            ]
+            for state in cases:
+                adam.hunger = 0.8
+                adam.thirst = 0.8
+                adam.warmth = state["warmth"]
+                adam.health = state["health"]
+                adam.fear = state["fear"]
+                obs = observe(w, adam)
+                cands = adam.brain._candidates(obs, w.rng)
+                base_totals = [0.0] * len(cands)
+                pulls = []
+                adam.brain._hypothesis_pull(obs, cands, base_totals, pulls)
+                self.assertEqual(base_totals, [0.0] * len(cands), state)
+                self.assertEqual(pulls, [], state)
+
+            # When well, warm, and calm, curiosity pull activates on the in-reach sea claim.
+            adam.warmth = 0.8
+            adam.health = 0.8
+            adam.fear = 0.0
             obs = observe(w, adam)
             cands = adam.brain._candidates(obs, w.rng)
-            base_totals = [0.0] * len(cands)
+            active_totals = [0.0] * len(cands)
             pulls = []
-            adam.brain._hypothesis_pull(obs, cands, base_totals, pulls)
-            self.assertEqual(base_totals, [0.0] * len(cands))
-            self.assertEqual(pulls, [])
+            adam.brain._hypothesis_pull(obs, cands, active_totals, pulls)
+            self.assertTrue(any(v > 0.0 for v in active_totals))
 
 
 if __name__ == "__main__":
