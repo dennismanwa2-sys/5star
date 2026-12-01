@@ -233,6 +233,26 @@ class BookExperimentBridgeTests(unittest.TestCase):
             "contradicted",
         )
 
+    def test_winter_safety_guard_suppresses_curiosity_when_cold_or_afraid(self):
+        w, adam = _seed_world()
+        _teach(w, adam, "sea")
+        adam.brain.reading["level"] = 4
+        from sim.bots import _thing_features, observe
+        from sim.learning import _thing_desc
+        adam.brain.words.hear("sea", "water", _thing_desc("water", _thing_features(w, "water", w.idx(2, 3), OCEAN)), 0)
+        with patch.object(books, "BOOK_EXPERIMENTS", True):
+            books.ingest_source(w, "Eating sea quenches thirst.", source="WinterTest")
+            adam.hunger = 0.8
+            adam.thirst = 0.8
+            adam.warmth = 0.30  # cold in winter -> curiosity must stay silent
+            obs = observe(w, adam)
+            cands = adam.brain._candidates(obs, w.rng)
+            base_totals = [0.0] * len(cands)
+            pulls = []
+            adam.brain._hypothesis_pull(obs, cands, base_totals, pulls)
+            self.assertEqual(base_totals, [0.0] * len(cands))
+            self.assertEqual(pulls, [])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1220,20 +1220,18 @@ class LearningBrain(Brain):
         return True
 
     def _hypothesis_pull(self, obs, cands, totals, pulls):
-        """Gentle curiosity toward running untested Level 4 book experiments himself."""
+        """Gentle, winter-safe, in-reach curiosity toward untested Level 4 book claims."""
         from . import books
         if not books.BOOK_EXPERIMENTS:
             return
         pending = [h for h in getattr(self, "hypotheses", ()) if h.get("status") == "pending" and not h.get("condition")]
         if not pending:
             return
-        # Urgent survival needs (hunger/thirst/cold) always outrank book curiosity.
-        calm = 1.0 if min(obs["needs"][:3]) > 0.35 else 0.25
+        # Only test book hypotheses when warm, fed, hydrated, rested, and calm;
+        # never pull cross-map away from shelter/fire during winter or need drops.
+        if min(obs["needs"][:4]) < 0.55 or obs["fear"] > 0.15:
+            return
         hand_words = [self._recall_word("item", h) for h in obs["hands"] if h is not None]
-        px, py = obs["pos"]
-        matched_reach = False
-        need_tools = set()
-
         for i, c in enumerate(cands):
             act = act_name(c[0])
             tgt_word = self._recall_word(c[3][0], c[3][1]) if c[3] else None
@@ -1242,22 +1240,9 @@ class LearningBrain(Brain):
                 want_tool = h.get("tool")
                 need_n = 2 if (want_tool and h.get("target") == want_tool) else 1
                 if act == h["action"] and tgt_word == h["target"] and (not want_tool or tool_word == want_tool):
-                    totals[i] += INSTINCT * 0.75 * calm
-                    matched_reach = True
+                    totals[i] += INSTINCT * 0.40
                 elif act == "grab" and tgt_word and tgt_word == want_tool and hand_words.count(want_tool) < need_n:
-                    totals[i] += INSTINCT * 0.65 * calm
-                    matched_reach = True
-        for h in pending:
-            want_tool = h.get("tool")
-            need_n = 2 if (want_tool and h.get("target") == want_tool) else 1
-            if want_tool and hand_words.count(want_tool) < need_n:
-                need_tools.add(want_tool)
-        if not matched_reach:
-            for word in ({h["target"] for h in pending} | need_tools):
-                spots = self.dictionary.entries.get(word, {}).get("where") or []
-                if spots:
-                    x, y = min(spots, key=lambda p: max(abs(p[0] - px), abs(p[1] - py)))
-                    pulls.append((0.45 * calm, (x - px, y - py)))
+                    totals[i] += INSTINCT * 0.35
 
     def _update_hypotheses(self, act, target, tool):
         pending = [h for h in getattr(self, "hypotheses", ()) if h.get("status") == "pending" and not h.get("condition")]
