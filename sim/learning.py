@@ -1229,7 +1229,7 @@ class LearningBrain(Brain):
             return
         # Urgent survival needs (hunger/thirst/cold) always outrank book curiosity.
         calm = 1.0 if min(obs["needs"][:3]) > 0.35 else 0.25
-        held_words = {self._recall_word("item", h) for h in obs["hands"] if h is not None} - {None}
+        hand_words = [self._recall_word("item", h) for h in obs["hands"] if h is not None]
         px, py = obs["pos"]
         matched_reach = False
         need_tools = set()
@@ -1239,15 +1239,19 @@ class LearningBrain(Brain):
             tgt_word = self._recall_word(c[3][0], c[3][1]) if c[3] else None
             tool_word = self._recall_word("item", c[4]) if c[4] is not None else None
             for h in pending:
-                if act == h["action"] and tgt_word == h["target"] and (not h.get("tool") or tool_word == h["tool"]):
+                want_tool = h.get("tool")
+                need_n = 2 if (want_tool and h.get("target") == want_tool) else 1
+                if act == h["action"] and tgt_word == h["target"] and (not want_tool or tool_word == want_tool):
                     totals[i] += INSTINCT * 0.75 * calm
                     matched_reach = True
-                elif act == "grab" and tgt_word and tgt_word == h.get("tool") and tgt_word not in held_words:
+                elif act == "grab" and tgt_word and tgt_word == want_tool and hand_words.count(want_tool) < need_n:
                     totals[i] += INSTINCT * 0.65 * calm
                     matched_reach = True
         for h in pending:
-            if h.get("tool") and h["tool"] not in held_words:
-                need_tools.add(h["tool"])
+            want_tool = h.get("tool")
+            need_n = 2 if (want_tool and h.get("target") == want_tool) else 1
+            if want_tool and hand_words.count(want_tool) < need_n:
+                need_tools.add(want_tool)
         if not matched_reach:
             for word in ({h["target"] for h in pending} | need_tools):
                 spots = self.dictionary.entries.get(word, {}).get("where") or []

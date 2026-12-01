@@ -203,7 +203,7 @@ class BookExperimentBridgeTests(unittest.TestCase):
         with patch.object(books, "BOOK_EXPERIMENTS", True):
             added = books.ingest_source(w, "Eating water quenches thirst. Eating water makes sick.", source="DualClaims")
             self.assertEqual(len(added), 2)
-            for _ in range(35):
+            for _ in range(90):
                 engine.step(w)
                 if all(h["status"] != "pending" for h in adam.brain.hypotheses):
                     break
@@ -211,6 +211,27 @@ class BookExperimentBridgeTests(unittest.TestCase):
         statuses = {h["outcomes"][0][0]: h["status"] for h in adam.brain.hypotheses}
         self.assertEqual(statuses["thirst"], "supported")
         self.assertEqual(statuses["sick"], "contradicted")
+
+    def test_stochastic_binary_claim_waits_past_3_misses_before_contradicted(self):
+        w, adam = _seed_world()
+        _teach(w, adam, "stone")
+        adam.brain.reading["level"] = 4
+        with patch.object(books, "BOOK_EXPERIMENTS", True):
+            books.ingest_source(w, "Hitting stone with stone makes spark.", source="Candle")
+        zero_y = [0.0] * len(wm.OUTCOMES)
+        for step in range(3):
+            adam.brain.dictionary.note("stone", "hit", zero_y, step, tool_word="stone")
+        # 3 misses is NOT enough to write off sparks prematurely
+        self.assertEqual(
+            dialogue.dictionary_verdict(adam.brain, "stone", "hit", "stone", [("flash", True)], require_tool_record=True)[0],
+            None,
+        )
+        for step in range(3, 8):
+            adam.brain.dictionary.note("stone", "hit", zero_y, step, tool_word="stone")
+        self.assertEqual(
+            dialogue.dictionary_verdict(adam.brain, "stone", "hit", "stone", [("flash", True)], require_tool_record=True)[0],
+            "contradicted",
+        )
 
 
 if __name__ == "__main__":

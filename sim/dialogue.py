@@ -396,11 +396,14 @@ def verify_claim(world, claim, source=None, require_known_words=False, allow_eng
         (name, (not pos) if parsed["negated"] else pos) for name, pos in parsed["outcomes"]
     ]
     for outcome_name, want_pos in specs:
-        # 1. Dictionary evidence (unconditioned only; requires >= 3 direct trials)
+        # 1. Dictionary evidence (unconditioned only; requires >= 3 direct trials; modest sample smoothing for 0-hit rare binaries)
         if dict_ev and dict_ev["times"] >= 3:
             s = _outcome_score(outcome_name, want_pos, dict_ev["record"])
             if s is not None:
-                scores.append((1.2, s))
+                dict_w = 1.2
+                if outcome_name in wm.OUTCOMES[:wm.BINARY] and dict_ev["record"].get(outcome_name, 0) == 0 and dict_ev["times"] < 8:
+                    dict_w = 1.2 * (dict_ev["times"] / 8.0)
+                scores.append((dict_w, s))
                 if outcome_name in wm.OUTCOMES[:wm.BINARY]:
                     cnt = dict_ev["record"].get(outcome_name, 0)
                     notes.append(f"dictionary {parsed['target']} ({dict_ev['action']} {dict_ev['times']}x): {outcome_name} {cnt}x")
@@ -575,8 +578,14 @@ def check_source_text(world, text, source=None, require_known_words=False, allow
 TEST_ACTIONS = ("hit", "eat", "put", "combine")
 
 
-def dictionary_verdict(brain, target, action, tool, outcome_specs, require_tool_record=False, condition=None):
-    """Evaluate a claim strictly from Adam's own dictionary observations (>= 3 direct trials)."""
+def dictionary_verdict(brain, target, action, tool, outcome_specs, require_tool_record=False,
+                       condition=None, min_negative_trials=8):
+    """Evaluate a claim strictly from Adam's own dictionary observations.
+
+    Needs and supported positive events resolve after >= 3 direct trials; refuting a
+    binary event (0 hits) requires >= min_negative_trials so stochastic events like
+    sparks (~30%) aren't rejected prematurely after 3 misses.
+    """
     if condition:
         return None, 0
     ev = _dictionary_evidence(brain, {"target": target, "action": action, "tool": tool},
@@ -585,6 +594,8 @@ def dictionary_verdict(brain, target, action, tool, outcome_specs, require_tool_
         return None, (ev["times"] if ev else 0)
     vals = []
     for name, want_pos in outcome_specs:
+        if name in wm.OUTCOMES[:wm.BINARY] and want_pos and ev["record"].get(name, 0) == 0 and ev["times"] < min_negative_trials:
+            continue
         s = _outcome_score(name, want_pos, ev["record"])
         if s is not None:
             vals.append(s)
