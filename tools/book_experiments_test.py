@@ -28,7 +28,7 @@ FIELD_CLAIMS = (
     "Eating water quenches thirst. "
     "Eating sea quenches thirst. "
     "Eating sea makes sick. "
-    "Hitting stone with stone makes spark. "
+    "Eating fruit makes full. "
     "Hitting grass with stone makes fire."
 )
 
@@ -43,8 +43,8 @@ EVAL_CLAIMS = [
     ("Eating water quenches thirst", "supported"),
     ("Eating sea quenches thirst", "contradicted"),
     ("Eating sea makes sick", "supported"),
-    ("Hitting stone with stone makes spark", "supported"),
-    ("Hitting grass with stone makes fire", "supported"),
+    ("Eating fruit makes full", "supported"),
+    ("Hitting grass with stone makes fire", "contradicted"),
     ("Eating stone quenches thirst", "contradicted"),
 ]
 

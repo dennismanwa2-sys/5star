@@ -1178,20 +1178,14 @@ class LearningBrain(Brain):
             return
         if target[0] == "hand" and target[1] is None:
             return
-        kind = "item" if target[0] == "hand" else target[0]
-        got = self.words.recall(kind, _thing_desc(target[0], target[1]), self.steps)
-        if not got or got[1] < 0.2:
+        tgt_word = self._recall_word(target[0], target[1])
+        if not tgt_word:
             return
         tool_word = None
         if act in ("hit", "combine", "put"):
-            if tool is None:
-                tool_word = "bare hand"
-            else:
-                tgot = self.words.recall("item", _thing_desc("item", tool), self.steps)
-                if tgot and tgot[1] >= 0.2:
-                    tool_word = tgot[0]
-        if self.dictionary.note(got[0], act, self.last_y, self.steps, tool_word=tool_word):
-            self.word_news.append(("dictionary", f"wrote under '{got[0]}' for the first time: "
+            tool_word = "bare hand" if tool is None else self._recall_word("item", tool)
+        if self.dictionary.note(tgt_word, act, self.last_y, self.steps, tool_word=tool_word):
+            self.word_news.append(("dictionary", f"wrote under '{tgt_word}' for the first time: "
                                                  f"what happens when he does '{act}' to it"))
 
     # ---------- Level 4 book hypotheses ----------

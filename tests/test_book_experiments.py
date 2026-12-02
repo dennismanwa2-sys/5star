@@ -246,14 +246,18 @@ class BookExperimentBridgeTests(unittest.TestCase):
         with patch.object(books, "BOOK_EXPERIMENTS", True):
             books.ingest_source(w, "Eating sea quenches thirst.", source="WinterTest")
             cases = [
-                {"warmth": 0.30, "health": 0.80, "fear": 0.0},  # cold
-                {"warmth": 0.80, "health": 0.30, "fear": 0.0},  # low health
-                {"warmth": 0.80, "health": 0.80, "fear": 0.30}, # afraid
+                {"hunger": 0.54, "thirst": 0.80, "warmth": 0.80, "energy": 0.80, "health": 0.80, "fear": 0.0},
+                {"hunger": 0.80, "thirst": 0.54, "warmth": 0.80, "energy": 0.80, "health": 0.80, "fear": 0.0},
+                {"hunger": 0.80, "thirst": 0.80, "warmth": 0.30, "energy": 0.80, "health": 0.80, "fear": 0.0},
+                {"hunger": 0.80, "thirst": 0.80, "warmth": 0.80, "energy": 0.54, "health": 0.80, "fear": 0.0},
+                {"hunger": 0.80, "thirst": 0.80, "warmth": 0.80, "energy": 0.80, "health": 0.30, "fear": 0.0},
+                {"hunger": 0.80, "thirst": 0.80, "warmth": 0.80, "energy": 0.80, "health": 0.80, "fear": 0.30},
             ]
             for state in cases:
-                adam.hunger = 0.8
-                adam.thirst = 0.8
+                adam.hunger = state["hunger"]
+                adam.thirst = state["thirst"]
                 adam.warmth = state["warmth"]
+                adam.energy = state["energy"]
                 adam.health = state["health"]
                 adam.fear = state["fear"]
                 obs = observe(w, adam)
@@ -287,6 +291,23 @@ class BookExperimentBridgeTests(unittest.TestCase):
             decayed_totals = [0.0] * len(cands)
             adam.brain._hypothesis_pull(obs, cands, decayed_totals, [])
             self.assertAlmostEqual(max(decayed_totals), max(active_totals), places=6)
+
+            # Decayed word strength (< 0.2) still writes tool-split dictionary entries alongside hyp['tried'].
+            stone_i = w.idx(adam.x, adam.y)
+            st_item = it.stone(w, flint=False)
+            adam.brain.words.hear("stone", "item", _thing_desc("item", _thing_features(w, "item", stone_i, st_item)), 0)
+            self.assertLess(adam.brain.words.strength("stone", adam.brain.steps), 0.1)
+            _teach(w, adam, "stone")
+            with patch.object(books, "BOOK_EXPERIMENTS", True):
+                books.ingest_source(w, "Hitting stone with stone makes spark.", source="DecayedDict")
+            adam.brain.last_y = [0.0] * len(wm.OUTCOMES)
+            st_feat = _thing_features(w, "item", stone_i, st_item)
+            adam.brain._write_dictionary("hit", ("item", st_feat), st_feat)
+            adam.brain._update_hypotheses("hit", ("item", st_feat), st_feat)
+            st_entry = adam.brain.dictionary.entries.get("stone", {}).get("with", {}).get("hit with stone", {})
+            self.assertEqual(st_entry.get("times"), 1)
+            stone_hyp = next(h for h in adam.brain.hypotheses if h.get("target") == "stone")
+            self.assertEqual(stone_hyp.get("tried"), 1)
 
 
 if __name__ == "__main__":
