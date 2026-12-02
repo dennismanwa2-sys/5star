@@ -281,6 +281,13 @@ class BookExperimentBridgeTests(unittest.TestCase):
             adam.brain._hypothesis_pull(obs, cands, stacked_totals, [])
             self.assertAlmostEqual(max(stacked_totals), max(active_totals), places=6)
 
+            # Decayed word strength (< 0.25) still resolves visually matched targets.
+            adam.brain.steps = 500000
+            self.assertLess(adam.brain.words.strength("sea", adam.brain.steps), 0.1)
+            decayed_totals = [0.0] * len(cands)
+            adam.brain._hypothesis_pull(obs, cands, decayed_totals, [])
+            self.assertAlmostEqual(max(decayed_totals), max(active_totals), places=6)
+
 
 if __name__ == "__main__":
     unittest.main()

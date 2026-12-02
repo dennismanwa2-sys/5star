@@ -1200,7 +1200,7 @@ class LearningBrain(Brain):
             return None
         k = "item" if kind == "hand" else kind
         got = self.words.recall(k, _thing_desc(kind, features), self.steps)
-        return got[0] if got and got[1] >= 0.25 else None
+        return got[0] if got else None
 
     def add_hypothesis(self, hyp):
         """Queue an untested readable claim for hands-on testing (returns True if newly added)."""
