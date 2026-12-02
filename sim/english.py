@@ -73,7 +73,7 @@ class English:
         h = np.tanh(x @ self.W1 + self.b1)
         logits = h @ self.W2 + self.b2
         logits -= logits.max(axis=1, keepdims=True)
-        p = np.exp(logits)
+        p = np.exp(logits, out=logits)
         p /= p.sum(axis=1, keepdims=True)
         return x, h, p
 
@@ -81,36 +81,53 @@ class English:
         """One step of guess-the-next-word on a batch. Returns the average loss."""
         n = len(ctx)
         x, h, p = self._forward(ctx)
-        loss = float(-np.log(p[np.arange(n), target] + 1e-9).mean())
+        row = np.arange(n)
+        loss = float(-np.log(p[row, target] + np.float32(1e-9)).mean())
         d = p
-        d[np.arange(n), target] -= 1.0
-        d /= n
+        d[row, target] -= np.float32(1.0)
+        d /= np.float32(n)
         gW2 = h.T @ d
         gb2 = d.sum(0)
-        dh = (d @ self.W2.T) * (1 - h * h)
+        dh = (d @ self.W2.T) * (np.float32(1.0) - h * h)
         gW1 = x.T @ dh
         gb1 = dh.sum(0)
         dx = (dh @ self.W1.T).reshape(n, CONTEXT, DIM)
-        gE = np.zeros_like(self.E)
-        np.add.at(gE, ctx, dx)
-        self._adam_step([(self.E, gE), (self.W1, gW1), (self.b1, gb1), (self.W2, gW2), (self.b2, gb2)], lr)
+        u, inv = np.unique(ctx.ravel(), return_inverse=True)
+        gE_u = np.zeros((len(u), DIM), np.float32)
+        np.add.at(gE_u, inv, dx.reshape(-1, DIM))
+        self._adam_step_sparse(u, gE_u, [(self.W1, gW1), (self.b1, gb1), (self.W2, gW2), (self.b2, gb2)], lr)
         np.add.at(self.seen, target, 1)
         self.tokens += n
         self.loss = loss if self.loss is None else 0.99 * self.loss + 0.01 * loss
         return loss
 
-    def _adam_step(self, pairs, lr, b1=0.9, b2=0.999, eps=1e-8):
+    def _adam_step_sparse(self, idx_E, gE_u, pairs, lr, b1=0.9, b2=0.999, eps=1e-8):
         if self._adam is None:
-            self._adam = [(np.zeros_like(w), np.zeros_like(w)) for w, _ in pairs]
+            self._adam = [(np.zeros_like(self.E), np.zeros_like(self.E))] + [
+                (np.zeros_like(w), np.zeros_like(w)) for w, _ in pairs
+            ]
         self.step += 1
-        for (w, g), (m, v) in zip(pairs, self._adam):
-            m *= b1
-            m += (1 - b1) * g
-            v *= b2
-            v += (1 - b2) * g * g
-            mh = m / (1 - b1 ** self.step)
-            vh = v / (1 - b2 ** self.step)
-            w -= (lr * mh / (np.sqrt(vh) + eps)).astype(w.dtype)
+        b1_32, ob1_32 = np.float32(b1), np.float32(1.0 - b1)
+        b2_32, ob2_32 = np.float32(b2), np.float32(1.0 - b2)
+        b2_pow = (1.0 - b2 ** self.step) ** 0.5
+        eps_t = np.float32(eps * b2_pow)
+        lr_t = np.float32(lr * b2_pow / (1.0 - b1 ** self.step))
+
+        mE, vE = self._adam[0][0][idx_E], self._adam[0][1][idx_E]
+        mE *= b1_32
+        mE += ob1_32 * gE_u
+        vE *= b2_32
+        vE += ob2_32 * (gE_u * gE_u)
+        self._adam[0][0][idx_E] = mE
+        self._adam[0][1][idx_E] = vE
+        self.E[idx_E] -= lr_t * mE / (np.sqrt(vE) + eps_t)
+
+        for (w, g), (m, v) in zip(pairs, self._adam[1:]):
+            m *= b1_32
+            m += ob1_32 * g
+            v *= b2_32
+            v += ob2_32 * (g * g)
+            w -= lr_t * m / (np.sqrt(v) + eps_t)
 
     @staticmethod
     def windows(ids, bos):
