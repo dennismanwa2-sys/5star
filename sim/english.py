@@ -109,8 +109,9 @@ class English:
         self.step += 1
         b1_32, ob1_32 = np.float32(b1), np.float32(1.0 - b1)
         b2_32, ob2_32 = np.float32(b2), np.float32(1.0 - b2)
-        eps_32 = np.float32(eps)
-        lr_t = np.float32(lr * ((1.0 - b2 ** self.step) ** 0.5) / (1.0 - b1 ** self.step))
+        b2_pow = (1.0 - b2 ** self.step) ** 0.5
+        eps_t = np.float32(eps * b2_pow)
+        lr_t = np.float32(lr * b2_pow / (1.0 - b1 ** self.step))
 
         mE, vE = self._adam[0][0][idx_E], self._adam[0][1][idx_E]
         mE *= b1_32
@@ -119,14 +120,14 @@ class English:
         vE += ob2_32 * (gE_u * gE_u)
         self._adam[0][0][idx_E] = mE
         self._adam[0][1][idx_E] = vE
-        self.E[idx_E] -= lr_t * mE / (np.sqrt(vE) + eps_32)
+        self.E[idx_E] -= lr_t * mE / (np.sqrt(vE) + eps_t)
 
         for (w, g), (m, v) in zip(pairs, self._adam[1:]):
             m *= b1_32
             m += ob1_32 * g
             v *= b2_32
             v += ob2_32 * (g * g)
-            w -= lr_t * m / (np.sqrt(v) + eps_32)
+            w -= lr_t * m / (np.sqrt(v) + eps_t)
 
     @staticmethod
     def windows(ids, bos):
