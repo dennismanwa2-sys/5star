@@ -198,6 +198,8 @@ def ingest_source(world, text, source="source"):
     if bot.brain is None:
         from .brains import make_brain
         bot.brain = make_brain(bot)
+    if getattr(world, "english", None) is not None and getattr(bot.brain, "english", None) is None:
+        bot.brain.english = world.english
     if not hasattr(bot.brain, "add_hypothesis"):
         return []
     if getattr(bot.brain, "reading", {}).get("level", 0) < 4:

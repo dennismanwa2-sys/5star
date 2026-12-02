@@ -160,19 +160,22 @@ class BookExperimentBridgeTests(unittest.TestCase):
         self.assertEqual(len(added), 1)
         self.assertEqual(added[0]["tool"], "stone")
 
-    def test_ingest_source_hydrates_lazy_loaded_save_brain(self):
+    def test_ingest_source_hydrates_lazy_loaded_save_brain_and_english(self):
         w, adam = _seed_world()
         _teach(w, adam, "water")
         adam.brain.reading["level"] = 4
+        w.english = _english_for("water")
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
             p = f"{tmp}/lazy.json.gz"
             engine.save(w, p)
             loaded = engine.load(p)
+            loaded.english = w.english
             self.assertIsNone(loaded.bots[0].brain)
             with patch.object(books, "BOOK_EXPERIMENTS", True):
                 added = books.ingest_source(loaded, "Eating water quenches thirst.", source="LazyBook")
             self.assertEqual(len(added), 1)
+            self.assertIs(loaded.bots[0].brain.english, loaded.english)
 
     def test_conditioned_claims_not_queued_or_resolved_by_unconditioned_records(self):
         w, adam = _seed_world()
@@ -271,6 +274,12 @@ class BookExperimentBridgeTests(unittest.TestCase):
             pulls = []
             adam.brain._hypothesis_pull(obs, cands, active_totals, pulls)
             self.assertTrue(any(v > 0.0 for v in active_totals))
+            # Multiple matching pending claims cap pull at 0.40 * INSTINCT instead of stacking.
+            adam.brain.add_hypothesis({"target": "sea", "action": "eat", "claim": "eat sea hunger", "outcomes": [["hunger", True]], "status": "pending"})
+            adam.brain.add_hypothesis({"target": "sea", "action": "eat", "claim": "eat sea energy", "outcomes": [["energy", True]], "status": "pending"})
+            stacked_totals = [0.0] * len(cands)
+            adam.brain._hypothesis_pull(obs, cands, stacked_totals, [])
+            self.assertAlmostEqual(max(stacked_totals), max(active_totals), places=6)
 
 
 if __name__ == "__main__":

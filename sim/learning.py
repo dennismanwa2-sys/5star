@@ -1236,13 +1236,16 @@ class LearningBrain(Brain):
             act = act_name(c[0])
             tgt_word = self._recall_word(c[3][0], c[3][1]) if c[3] else None
             tool_word = self._recall_word("item", c[4]) if c[4] is not None else None
+            best = 0.0
             for h in pending:
                 want_tool = h.get("tool")
                 need_n = 2 if (want_tool and h.get("target") == want_tool) else 1
                 if act == h["action"] and tgt_word == h["target"] and (not want_tool or tool_word == want_tool):
-                    totals[i] += INSTINCT * 0.40
+                    best = max(best, INSTINCT * 0.40)
                 elif act == "grab" and tgt_word and tgt_word == want_tool and hand_words.count(want_tool) < need_n:
-                    totals[i] += INSTINCT * 0.35
+                    best = max(best, INSTINCT * 0.35)
+            if best > 0.0:
+                totals[i] += best
 
     def _update_hypotheses(self, act, target, tool):
         pending = [h for h in getattr(self, "hypotheses", ()) if h.get("status") == "pending" and not h.get("condition")]
