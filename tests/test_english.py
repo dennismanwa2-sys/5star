@@ -96,3 +96,13 @@ class EnglishTests(unittest.TestCase):
             train_english._save_pos(pos_file, "SimpleWikipedia.txt", 999)
             self.assertEqual(train_english._load_pos(pos_file, "TinyStoriesV2-GPT4-train.txt"), 12345)
             self.assertEqual(train_english._load_pos(pos_file, "SimpleWikipedia.txt"), 999)
+
+            sample_path = os.path.join(d, "wiki.txt")
+            with open(sample_path, "wb") as f:
+                f.write(b"the cat sat. xylophone unknownword the cat.\n")
+            with open(sample_path, "rb") as f:
+                _, ctx, tgt = train_english._read_chunk_windows(
+                    f, 0, 1024, m, m.index[english.BOS], m.index[english.UNK], skip_unk=True
+                )
+            self.assertTrue(len(tgt) > 0)
+            self.assertNotIn(m.index[english.UNK], set(tgt.tolist()))
