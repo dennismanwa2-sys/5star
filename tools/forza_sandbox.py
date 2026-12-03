@@ -1,0 +1,281 @@
+"""Offline/sandboxed slow-teacher dialogue & makeshift-island testbed for Forza + Adam.
+
+Never modifies C:\\Users\\denni\\5star\\saves\\world.json.gz: clones Adam's trained brain,
+teacher state, and English model read-only into an isolated sandbox save/memory world.
+
+Rules encoded for Forza:
+  1. Humble wandering-craftsman persona; slow Socratic guidance, one small step at a time.
+  2. Never reveal outside-world origin unless Adam explicitly asks ("where did you come from").
+  3. Know when to stop: pause immediately when Adam is hungry, thirsty, cold, tired, hurt,
+     afraid, sick, or asks to stop, and hand control back once the step is observed.
+  4. Switchable island modes ("main_copy" or "mine" with rocky outcrops + ore stones + fuel)
+     so Adam can discover materials and makeshift experiments with his own hands.
+"""
+import argparse
+import json
+import os
+import shutil
+import sys
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from sim import books, dialogue, engine, items as it  # noqa: E402
+from sim.brains import make_brain  # noqa: E402
+from sim.world import GRASS, LAKE, ROCK, TICKS_PER_DAY  # noqa: E402
+
+FORZA_INTRO = (
+    "Hello, Adam. I am Forza, a quiet wanderer who watches how stones, fire, water, "
+    "and dirt behave. We can test small things with what lies around us, one step at a "
+    "time. Tell me what you want to try, and say when you want to rest or stop."
+)
+
+FORZA_ORIGIN_REPLY = (
+    "You asked directly, so I will be honest: I came from beyond your island, sent by "
+    "Dennis to walk beside you as a patient teacher while you explore and test things yourself."
+)
+
+_ORIGIN_TRIGGERS = (
+    "where did you come from",
+    "where are you from",
+    "who sent you",
+    "who are you",
+)
+
+_STOP_TRIGGERS = ("stop", "enough", "done", "later", "pause", "sleep")
+
+
+class ForzaTeacher:
+    """Stateful slow-teacher companion running strictly inside a sandboxed world."""
+
+    def __init__(self, name="Forza", min_need=0.55, max_fear=0.15):
+        self.name = name
+        self.min_need = min_need
+        self.max_fear = max_fear
+        self.introduced = False
+        self.origin_revealed = False
+        self.stopped = False
+        self.lessons_given = 0
+
+    def introduce(self):
+        self.introduced = True
+        return FORZA_INTRO
+
+    def respond(self, world, adam_utterance=None):
+        """Generate one calm, need-aware response grounded in Adam's live state."""
+        adam = next(b for b in world.bots if b.is_main)
+        if not self.introduced:
+            self.introduce()
+
+        needs = adam.needs()
+        if not adam.alive or adam.sick > 0 or min(needs) < self.min_need or adam.fear > self.max_fear:
+            self.stopped = True
+            low = [n for n, v in zip(("hunger", "thirst", "warmth", "energy", "health"), needs) if v < self.min_need]
+            reason = ", ".join(low) if low else ("sickness" if adam.sick > 0 else "fear")
+            return {
+                "action": "pause",
+                "reason": f"safety_stop ({reason})",
+                "say": f"Let's stop for now, Adam — tend to your {reason} first. I'll wait nearby.",
+            }
+
+        low_txt = (adam_utterance or "").strip().lower()
+        if any(tok in low_txt for tok in _STOP_TRIGGERS):
+            self.stopped = True
+            return {
+                "action": "stop",
+                "reason": "student_requested",
+                "say": "Alright, Adam. We will stop here whenever you wish.",
+            }
+
+        if any(trig in low_txt for trig in _ORIGIN_TRIGGERS):
+            self.origin_revealed = True
+            return {
+                "action": "answer_origin",
+                "reason": "explicitly_asked",
+                "say": FORZA_ORIGIN_REPLY,
+            }
+
+        if low_txt:
+            # Answer Adam's own question grounded strictly in his saved state, plus a slow next nudge.
+            res = dialogue.reply(world, adam_utterance, require_known_words=False)
+            self.lessons_given += 1
+            if "mine" in low_txt or "ore" in low_txt or "gold" in low_txt or "metal" in low_txt:
+                nudge = (
+                    "Look at those heavy rust-tinted stones by the rock ridge: warm wood burns to "
+                    "coal in a hand fire, and only extreme heat fuses clay or frees shiny metal from ore."
+                )
+            else:
+                nudge = "Try touching and testing just one piece in reach, then notice how it changes."
+            return {
+                "action": "teach_step",
+                "reason": res.get("intent", "dialogue"),
+                "adam_state_reply": res.get("reply"),
+                "say": f"{res.get('reply', '')} {nudge}".strip(),
+            }
+
+        # Proactive gentle Socratic observation when Adam hasn't spoken yet.
+        self.lessons_given += 1
+        reading_lvl = getattr(adam.brain, "reading", {}).get("level", 0) if adam.brain else 0
+        if reading_lvl >= 4:
+            prompt = (
+                "Notice what lies near us — dry grass, stones, sticks, and dark heavy ore by the rock. "
+                "Pick one question at a time: what happens if you strike two spark stones over dry grass?"
+            )
+        else:
+            prompt = "Take your time looking around first — touch stone, grass, and water to see what each does."
+        return {
+            "action": "guide",
+            "reason": "proactive_slow_step",
+            "say": prompt,
+        }
+
+
+def clone_adam_into_sandbox(src_save, dst_save=None, mine_island=False, seed=71):
+    """Copy Adam's trained brain/teacher/english read-only into an isolated sandbox world."""
+    src_w = engine.load(src_save)
+    src_adam = next(b for b in src_w.bots if b.is_main)
+
+    if mine_island:
+        w = engine.new_world(seed, size=48, brain=src_adam.brain_kind)
+        dst_adam = next(b for b in w.bots if b.is_main)
+        dst_adam.brain_state = json.loads(json.dumps(src_adam.brain_state))
+        dst_adam.brain = None
+        w.teacher[str(dst_adam.id)] = json.loads(json.dumps(src_w.teacher.get(str(src_adam.id), {})))
+        w.english = getattr(src_w, "english", None)
+        _build_makeshift_mine_zone(w, dst_adam)
+    else:
+        w = engine.World.from_dict(json.loads(json.dumps(src_w.to_dict())))
+        w.english = getattr(src_w, "english", None)
+        dst_adam = next(b for b in w.bots if b.is_main)
+
+    forza = next((b for b in w.bots if b.name == "Forza"), None)
+    if forza is None:
+        forza = engine.add_ai_bot(w, name="Forza")
+        # Place Forza calmly within hearing range of Adam (offset 2 tiles away if walkable).
+        for dx, dy in ((2, 0), (0, 2), (-2, 0), (0, -2), (1, 1)):
+            nx, ny = dst_adam.x + dx, dst_adam.y + dy
+            if w.inside(nx, ny) and w.walkable(w.idx(nx, ny)):
+                forza.x, forza.y = nx, ny
+                break
+
+    if dst_adam.brain is None:
+        dst_adam.brain = make_brain(dst_adam)
+    if w.english is not None:
+        dst_adam.brain.english = w.english
+
+    if dst_save:
+        engine.save(w, dst_save)
+        from sim import english as eng_mod
+        ep_src = eng_mod.path_for(src_save)
+        ep_dst = eng_mod.path_for(dst_save)
+        if os.path.exists(ep_src) and os.path.abspath(ep_src) != os.path.abspath(ep_dst):
+            shutil.copy2(ep_src, ep_dst)
+    return w
+
+
+def _build_makeshift_mine_zone(world, adam):
+    """Shape a rocky ridge + ore/flint/fuel/clay/water zone around Adam using native world tiles/items."""
+    ax, ay = adam.x, adam.y
+    for dx, dy in ((-2, -2), (-1, -2), (0, -2), (1, -2), (-2, -1)):
+        if world.inside(ax + dx, ay + dy):
+            i = world.idx(ax + dx, ay + dy)
+            world.ground[i] = ROCK
+            world.plant[i] = 0
+            world.add_item(i, it.stone(world, flint=False, ore=True))
+    # Nearby dry grass, flint stones, sticks, clay, and fresh water so experiments are physically possible.
+    spots = [(ax + 1, ay), (ax, ay + 1), (ax + 1, ay + 1), (ax - 1, ay + 1)]
+    for idx_s, (sx, sy) in enumerate(spots):
+        if not world.inside(sx, sy):
+            continue
+        si = world.idx(sx, sy)
+        if world.ground[si] in (0, 1, 2):  # avoid placing on water
+            world.ground[si] = 4  # SOIL
+        if idx_s == 0:
+            world.set_plant(si, GRASS)
+            world.dry[si] = 1.0
+            world.add_item(si, it.stone(world, flint=True))
+            world.add_item(si, it.stone(world, flint=True))
+        elif idx_s == 1:
+            world.add_item(si, it.stick(world, 1.0))
+            world.add_item(si, it.stick(world, 1.0))
+        elif idx_s == 2:
+            world.add_item(si, it.lump(world, "clay"))
+            world.add_item(si, it.stone(world, flint=False, ore=True))
+        elif idx_s == 3:
+            world.ground[si] = LAKE
+
+
+def run_sandbox_session(src_save="saves/world.json.gz", out_save=None, mine_island=True, ticks=96):
+    """Run an end-to-end sandboxed Forza + Adam session and return structured observations."""
+    w = clone_adam_into_sandbox(src_save, dst_save=out_save, mine_island=mine_island)
+    adam = next(b for b in w.bots if b.is_main)
+    forza_bot = next(b for b in w.bots if b.name == "Forza")
+    teacher = ForzaTeacher()
+
+    transcript = []
+    # 1. Humble in-world introduction (never mentions origin).
+    intro = teacher.introduce()
+    transcript.append({"speaker": "Forza", "action": "introduce", "say": intro})
+    if forza_bot.brain is None:
+        forza_bot.brain = make_brain(forza_bot)
+    w.log(f'Forza said: "{intro}"', who=forza_bot.id, kind="say")
+
+    # 2. Gentle Socratic turns interleaved with real sim ticks & makeshift mine inquiry.
+    with patch.object(books, "BOOK_EXPERIMENTS", True):
+        books.ingest_source(
+            w,
+            "Hitting stone with stone makes spark. Putting stick into fire makes glow.",
+            source="ForzaLesson",
+        )
+        turn1 = teacher.respond(w)
+        transcript.append({"speaker": "Forza", **turn1})
+
+        for _ in range(max(1, ticks // 2)):
+            engine.step(w)
+
+        turn2 = teacher.respond(w, "where is ore and how does stone make metal in fire")
+        transcript.append({"speaker": "Adam_prompt_and_Forza", **turn2})
+
+        for _ in range(max(1, ticks // 2)):
+            engine.step(w)
+
+        turn3 = teacher.respond(w, "stop for now")
+        transcript.append({"speaker": "Forza_stop", **turn3})
+
+    if out_save:
+        engine.save(w, out_save)
+
+    ore_nearby = sum(
+        1
+        for dx in range(-3, 4)
+        for dy in range(-3, 4)
+        if w.inside(adam.x + dx, adam.y + dy)
+        for item in w.items.get(w.idx(adam.x + dx, adam.y + dy), ())
+        if item.get("comp", {}).get("rust", 0) > 0 or item.get("kind") in ("metal-bearing lump", "metal")
+    )
+    return {
+        "mine_island": mine_island,
+        "adam_day": w.tick // TICKS_PER_DAY,
+        "adam_reading_level": adam.brain.reading.get("level", 0) if adam.brain else 0,
+        "english_tokens": getattr(w.english, "tokens", 0) if getattr(w, "english", None) else 0,
+        "ore_lumps_nearby": ore_nearby,
+        "origin_revealed": teacher.origin_revealed,
+        "stopped_cleanly": teacher.stopped,
+        "transcript": transcript,
+    }
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--save", default="saves/world.json.gz")
+    ap.add_argument("--out", default="")
+    ap.add_argument("--mine", action="store_true", help="switch sandbox copy onto a rocky makeshift mine island")
+    ap.add_argument("--ticks", type=int, default=96)
+    a = ap.parse_args()
+    res = run_sandbox_session(a.save, out_save=a.out or None, mine_island=a.mine, ticks=a.ticks)
+    print(json.dumps(res, indent=2))
+
+
+if __name__ == "__main__":
+    main()
