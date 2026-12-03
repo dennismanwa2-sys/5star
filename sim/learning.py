@@ -297,28 +297,36 @@ class LearningBrain(Brain):
         self.pending = None      # [features, head rewards, terminal] waiting for the next guess
         self.last = None         # [features, obs, action, target type, target, tool]
 
+    def hear(self, speaker, text):
+        """Record a spoken conversational utterance heard from a nearby bot."""
+        chat = getattr(self, "heard_chat", [])
+        self.heard_chat = (chat + [{"speaker": str(speaker), "text": str(text), "step": int(self.steps)}])[-12:]
+
     # ---------- saving ----------
     def to_dict(self):
-        return {"w": self.w, "state_size": STATE, "places": self.places, "model": self.model.to_dict(),
-                "visits": self.visits, "words": self.words.to_dict(), "reading": self.reading,
-                "grounding": self.grounding.to_dict(),
-                "properties": self.properties.to_dict(),
-                "varied_demonstrations": getattr(self, 'varied_demonstrations', 0),
-                "picture_sources": self.picture_sources,
-                "skills": self.skills, "pictures": self.pictures, "recent": self.recent,
-                "recent_steps": self.recent_steps, "plan": self.plan, "plan_key": self.plan_key,
-                "plan_check": self.plan_check, "fire_on_purpose": self.fire_on_purpose,
-                "tracking": self.tracking, "after_skill": self.after_skill,
-                "event_worth": self.event_worth, "after_windows": self.after_windows,
-                "need_trend": self.need_trend, "watched": self.watched,
-                "watched_by": self.watched_by, "slow": self.slow.to_dict(),
-                "dictionary": self.dictionary.to_dict(),
-                "word_recalled": getattr(self, "word_recalled", {}),
-                "event_seen": getattr(self, "event_seen", None),
-                "fire_looks": self.fire_looks, "stone_spots": self.stone_spots,
-                "feed_looks": self.feed_looks, "hypotheses": self.hypotheses,
-                "steps": self.steps, "pending": self.pending, "last": self.last,
-                "trace": [{str(k): v for k, v in t.items()} for t in self.trace]}
+        d = {"w": self.w, "state_size": STATE, "places": self.places, "model": self.model.to_dict(),
+             "visits": self.visits, "words": self.words.to_dict(), "reading": self.reading,
+             "grounding": self.grounding.to_dict(),
+             "properties": self.properties.to_dict(),
+             "varied_demonstrations": getattr(self, 'varied_demonstrations', 0),
+             "picture_sources": self.picture_sources,
+             "skills": self.skills, "pictures": self.pictures, "recent": self.recent,
+             "recent_steps": self.recent_steps, "plan": self.plan, "plan_key": self.plan_key,
+             "plan_check": self.plan_check, "fire_on_purpose": self.fire_on_purpose,
+             "tracking": self.tracking, "after_skill": self.after_skill,
+             "event_worth": self.event_worth, "after_windows": self.after_windows,
+             "need_trend": self.need_trend, "watched": self.watched,
+             "watched_by": self.watched_by, "slow": self.slow.to_dict(),
+             "dictionary": self.dictionary.to_dict(),
+             "word_recalled": getattr(self, "word_recalled", {}),
+             "event_seen": getattr(self, "event_seen", None),
+             "fire_looks": self.fire_looks, "stone_spots": self.stone_spots,
+             "feed_looks": self.feed_looks, "hypotheses": self.hypotheses,
+             "steps": self.steps, "pending": self.pending, "last": self.last,
+             "trace": [{str(k): v for k, v in t.items()} for t in self.trace]}
+        if getattr(self, "heard_chat", None):
+            d["heard_chat"] = list(self.heard_chat)
+        return d
 
     @classmethod
     def from_dict(cls, d):
@@ -358,6 +366,8 @@ class LearningBrain(Brain):
             b.stone_spots = d.get("stone_spots", [])
             b.feed_looks = d.get("feed_looks", [])
             b.hypotheses = [dict(h) for h in d.get("hypotheses", [])]
+            if d.get("heard_chat"):
+                b.heard_chat = [dict(m) for m in d["heard_chat"]]
             for wk in b.w:                         # saves from before new blocks existed
                 wk.extend([0.0] * (N_WEIGHTS - len(wk)))
             b.visits = d.get("visits", {})

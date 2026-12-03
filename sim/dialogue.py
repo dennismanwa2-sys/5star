@@ -50,6 +50,20 @@ _NEGATIONS = frozenset((
 ))
 _CLAUSE_BREAKS = frozenset((".", ",", ";", ":", "!", "?", "\n", "but", "while", "whereas"))
 _WORSE_MARKERS = frozenset(("worse", "bad", "hungrier", "thirstier", "colder"))
+_CAUSAL_VERBS = frozenset((
+    "make", "makes", "made", "start", "starts", "started", "cause", "causes", "caused",
+    "create", "creates", "give", "gives", "produce", "produces", "quench", "quenches",
+    "burn", "burns", "burning", "burnt", "spark", "sparks", "poison", "poisons",
+    "hurt", "hurts", "melt", "melts", "extinguish", "extinguishes",
+))
+_GREETING_WORDS = frozenset(("hello", "hi", "hey", "greetings"))
+_STOP_WORDS = frozenset(("stop", "enough", "goodbye", "bye"))
+_INVITE_PHRASES = ("what do you want", "what you want to try", "try next", "walk with me", "test small things")
+_CONVERSATION_FILLER = frozenset((
+    "hello", "hi", "hey", "greetings", "wanderer", "quiet", "watches", "behave",
+    "test", "small", "things", "lies", "around", "us", "one", "step", "time",
+    "want", "stop", "enough", "later", "bye", "goodbye", "next", "together",
+))
 _GRAMMAR_WORDS = frozenset((
     "a", "an", "the", "is", "are", "was", "were", "be", "been", "being",
     "do", "does", "did", "can", "could", "will", "would", "should", "may", "might",
@@ -63,7 +77,7 @@ _GRAMMAR_WORDS = frozenset((
     "about", "know", "tell", "say", "says", "status", "feeling", "exam", "exams", "score",
     "book", "books", "read", "reading", "really", "actually", "still", "very", "much", "enough",
     "more", "less", "piece", "part",
-))
+)) | _CONVERSATION_FILLER
 
 
 def _normalize_text(text):
@@ -104,12 +118,20 @@ def parse_utterance(text):
     tokens = [t for t in raw_tokens if t.isalpha()]
     thing_vocab, action_map, event_map, prop_map = _vocab_tables()
 
-    if any(w in tokens for w in ("status", "feeling", "how")) and not any(w in thing_vocab for w in tokens):
+    norm_lower = " ".join(tokens)
+    has_action_or_causal = any(w in action_map or w in _CAUSAL_VERBS for w in tokens)
+    if any(w in tokens for w in ("status", "feeling", "how")) and not any(w in thing_vocab for w in tokens) and not any(w in _GREETING_WORDS for w in tokens):
         intent = "status"
     elif any(w in tokens for w in ("exam", "exams", "score", "book", "books", "read", "reading")) and not any(w in thing_vocab for w in tokens):
         intent = "status"
     elif tokens and tokens[0] == "where" and any(w in thing_vocab for w in tokens):
         intent = "where"
+    elif not has_action_or_causal and any(w in _GREETING_WORDS for w in tokens):
+        intent = "greeting"
+    elif not has_action_or_causal and any(w in _STOP_WORDS for w in tokens):
+        intent = "stop_chat"
+    elif not has_action_or_causal and any(p in norm_lower for p in _INVITE_PHRASES):
+        intent = "invite"
     else:
         intent = None
 
@@ -237,6 +259,9 @@ def parse_utterance(text):
             intent = "about"
         else:
             intent = "unknown"
+    elif intent in ("greeting", "stop_chat", "invite"):
+        outcomes = []
+        outcome_specs = []
 
     negated = all(negated_flags) if negated_flags else any_neg
     return {
@@ -492,6 +517,37 @@ def _status_reply(world, bot, brain, english):
     return ". ".join(parts) + "."
 
 
+def _conversational_reply(intent, parsed, world, bot, brain):
+    tokens = parsed.get("tokens", ())
+    speaker = None
+    for i in range(len(tokens) - 2):
+        if tokens[i] == "i" and tokens[i + 1] == "am":
+            cand = tokens[i + 2]
+            if cand not in ("a", "an", "the", "here", "ready"):
+                speaker = cand.capitalize()
+            break
+    who = f" {speaker}" if speaker else ""
+    needs = bot.needs()
+    low = [n for n, v in zip(("hunger", "thirst", "warmth", "energy", "health"), needs) if v < 0.55]
+    if intent == "stop_chat":
+        return f"Okay{who}, pausing and resting here."
+    if low:
+        return f"Hello{who}. Let's pause first — I need {', '.join(low)}."
+    rec = world.teacher.get(str(bot.id), {})
+    learned = sorted(k for k, r in rec.items() if r.get("learned"))
+    pending = [h["claim"] for h in getattr(brain, "hypotheses", ()) if h.get("status") == "pending"]
+    if intent == "greeting":
+        sample = ", ".join(w for w in learned[:4] if w.islower()) or "stone, water"
+        r_lvl = brain.reading.get("level", 0) if hasattr(brain, "reading") else 0
+        return (
+            f"Hello{who}. I'm on Day {world.tick // TICKS_PER_DAY} (reading level {r_lvl}, "
+            f"{len(learned)} learned words like {sample}). Tell me a small test or ask what I know."
+        )
+    if pending:
+        return f"I'm curious to test: {pending[0]}."
+    return "I can inspect or test things near us (stone, water, grass, stick) one small step at a time."
+
+
 def reply(world, text, source=None, require_known_words=False):
     """Read-only local response grounded strictly in Adam's own learned experience."""
     bot, brain, english = _brain_context(world)
@@ -502,6 +558,14 @@ def reply(world, text, source=None, require_known_words=False):
     intent = parsed["intent"]
     if intent == "status":
         return {"intent": "status", "parsed": parsed, "reply": _status_reply(world, bot, brain, english)}
+    if intent in ("greeting", "invite", "stop_chat"):
+        unknown = _unknown_words(brain, parsed, world, allow_english_filler=True, english=english) if require_known_words else []
+        if unknown:
+            return {
+                "intent": intent, "parsed": parsed, "unknown_words": unknown,
+                "reply": f"I don't know {', '.join(unknown)} well enough yet.",
+            }
+        return {"intent": intent, "parsed": parsed, "reply": _conversational_reply(intent, parsed, world, bot, brain)}
 
     unknown = _unknown_words(brain, parsed, world) if require_known_words else []
     if unknown:

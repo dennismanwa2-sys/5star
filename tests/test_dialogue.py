@@ -415,6 +415,35 @@ class VerifyClaimTests(unittest.TestCase):
         extracted = {(h["action"], h["target"], h["tool"]) for h in hyps}
         self.assertEqual(extracted, {("hit", "fire", "ice"), ("hit", "fire", "stick")})
 
+    def test_greeting_invite_stop_and_brain_hear_hook(self):
+        from tools import forza_sandbox
+        w, adam = _world_with_brain()
+        for tok in ("stone", "fire", "water", "dirt"):
+            _teach_word(w, adam, tok)
+        adam.brain.reading["level"] = 4
+
+        g = dialogue.reply(w, forza_sandbox.FORZA_INTRO, require_known_words=False)
+        self.assertEqual(g["intent"], "greeting")
+        self.assertIn("Hello Forza", g["reply"])
+        self.assertNotIn("mixed", g["reply"].lower())
+
+        inv = dialogue.reply(w, "Tell me what you want to try next.")
+        self.assertEqual(inv["intent"], "invite")
+
+        stp = dialogue.reply(w, "Let's stop for now, bye.")
+        self.assertEqual(stp["intent"], "stop_chat")
+        self.assertIn("pausing", stp["reply"].lower())
+
+        # Causal claim starting with 'hi' still parses as a claim, not greeting.
+        causal = dialogue.parse_utterance("Hi, hitting grass with stone makes fire")
+        self.assertEqual(causal["intent"], "claim")
+
+        # LearningBrain.hear() logs received utterances and roundtrips cleanly.
+        adam.brain.hear("Forza", forza_sandbox.FORZA_INTRO)
+        self.assertEqual(adam.brain.heard_chat[-1]["speaker"], "Forza")
+        restored = LearningBrain.from_dict(adam.brain.to_dict())
+        self.assertEqual(restored.heard_chat[-1]["text"], forza_sandbox.FORZA_INTRO)
+
 
 if __name__ == "__main__":
     unittest.main()

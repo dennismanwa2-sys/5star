@@ -214,12 +214,15 @@ def run_sandbox_session(src_save="saves/world.json.gz", out_save=None, mine_isla
     teacher = ForzaTeacher()
 
     transcript = []
-    # 1. Humble in-world introduction (never mentions origin).
+    # 1. Humble in-world introduction (never mentions origin) delivered to Adam's ear + dialogue check.
     intro = teacher.introduce()
     transcript.append({"speaker": "Forza", "action": "introduce", "say": intro})
     if forza_bot.brain is None:
         forza_bot.brain = make_brain(forza_bot)
     w.log(f'Forza said: "{intro}"', who=forza_bot.id, kind="say")
+    adam.brain.hear("Forza", intro)
+    adam_intro_reply = dialogue.reply(w, intro)
+    transcript.append({"speaker": "Adam", "intent": adam_intro_reply["intent"], "say": adam_intro_reply["reply"]})
 
     # 2. Gentle Socratic turns interleaved with real sim ticks & makeshift mine inquiry.
     with patch.object(books, "BOOK_EXPERIMENTS", True):
