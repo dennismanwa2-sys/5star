@@ -434,6 +434,13 @@ class VerifyClaimTests(unittest.TestCase):
         self.assertEqual(stp["intent"], "stop_chat")
         self.assertIn("pausing", stp["reply"].lower())
 
+        for phrase in ("rest or stop", "take a rest or stop", "drop the stick and rest or stop", "let's rest for now"):
+            comp = dialogue.reply(w, phrase)
+            self.assertEqual(comp["intent"], "stop_chat", phrase)
+
+        self.assertEqual(dialogue.parse_utterance("eating fruit gives rest")["intent"], "claim")
+        self.assertEqual(dialogue.parse_utterance("stone rest energy")["intent"], "claim")
+
         # Causal claim starting with 'hi' still parses as a claim, not greeting.
         causal = dialogue.parse_utterance("Hi, hitting grass with stone makes fire")
         self.assertEqual(causal["intent"], "claim")

@@ -57,12 +57,12 @@ _CAUSAL_VERBS = frozenset((
     "hurt", "hurts", "melt", "melts", "extinguish", "extinguishes",
 ))
 _GREETING_WORDS = frozenset(("hello", "hi", "hey", "greetings"))
-_STOP_WORDS = frozenset(("stop", "enough", "goodbye", "bye"))
+_STOP_WORDS = frozenset(("stop", "enough", "goodbye", "bye", "pause"))
 _INVITE_PHRASES = ("what do you want", "what you want to try", "try next", "walk with me", "test small things")
 _CONVERSATION_FILLER = frozenset((
     "hello", "hi", "hey", "greetings", "wanderer", "quiet", "watches", "behave",
     "test", "small", "things", "lies", "around", "us", "one", "step", "time",
-    "want", "stop", "enough", "later", "bye", "goodbye", "next", "together",
+    "want", "stop", "enough", "pause", "later", "bye", "goodbye", "next", "together",
 ))
 _GRAMMAR_WORDS = frozenset((
     "a", "an", "the", "is", "are", "was", "were", "be", "been", "being",
@@ -119,19 +119,13 @@ def parse_utterance(text):
     thing_vocab, action_map, event_map, prop_map = _vocab_tables()
 
     norm_lower = " ".join(tokens)
-    has_action_or_causal = any(w in action_map or w in _CAUSAL_VERBS for w in tokens)
+    has_causal = any(w in _CAUSAL_VERBS for w in tokens)
     if any(w in tokens for w in ("status", "feeling", "how")) and not any(w in thing_vocab for w in tokens) and not any(w in _GREETING_WORDS for w in tokens):
         intent = "status"
     elif any(w in tokens for w in ("exam", "exams", "score", "book", "books", "read", "reading")) and not any(w in thing_vocab for w in tokens):
         intent = "status"
     elif tokens and tokens[0] == "where" and any(w in thing_vocab for w in tokens):
         intent = "where"
-    elif not has_action_or_causal and any(w in _GREETING_WORDS for w in tokens):
-        intent = "greeting"
-    elif not has_action_or_causal and any(w in _STOP_WORDS for w in tokens):
-        intent = "stop_chat"
-    elif not has_action_or_causal and any(p in norm_lower for p in _INVITE_PHRASES):
-        intent = "invite"
     else:
         intent = None
 
@@ -250,8 +244,19 @@ def parse_utterance(text):
         else:
             target, tool = thing_occ[0][1], thing_occ[1][1]
 
+    only_rest_marker = (
+        outcomes == [("energy", True)] and "rest" in tokens and "energy" not in tokens and not has_causal
+    )
     if intent is None:
-        if outcomes:
+        if (outcomes and not only_rest_marker) or (has_causal and (found_things or outcomes)):
+            intent = "claim"
+        elif any(w in _GREETING_WORDS for w in tokens):
+            intent = "greeting"
+        elif any(w in _STOP_WORDS for w in tokens) or ("rest" in tokens and not found_things):
+            intent = "stop_chat"
+        elif any(p in norm_lower for p in _INVITE_PHRASES):
+            intent = "invite"
+        elif outcomes:
             intent = "claim"
         elif action and target:
             intent = "action_query"
@@ -259,7 +264,7 @@ def parse_utterance(text):
             intent = "about"
         else:
             intent = "unknown"
-    elif intent in ("greeting", "stop_chat", "invite"):
+    if intent in ("greeting", "stop_chat", "invite"):
         outcomes = []
         outcome_specs = []
 
