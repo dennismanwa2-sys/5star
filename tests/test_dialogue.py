@@ -391,6 +391,30 @@ class VerifyClaimTests(unittest.TestCase):
         self.assertEqual(rep["checked_count"], 3)
         self.assertEqual(rep["counts"], {"supported": 1, "contradicted": 1, "mixed": 0, "untested": 1})
 
+    def test_faraday_prose_bridge_plurals_and_guards(self):
+        w, adam = _world_with_brain()
+        for tok in ("stone", "stick", "fire", "ice", "water"):
+            _teach_word(w, adam, tok)
+
+        # Adjective 'cold water' does not trigger makes cold; plurals ('stones') resolve cleanly.
+        adj = dialogue.parse_utterance("cold water in the vessel")
+        self.assertEqual(adj["outcomes"], [])
+        plur = dialogue.parse_utterance("Hitting stones with stones makes sparks")
+        self.assertEqual((plur["action"], plur["target"], plur["tool"]), ("hit", "stone", "stone"))
+        self.assertEqual(plur["outcome_specs"], [("flash", True)])
+
+        passage = (
+            "[The Lecturer poured cold water on the stone.] "
+            "What happens when you burn wood in fire? "
+            "You can melt ice by the fire! "
+            "Burn a piece of wood in the flame to glow."
+        )
+        hyps = dialogue.extract_experiment_claims(
+            w, passage, source="candle", require_known_words=True, allow_english_filler=False
+        )
+        extracted = {(h["action"], h["target"], h["tool"]) for h in hyps}
+        self.assertEqual(extracted, {("hit", "fire", "ice"), ("hit", "fire", "stick")})
+
 
 if __name__ == "__main__":
     unittest.main()

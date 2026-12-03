@@ -26,11 +26,13 @@ _ACTION_ALIASES = {
 
 _EVENT_ALIASES = {
     "flash": ("flash", True), "flashes": ("flash", True), "spark": ("flash", True), "sparks": ("flash", True),
-    "fire": ("fire", True), "fires": ("fire", True), "burn": ("fire", True), "burns": ("fire", True), "flame": ("fire", True),
+    "fire": ("fire", True), "fires": ("fire", True), "burn": ("fire", True), "burns": ("fire", True), "burnt": ("fire", True), "burning": ("fire", True), "flame": ("fire", True),
+    "extinguish": ("fire", False), "extinguishes": ("fire", False), "extinguished": ("fire", False),
     "sharp": ("sharper", True), "sharper": ("sharper", True), "sharpen": ("sharper", True), "knap": ("sharper", True),
     "glow": ("lit", True), "glows": ("lit", True), "lit": ("lit", True), "light": ("lit", True), "lights": ("lit", True),
     "sick": ("sick", True), "ill": ("sick", True), "poison": ("sick", True), "poisons": ("sick", True),
     "change": ("changed", True), "changes": ("changed", True), "changed": ("changed", True),
+    "melt": ("changed", True), "melts": ("changed", True), "melted": ("changed", True),
     "hunger": ("hunger", True), "full": ("hunger", True), "feed": ("hunger", True), "feeds": ("hunger", True),
     "thirst": ("thirst", True), "quench": ("thirst", True), "quenches": ("thirst", True),
     "hydrate": ("thirst", True), "hydrates": ("thirst", True),
@@ -60,7 +62,7 @@ _GRAMMAR_WORDS = frozenset((
     "what", "where", "how", "why", "who", "which", "you", "your", "yours", "i", "me", "my", "we",
     "about", "know", "tell", "say", "says", "status", "feeling", "exam", "exams", "score",
     "book", "books", "read", "reading", "really", "actually", "still", "very", "much", "enough",
-    "more", "less",
+    "more", "less", "piece", "part",
 ))
 
 
@@ -166,24 +168,34 @@ def parse_utterance(text):
             if action is None:
                 action = action_map[tok]
             matched = True
-        if tok in thing_vocab:
+        thing_tok = tok if tok in thing_vocab else (
+            tok[:-1]
+            if len(tok) > 3 and tok.endswith("s") and tok not in _GRAMMAR_WORDS
+            and tok not in action_map and tok not in event_map and tok[:-1] in thing_vocab
+            else None
+        )
+        if thing_tok is not None:
             matched = True
             # 'fire' can name both target fire and the fire outcome; treat leading/object fire contextually.
-            if tok == "fire" and idx > 0 and tokens[idx - 1] in ("make", "makes", "start", "starts", "create", "causes", "a", "no", "not"):
+            if thing_tok == "fire" and idx > 0 and tokens[idx - 1] in ("make", "makes", "start", "starts", "create", "causes", "a", "no", "not"):
                 _record_outcome("fire", True)
                 continue
             occ_pos = len(thing_occ)
-            thing_occ.append((idx, tok))
-            if tok not in found_things:
-                found_things.append(tok)
-            if idx > 0 and tokens[idx - 1] in ("with", "using") and prep_tool_idx is None:
+            thing_occ.append((idx, thing_tok))
+            if thing_tok not in found_things:
+                found_things.append(thing_tok)
+            prep = tokens[idx - 2] if idx > 1 and tokens[idx - 1] in ("a", "an", "the") else (tokens[idx - 1] if idx > 0 else None)
+            if prep in ("with", "using") and prep_tool_idx is None:
                 prep_tool_idx = occ_pos
-            elif idx > 0 and tokens[idx - 1] in ("into", "onto", "on", "to") and prep_target_idx is None:
+            elif prep in ("into", "onto", "on", "to") and prep_target_idx is None:
                 prep_target_idx = occ_pos
         elif tok in event_map:
             matched = True
             if tok == "full" and not any(w in tokens for w in ("eat", "eats", "eating", "food", "fruit", "hunger", "hungry")):
                 continue
+            next_tok = tokens[idx + 1] if idx + 1 < len(tokens) else None
+            if tok in ("warm", "cold") and next_tok in thing_vocab:
+                continue  # adjective modifying a thing ("cold water"), not a causal outcome
             out_name, positive = event_map[tok]
             if out_name in wm.OUTCOMES[wm.BINARY:] and clause_worse:
                 positive = False
@@ -541,11 +553,28 @@ def reply(world, text, source=None, require_known_words=False):
 
 
 _SENTENCE_SPLIT = re.compile(r"[.!?\n;]+")
+_SENTENCE_SPAN = re.compile(r"[^.!?\n;]+(?:[.!?\n;]+|$)")
+_BRACKET_NOTE = re.compile(r"\[[^\]]*\]")
+_FIRE_PROSE_VERBS = frozenset((
+    "burn", "burns", "burning", "burnt", "heat", "heats", "heating",
+    "melt", "melts", "melted", "extinguish", "extinguishes", "extinguished",
+))
+_PROSE_NOUN_MAP = {"charcoal": "coal", "wood": "stick", "woods": "stick", "flame": "fire", "flames": "fire"}
+
+
+def _active_prose_map(world, brain):
+    """Map unambiguous prose terms (charcoal/wood/flame) onto Adam's known world nouns."""
+    words_mem = getattr(brain, "words", None)
+    main = next((b for b in world.bots if b.is_main), None)
+    teacher = world.teacher.get(str(main.id), {}) if main else {}
+    known = {w for w in _vocab_tables()[0] if teacher.get(w, {}).get("learned") or (words_mem and words_mem.knows(w))}
+    return {k: v for k, v in _PROSE_NOUN_MAP.items() if v in known}
 
 
 def check_source_text(world, text, source=None, require_known_words=False, allow_english_filler=False):
     """Extract factual outcome claims from an offline passage and check each against Adam's state."""
-    chunks = [c.strip() for c in _SENTENCE_SPLIT.split(text or "") if c.strip()]
+    cleaned = _BRACKET_NOTE.sub(" ", text or "")
+    chunks = [c.strip() for c in _SENTENCE_SPLIT.split(cleaned) if c.strip()]
     results = []
     counts = {"supported": 0, "contradicted": 0, "mixed": 0, "untested": 0}
     for sent in chunks:
@@ -611,25 +640,52 @@ def dictionary_verdict(brain, target, action, tool, outcome_specs, require_tool_
     return "mixed", ev["times"]
 
 
+def _resolve_prose_action(parsed):
+    """Resolve explicit TEST_ACTIONS or infer heat/burn-in-fire -> ('hit', 'fire', item)."""
+    act = parsed.get("action")
+    tgt = parsed.get("target")
+    tool = parsed.get("tool")
+    if act is None and "fire" in parsed.get("things", ()) and any(
+        t in _FIRE_PROSE_VERBS for t in parsed.get("tokens", ())
+    ):
+        other = next((t for t in parsed["things"] if t != "fire"), None)
+        if other:
+            act, tgt, tool = "hit", "fire", other
+    if parsed.get("condition") or act not in TEST_ACTIONS or not tgt or not parsed.get("outcome_specs"):
+        return None
+    if tool == "fire" or (act in ("combine", "put") and not tool):
+        return None
+    return act, tgt, tool
+
+
 def extract_experiment_claims(world, text, source=None, require_known_words=True, allow_english_filler=True):
     """Return untested hands-on experiment hypotheses from a readable source passage."""
     _, brain, _ = _brain_context(world)
     if brain is None:
         return []
-    rep = check_source_text(world, text, source=source, require_known_words=require_known_words,
-                            allow_english_filler=allow_english_filler)
+    active_map = _active_prose_map(world, brain)
+    cleaned = _BRACKET_NOTE.sub(" ", text or "")
     hyps = []
     seen = set()
-    for res in rep["results"]:
-        p = res.get("parsed", {})
+    for m in _SENTENCE_SPAN.finditer(cleaned):
+        raw = m.group(0).strip()
+        if not raw or "?" in raw:
+            continue
+        sent = _SENTENCE_SPLIT.sub("", raw).strip()
+        if not sent:
+            continue
+        bridged = re.sub(r"\b[a-z]+\b", lambda mm: active_map.get(mm.group(0), mm.group(0)), sent.lower()) if active_map else sent
+        p0 = parse_utterance(bridged)
+        resolved = _resolve_prose_action(p0)
+        if resolved is None:
+            continue
+        res = verify_claim(world, bridged, source=source, require_known_words=require_known_words,
+                           allow_english_filler=allow_english_filler)
         if res.get("unknown_words"):
             continue
-        act = p.get("action")
-        tgt = p.get("target")
-        tool = p.get("tool")
+        p = res.get("parsed", {})
+        act, tgt, tool = resolved
         cond = p.get("condition")
-        if cond or act not in TEST_ACTIONS or not tgt or not p.get("outcome_specs"):
-            continue
         verdict, _ = dictionary_verdict(brain, tgt, act, tool, p["outcome_specs"],
                                         require_tool_record=True, condition=cond)
         if verdict is not None:
