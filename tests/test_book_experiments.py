@@ -309,6 +309,21 @@ class BookExperimentBridgeTests(unittest.TestCase):
             stone_hyp = next(h for h in adam.brain.hypotheses if h.get("target") == "stone")
             self.assertEqual(stone_hyp.get("tried"), 1)
 
+    def test_bundled_book_is_readable_in_hand(self):
+        w, adam = _seed_world()
+        adam.brain.reading["level"] = 4
+        book = books._make(w, "candle")
+        w.books["candle"] = {
+            "found": True, "spots": [], "lost": False,
+            "placed_tick": 0, "pages_seen": 0,
+        }
+        bundle = {"was": "bundle", "parts": [it.grass_bundle(w, 1.0), book]}
+        adam.hands = [bundle, None]
+        w.tick = books.TICKS_PER_PAGE
+        books.read(w, adam)
+        self.assertGreater(w.books["candle"]["pages_seen"], 0)
+        self.assertGreater(adam.brain.reading["text_words"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

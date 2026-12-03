@@ -93,10 +93,15 @@ def _run_one(args):
 
     hyps = getattr(br, "hypotheses", [])
     resolved = [h for h in hyps if h.get("status") != "pending"]
+    pages_seen = sum(s.get("pages_seen", 0) for s in getattr(w, "books", {}).values())
+    rs = br.reading_summary()
     return {
         "seed": seed,
         "mode": mode,
-        "reading_level": br.reading.get("level", 0),
+        "reading_level": rs["level"],
+        "book_pages_seen": pages_seen,
+        "text_words": rs["book_words_seen"],
+        "text_known": rs["book_words_known"],
         "bad_dreams": dreams,
         "physics": phys,
         "biology": bio,
@@ -132,6 +137,7 @@ def main():
             "mean_dreams": round(sum(r["bad_dreams"] for r in sub) / len(sub), 2),
             "mean_physics": round(sum(phys) / len(phys), 2) if phys else None,
             "mean_biology": round(sum(bio) / len(bio), 2) if bio else None,
+            "mean_text_words": round(sum(r["text_words"] for r in sub) / len(sub), 1),
             "mean_target_dict_trials": round(sum(r["target_dict_trials"] for r in sub) / len(sub), 1),
             "mean_hyp_resolved": round(sum(r["hypotheses_resolved"] for r in sub) / len(sub), 2),
             "mean_claim_accuracy": round(sum(r["claim_accuracy"] for r in sub) / len(sub), 3),

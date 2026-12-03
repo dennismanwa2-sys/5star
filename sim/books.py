@@ -77,6 +77,18 @@ def _find(world, key):
     return None
 
 
+def _held_book_key(item):
+    if not item:
+        return None
+    if item.get("book"):
+        return item["book"]
+    for part in item.get("parts", ()):
+        found = _held_book_key(part)
+        if found:
+            return found
+    return None
+
+
 def _best_spot(world, avoid):
     best, best_n = None, -1
     for k, n in world.footsteps.items():
@@ -98,7 +110,7 @@ def update(world):
 
     # First time he picks one up.
     for h in main.hands:
-        key = h.get("book") if h else None
+        key = _held_book_key(h)
         if key and not world.books.get(key, {}).get("found"):
             state = world.books.setdefault(key, {})
             state["found"] = True
@@ -267,7 +279,7 @@ def read(world, bot):
     if not bot.is_main or bot.brain is None or not hasattr(bot.brain, "see_page"):
         return
     for h in bot.hands:
-        key = h.get("book") if h else None
+        key = _held_book_key(h)
         if not key or world.tick % TICKS_PER_PAGE:
             continue
         state = world.books[key]
