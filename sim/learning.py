@@ -646,7 +646,7 @@ class LearningBrain(Brain):
             self._feed_pull(obs, cands, totals)
         if WORD_REASONS:
             self._word_pull(obs, pulls)
-        self._hypothesis_pull(obs, cands, totals, pulls)
+        self._hypothesis_pull(obs, cands, totals)
         for u, (dx, dy) in pulls:
             for i, c in enumerate(cands):
                 if c[0][0] != "move":
@@ -1213,7 +1213,7 @@ class LearningBrain(Brain):
         del self.hypotheses[:-24]
         return True
 
-    def _hypothesis_pull(self, obs, cands, totals, pulls):
+    def _hypothesis_pull(self, obs, cands, totals):
         """Gentle, winter-safe, in-reach curiosity toward untested Level 4 book claims."""
         from . import books
         if not books.BOOK_EXPERIMENTS:

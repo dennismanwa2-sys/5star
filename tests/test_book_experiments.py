@@ -263,33 +263,33 @@ class BookExperimentBridgeTests(unittest.TestCase):
                 obs = observe(w, adam)
                 cands = adam.brain._candidates(obs, w.rng)
                 base_totals = [0.0] * len(cands)
-                pulls = []
-                adam.brain._hypothesis_pull(obs, cands, base_totals, pulls)
+                adam.brain._hypothesis_pull(obs, cands, base_totals)
                 self.assertEqual(base_totals, [0.0] * len(cands), state)
-                self.assertEqual(pulls, [], state)
 
             # When well, warm, and calm, curiosity pull activates on the in-reach sea claim.
+            adam.hunger = 0.8
+            adam.thirst = 0.8
             adam.warmth = 0.8
+            adam.energy = 0.8
             adam.health = 0.8
             adam.fear = 0.0
             obs = observe(w, adam)
             cands = adam.brain._candidates(obs, w.rng)
             active_totals = [0.0] * len(cands)
-            pulls = []
-            adam.brain._hypothesis_pull(obs, cands, active_totals, pulls)
+            adam.brain._hypothesis_pull(obs, cands, active_totals)
             self.assertTrue(any(v > 0.0 for v in active_totals))
             # Multiple matching pending claims cap pull at 0.40 * INSTINCT instead of stacking.
             adam.brain.add_hypothesis({"target": "sea", "action": "eat", "claim": "eat sea hunger", "outcomes": [["hunger", True]], "status": "pending"})
             adam.brain.add_hypothesis({"target": "sea", "action": "eat", "claim": "eat sea energy", "outcomes": [["energy", True]], "status": "pending"})
             stacked_totals = [0.0] * len(cands)
-            adam.brain._hypothesis_pull(obs, cands, stacked_totals, [])
+            adam.brain._hypothesis_pull(obs, cands, stacked_totals)
             self.assertAlmostEqual(max(stacked_totals), max(active_totals), places=6)
 
             # Decayed word strength (< 0.25) still resolves visually matched targets.
             adam.brain.steps = 500000
             self.assertLess(adam.brain.words.strength("sea", adam.brain.steps), 0.1)
             decayed_totals = [0.0] * len(cands)
-            adam.brain._hypothesis_pull(obs, cands, decayed_totals, [])
+            adam.brain._hypothesis_pull(obs, cands, decayed_totals)
             self.assertAlmostEqual(max(decayed_totals), max(active_totals), places=6)
 
             # Decayed word strength (< 0.2) still writes tool-split dictionary entries alongside hyp['tried'].

@@ -1,6 +1,6 @@
 """Controlled benchmark for Level 4 book-to-experiment curiosity bridge.
 
-Compares three conditions on identical 48x48 neural islands over 60 days:
+Compares three conditions on identical 48x48 neural islands over N days (e.g. 120):
   - baseline (BOOK_EXPERIMENTS = False)
   - book_experiments (BOOK_EXPERIMENTS = True + field claims ingested at Level 4)
   - random_curiosity (equal-size random unrelated curiosity targets on the same schedule)
@@ -8,10 +8,10 @@ Compares three conditions on identical 48x48 neural islands over 60 days:
 Measures:
   1) physics & biology exam scores (broad non-regression check)
   2) bad dreams & survival (safety check)
-  3) hands-on dictionary experiment coverage (water/sea/stone+stone/grass+stone) & claim verification accuracy
+  3) hands-on dictionary experiment coverage (water/sea/fruit/grass+stone) & claim verification accuracy
   4) hypothesis resolution accuracy across true claims and false claims
 
-python tools/book_experiments_test.py --seeds 11 13 29 37 --days 60
+python tools/book_experiments_test.py --seeds 11 13 29 37 --days 120
 """
 import argparse
 from concurrent.futures import ProcessPoolExecutor
@@ -75,7 +75,7 @@ def _run_one(args):
     bio = w.bio_exams[-1]["score"] if w.bio_exams else None
 
     dict_trials = 0
-    for word, act, tool in (("water", "eat", None), ("sea", "eat", None), ("stone", "hit", "stone"), ("grass", "hit", "stone")):
+    for word, act, tool in (("water", "eat", None), ("sea", "eat", None), ("fruit", "eat", None), ("grass", "hit", "stone")):
         e = br.dictionary.entries.get(word, {})
         if tool and any(k.startswith(f"{act} with ") for k in e.get("with", {})):
             dict_trials += e.get("with", {}).get(f"{act} with {tool}", {}).get("times", 0)
