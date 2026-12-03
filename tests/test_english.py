@@ -36,3 +36,63 @@ class EnglishTests(unittest.TestCase):
         self.assertEqual(m2.words, m.words)
         self.assertTrue(m2.knows("tree"))
         self.assertFalse(m2.knows("candle"))
+
+    def test_expand_vocab_preserves_weights_and_learns_new_words(self):
+        from sim import english
+        toks = english.tokenize(self._stories())
+        m = english.English.from_text(toks, size=25)
+        ctx, tgt = m.windows(m.ids(toks), m.index[english.BOS])
+        r = np.random.default_rng(0)
+        for _ in range(200):
+            b = r.integers(0, len(tgt), 64)
+            m.train_batch(ctx[b], tgt[b], 3e-3)
+        old_v = len(m.words)
+        e_prev = m.E.copy()
+        w2_prev = m.W2.copy()
+        b2_prev = m.b2.copy()
+        seen_prev = m.seen.copy()
+        before_surprise = m.surprise(toks[:200])
+
+        added = m.expand_vocab(["candle", "combustion", "candle", "girl", ""])
+        self.assertEqual(added, ["candle", "combustion"])
+        self.assertEqual(len(m.words), old_v + 2)
+        self.assertTrue(np.array_equal(m.E[:old_v], e_prev))
+        self.assertTrue(np.array_equal(m.W2[:, :old_v], w2_prev))
+        self.assertTrue(np.array_equal(m.b2[:old_v], b2_prev))
+        self.assertTrue(np.array_equal(m.seen[:old_v], seen_prev))
+        self.assertLess(abs(m.surprise(toks[:200]) - before_surprise), 0.1)
+        self.assertEqual(m.next_words("there was a little", 1)[0][0], "girl")
+
+        wiki_toks = english.tokenize("The candle showed bright combustion. " * 60)
+        ctx2, tgt2 = m.windows(m.ids(wiki_toks), m.index[english.BOS])
+        for _ in range(40):
+            b = r.integers(0, len(tgt2), 32)
+            m.train_batch(ctx2[b], tgt2[b], 3e-3)
+        self.assertTrue(m.knows("candle"))
+        self.assertTrue(m.knows("combustion"))
+
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "w.english.npz")
+            m.save(p)
+            m2 = english.English.load(p)
+        self.assertEqual(m2.words, m.words)
+        self.assertTrue(m2.knows("candle"))
+
+    def test_expand_from_text_and_pos_tracking(self):
+        from sim import english
+        from tools import train_english
+        m = english.English.from_text(english.tokenize("the cat sat. " * 20), size=20)
+        sample = english.tokenize("carbon carbon carbon hydrogen hydrogen rare_once 123!")
+        added = m.expand_from_text(sample, add=5, min_count=2)
+        self.assertEqual(added, ["carbon", "hydrogen"])
+
+        with tempfile.TemporaryDirectory() as d:
+            pos_file = os.path.join(d, "world.english.npz.pos.json")
+            with open(pos_file, "w", encoding="utf-8") as f:
+                import json
+                json.dump({"pos": 12345}, f)
+            self.assertEqual(train_english._load_pos(pos_file, "TinyStoriesV2-GPT4-train.txt"), 12345)
+            self.assertEqual(train_english._load_pos(pos_file, "SimpleWikipedia.txt"), 0)
+            train_english._save_pos(pos_file, "SimpleWikipedia.txt", 999)
+            self.assertEqual(train_english._load_pos(pos_file, "TinyStoriesV2-GPT4-train.txt"), 12345)
+            self.assertEqual(train_english._load_pos(pos_file, "SimpleWikipedia.txt"), 999)

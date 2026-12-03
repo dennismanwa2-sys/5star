@@ -57,11 +57,60 @@ class English:
     # ---------- vocabulary ----------
     @classmethod
     def from_text(cls, tokens, size=VOCAB, seed=0):
-        counts = {}
-        for t in tokens:
-            counts[t] = counts.get(t, 0) + 1
-        top = sorted(counts, key=lambda w: -counts[w])[:size - 2]
+        top = _ranked_tokens(tokens, exclude=(UNK, BOS))[:size - 2]
         return cls([UNK, BOS] + top, seed)
+
+    def expand_vocab(self, new_words, seed=0):
+        """Append new words without disturbing existing weights, counts, or Adam state."""
+        added = []
+        seen_new = set(self.index)
+        for w in new_words:
+            if isinstance(w, str) and w and w not in seen_new:
+                seen_new.add(w)
+                added.append(w)
+        if not added:
+            return []
+        old_v = len(self.words)
+        k = len(added)
+        r = np.random.default_rng(seed)
+        e_new = r.normal(0, 0.1, (k, DIM)).astype(np.float32)
+        w2_new = r.normal(0, HIDDEN ** -0.5, (HIDDEN, k)).astype(np.float32)
+        b2_init = np.float32(np.percentile(self.b2, 10)) if len(self.b2) > 2 else np.float32(0.0)
+        b2_new = np.full(k, b2_init, np.float32)
+        self.E = np.vstack([self.E, e_new])
+        self.W2 = np.hstack([self.W2, w2_new])
+        self.b2 = np.concatenate([self.b2, b2_new])
+        self.seen = np.concatenate([self.seen, np.zeros(k, np.int64)])
+        if self._adam is not None:
+            m_e, v_e = self._adam[0]
+            self._adam[0] = (
+                np.vstack([m_e, np.zeros((k, DIM), np.float32)]),
+                np.vstack([v_e, np.zeros((k, DIM), np.float32)]),
+            )
+            m_w2, v_w2 = self._adam[3]
+            self._adam[3] = (
+                np.hstack([m_w2, np.zeros((HIDDEN, k), np.float32)]),
+                np.hstack([v_w2, np.zeros((HIDDEN, k), np.float32)]),
+            )
+            m_b2, v_b2 = self._adam[4]
+            self._adam[4] = (
+                np.concatenate([m_b2, np.zeros(k, np.float32)]),
+                np.concatenate([v_b2, np.zeros(k, np.float32)]),
+            )
+        self.words.extend(added)
+        for idx, w in enumerate(added, start=old_v):
+            self.index[w] = idx
+        return added
+
+    def expand_from_text(self, tokens, add=2000, min_count=5, seed=0):
+        """Pick up to `add` frequent alphabetical words from `tokens` not yet in vocab."""
+        if add <= 0:
+            return []
+        candidates = [
+            w for w in _ranked_tokens(tokens, exclude=self.index, min_count=min_count)
+            if w.isalpha()
+        ][:add]
+        return self.expand_vocab(candidates, seed=seed)
 
     def ids(self, tokens):
         unk = self.index[UNK]
@@ -184,6 +233,17 @@ class English:
         m._adam = None
         m.step = 0                                 # (optimizer restarts after loading)
         return m
+
+
+def _ranked_tokens(tokens, exclude=(), min_count=1):
+    excluded = set(exclude)
+    counts = {}
+    for t in tokens:
+        if t not in excluded:
+            counts[t] = counts.get(t, 0) + 1
+    if min_count > 1:
+        return sorted((w for w, c in counts.items() if c >= min_count), key=lambda w: -counts[w])
+    return sorted(counts, key=lambda w: -counts[w])
 
 
 def path_for(save_path):
