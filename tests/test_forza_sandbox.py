@@ -51,12 +51,35 @@ class ForzaSandboxTests(unittest.TestCase):
             self.assertEqual(origin["action"], "answer_origin")
             self.assertIn("beyond your island", origin["say"].lower())
 
-            # Low needs immediately pause lessons ("know when to stop").
+            # Low needs immediately pause lessons ("know when to stop"), and stop stays latched.
             adam = next(b for b in w.bots if b.is_main)
             adam.warmth = 0.35
             paused = teacher.respond(w, "what about fire?")
             self.assertEqual(paused["action"], "pause")
             self.assertTrue(teacher.stopped)
+            lessons_before = teacher.lessons_given
+
+            # Even after warmth recovers, latched stop prevents further teaching until resume().
+            adam.warmth = 0.90
+            latched = teacher.respond(w, "tell me about stone")
+            self.assertEqual(latched["action"], "stopped")
+            self.assertTrue(teacher.stopped)
+            self.assertEqual(teacher.lessons_given, lessons_before)
+
+            teacher.resume()
+            resumed = teacher.respond(w, "tell me about stone")
+            self.assertEqual(resumed["action"], "teach_step")
+            self.assertEqual(teacher.lessons_given, lessons_before + 1)
+
+    def test_refuses_to_overwrite_source_save(self):
+        with tempfile.TemporaryDirectory() as d:
+            src = self._src_world(d)
+            before_sha = hashlib.sha256(src.read_bytes()).hexdigest()
+            with self.assertRaises(ValueError):
+                forza_sandbox.clone_adam_into_sandbox(str(src), dst_save=str(src))
+            with self.assertRaises(ValueError):
+                forza_sandbox.run_sandbox_session(str(src), out_save=str(src), ticks=2)
+            self.assertEqual(before_sha, hashlib.sha256(src.read_bytes()).hexdigest())
 
 
 if __name__ == "__main__":

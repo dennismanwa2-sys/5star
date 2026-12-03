@@ -62,11 +62,22 @@ class ForzaTeacher:
         self.introduced = True
         return FORZA_INTRO
 
+    def resume(self):
+        """Explicitly clear a latched stop when starting or resuming a lesson."""
+        self.stopped = False
+
     def respond(self, world, adam_utterance=None):
         """Generate one calm, need-aware response grounded in Adam's live state."""
         adam = next(b for b in world.bots if b.is_main)
         if not self.introduced:
             self.introduce()
+
+        if self.stopped:
+            return {
+                "action": "stopped",
+                "reason": "already_stopped",
+                "say": "We already paused for now — resume explicitly when ready to continue.",
+            }
 
         needs = adam.needs()
         if not adam.alive or adam.sick > 0 or min(needs) < self.min_need or adam.fear > self.max_fear:
@@ -131,8 +142,18 @@ class ForzaTeacher:
         }
 
 
+def _same_path(a, b):
+    return os.path.normcase(os.path.realpath(os.path.abspath(a))) == os.path.normcase(
+        os.path.realpath(os.path.abspath(b))
+    )
+
+
 def clone_adam_into_sandbox(src_save, dst_save=None, mine_island=False, seed=71):
     """Copy Adam's trained brain/teacher/english read-only into an isolated sandbox world."""
+    if dst_save:
+        from sim import english as eng_mod
+        if _same_path(src_save, dst_save) or _same_path(eng_mod.path_for(src_save), eng_mod.path_for(dst_save)):
+            raise ValueError(f"Sandbox output path must differ from source save: {src_save}")
     src_w = engine.load(src_save)
     src_adam = next(b for b in src_w.bots if b.is_main)
 
@@ -237,14 +258,16 @@ def run_sandbox_session(src_save="saves/world.json.gz", out_save=None, mine_isla
         for _ in range(max(1, ticks // 2)):
             engine.step(w)
 
-        turn2 = teacher.respond(w, "where is ore and how does stone make metal in fire")
-        transcript.append({"speaker": "Adam_prompt_and_Forza", **turn2})
+        if not teacher.stopped:
+            turn2 = teacher.respond(w, "where is ore and how does stone make metal in fire")
+            transcript.append({"speaker": "Adam_prompt_and_Forza", **turn2})
 
         for _ in range(max(1, ticks // 2)):
             engine.step(w)
 
-        turn3 = teacher.respond(w, "stop for now")
-        transcript.append({"speaker": "Forza_stop", **turn3})
+        if not teacher.stopped:
+            turn3 = teacher.respond(w, "stop for now")
+            transcript.append({"speaker": "Forza_stop", **turn3})
 
     if out_save:
         engine.save(w, out_save)
