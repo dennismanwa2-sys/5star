@@ -28,8 +28,9 @@ def load(path):
     return json.loads(Path(path).read_text(encoding='utf-8-sig'))
 
 
-def replay_games(directory):
+def replay_games(directory, names=None):
     from sim.solitaire import SolitaireGame
+    from sim.spider import SpiderGame
     from sim.chess_game import ChessGame
     result = {}
     private = load(directory / 'private-replay-keys.json')
@@ -48,7 +49,11 @@ def replay_games(directory):
             for item in value:
                 public(item)
 
-    for name in ('solitaire', 'chess'):
+    if names is None:
+        names = ['solitaire', 'chess']
+        if (directory / 'spider-traces.jsonl').exists():
+            names.append('spider')
+    for name in names:
         game, games, moves, wins = None, 0, 0, 0
         for line in (directory / (name + '-traces.jsonl')).read_text(encoding='utf-8').splitlines():
             row = json.loads(line)
@@ -57,7 +62,7 @@ def replay_games(directory):
                 if game is not None:
                     raise ValueError('Missing game end trace')
                 private_seed = keys[(name, row['deal_id'])]
-                game = SolitaireGame(private_seed, row['tier']) if name == 'solitaire' else ChessGame(private_seed, row['tier'])
+                game = SolitaireGame(private_seed, row['tier']) if name == 'solitaire' else (SpiderGame(private_seed, row['tier']) if name == 'spider' else ChessGame(private_seed, row['tier']))
                 assert game.observe() == row['view'], 'Start-view mismatch'
             elif row['event'] == 'move':
                 assert game.observe() == row['before'], 'Pre-move view mismatch'
@@ -67,7 +72,7 @@ def replay_games(directory):
                 assert game.observe() == row['after'], 'Post-move view mismatch'
                 moves += 1
             elif row['event'] == 'end':
-                won = game.won if name == 'solitaire' else game.won()
+                won = game.won if name in ('solitaire', 'spider') else game.won()
                 assert won == row['won'], 'Win claim mismatch'
                 assert game.observe() == row['final_view'], 'Final-view mismatch'
                 games += 1; wins += won; game = None
