@@ -415,7 +415,7 @@ def clue_to_concept_signals(grade):
         clue = str(detail.get("clue", ""))
         if not target.isalpha():
             continue
-        masked = re.sub(rf"\\b{re.escape(target)}\\b", "____", clue, flags=re.IGNORECASE)
+        masked = re.sub(rf"\b{re.escape(target)}\b", "____", clue, flags=re.IGNORECASE)
         if "____" not in masked:
             continue
         signals.append({
