@@ -62,7 +62,10 @@ def replay_games(directory, names=None):
                 if game is not None:
                     raise ValueError('Missing game end trace')
                 private_seed = keys[(name, row['deal_id'])]
-                game = SolitaireGame(private_seed, row['tier']) if name == 'solitaire' else (SpiderGame(private_seed, row['tier']) if name == 'spider' else ChessGame(private_seed, row['tier']))
+                game_classes = {'solitaire': SolitaireGame, 'spider': SpiderGame, 'chess': ChessGame}
+                if name not in game_classes:
+                    raise ValueError(f'Unknown game: {name}')
+                game = game_classes[name](private_seed, row['tier'])
                 assert game.observe() == row['view'], 'Start-view mismatch'
             elif row['event'] == 'move':
                 assert game.observe() == row['before'], 'Pre-move view mismatch'

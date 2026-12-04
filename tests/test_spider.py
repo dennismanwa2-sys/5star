@@ -121,6 +121,44 @@ class SpiderRulesAndOpacityTests(unittest.TestCase):
             self.assertEqual(fresh['face_down_counts'][0], 5)
             self.assertEqual(fresh['completed_suits'], [])
 
+    def test_multistep_learner_choose_is_invariant_to_hidden_permutation(self):
+        from sim.game_learning import LearnedGameModel
+        a = SpiderGame(seed=31, tier='suit2_random')
+        # Set up a multi-card face-up tableau over non-empty hidden stacks so 4+ moves stay hidden-safe.
+        a._tableau = [[7, 6, 5], [7, 6], [8], [5], [4], [3], [2], [1], [0], []]
+        b = copy.deepcopy(a)
+        hidden = [c for col in b._hidden for c in col] + list(b._stock)
+        hidden.reverse()
+        for i, col in enumerate(b._hidden):
+            b._hidden[i] = hidden[:len(col)]
+            del hidden[:len(col)]
+        b._stock = hidden
+
+        ma = LearnedGameModel(seed=42, depth=4, epsilon=0.1)
+        mb = LearnedGameModel(seed=42, depth=4, epsilon=0.1)
+        steps_checked = 0
+        for _ in range(4):
+            oa, ob = a.observe(), b.observe()
+            la, lb = a.legal_actions(), b.legal_actions()
+            self.assertEqual(oa, ob)
+            self.assertEqual(la, lb)
+            safe_moves = [
+                act for act in la
+                if act[0] == 'move' and (act[2] < len(oa['tableau'][act[1]]) or oa['face_down_counts'][act[1]] == 0)
+            ]
+            self.assertTrue(safe_moves)
+            ca = ma.choose(oa, safe_moves)
+            cb = mb.choose(ob, safe_moves)
+            self.assertEqual(ca, cb)
+            ra, da = a.step(ca)
+            rb, db = b.step(cb)
+            self.assertEqual((ra, da), (rb, db))
+            ma.learn(oa, ca, ra, a.observe(), da)
+            mb.learn(ob, cb, rb, b.observe(), db)
+            steps_checked += 1
+        self.assertEqual(steps_checked, 4)
+        self.assertEqual(ma.choose(a.observe(), a.legal_actions()), mb.choose(b.observe(), b.legal_actions()))
+
     def test_same_suit_runs_move_together_while_mixed_suit_stacks_cannot(self):
         g = SpiderGame(seed=0, tier='suit2_random')
         g._hidden = [[] for _ in range(10)]

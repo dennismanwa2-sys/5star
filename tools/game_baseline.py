@@ -53,15 +53,22 @@ def player_worker(conn):
 
 def referee_worker(conn, game_name, seed, tier):
     # Only this process owns private game state and seeds.
-    if game_name == 'solitaire':
-        from sim.solitaire import SolitaireGame
-        game = SolitaireGame(seed, tier)
-    elif game_name == 'spider':
-        from sim.spider import SpiderGame
-        game = SpiderGame(seed, tier)
-    else:
-        from sim.chess_game import ChessGame
-        game = ChessGame(seed, tier)
+    def _make_game(name):
+        if name == 'solitaire':
+            from sim.solitaire import SolitaireGame
+            return SolitaireGame(seed, tier)
+        if name == 'spider':
+            from sim.spider import SpiderGame
+            return SpiderGame(seed, tier)
+        if name == 'chess':
+            from sim.chess_game import ChessGame
+            return ChessGame(seed, tier)
+        raise ValueError(f'Unknown game: {name}')
+
+    builders = {'solitaire': _make_game, 'spider': _make_game, 'chess': _make_game}
+    if game_name not in builders:
+        raise ValueError(f'Unknown game: {game_name}')
+    game = builders[game_name](game_name)
     try:
         while True:
             req = recv(conn)
