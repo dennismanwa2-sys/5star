@@ -638,16 +638,49 @@ class LearningBrain(Brain):
         cold, fires he can see close by) pull at him a little."""
         px, py = obs["pos"]
         pulls = []
-        for k in (0, 1, 2):
+        for k in (0, 1):
             u = max(0.0, 0.5 - obs["needs"][k]) * 2
             if u <= 0:
                 continue
             spots = [(x - px, y - py) for x, y in self.places[k]]
-            if k == 2:
-                spots += [(v["dx"], v["dy"]) for v in obs["view"]
-                          if v.get("fire") and max(abs(v["dx"]), abs(v["dy"])) <= 3]
             if spots:
                 pulls.append((u, min(spots, key=lambda d: max(abs(d[0]), abs(d[1])))))
+        # Warmth (k=2): start earlier (0.65) for winter runway; prioritize live visible fires
+        # over remembered warm spots and stay beside (not inside) an adjacent fire.
+        u_warm = max(0.0, 0.5 - obs["needs"][2]) * 2
+        fire_in_reach = any(r["type"] == "fire" for r in obs["reach"])
+        if u_warm > 0:
+            live_fires = [(v["dx"], v["dy"]) for v in obs["view"] if v.get("fire")]
+            if live_fires:
+                fx, fy = min(live_fires, key=lambda d: max(abs(d[0]), abs(d[1])))
+                fdist = max(abs(fx), abs(fy))
+                if fdist <= 1 and obs["needs"][0] >= 0.35 and obs["needs"][1] >= 0.35:
+                    for i, c in enumerate(cands):
+                        act = c[0]
+                        if act[0] == "move":
+                            mx, my = DIRS8[act[1] % 8]
+                            nd = max(abs(fx - mx), abs(fy - my))
+                            if (mx, my) == (fx, fy) or nd > 1:
+                                totals[i] -= INSTINCT * u_warm * 1.2
+                        elif act[0] == "rest":
+                            totals[i] += INSTINCT * u_warm * 0.6
+                else:
+                    pulls.append((u_warm * 1.2, (fx, fy)))
+            elif self.places[2]:
+                spots = [(x - px, y - py) for x, y in self.places[2]]
+                pulls.append((u_warm, min(spots, key=lambda d: max(abs(d[0]), abs(d[1])))))
+            if not fire_in_reach:
+                for i, c in enumerate(cands):
+                    if c[0][0] == "skill" and c[0][1] < len(getattr(self, "_skill_keys", ())) and self.skills.get(self._skill_keys[c[0][1]], {}).get("outcome") == "fire":
+                        totals[i] += INSTINCT * u_warm * 0.9
+        # Calm, healthy curiosity near an existing fire: gently nudge testing a cool held item
+        # against the fire so chemistry (charcoal, dried clay, cooked fruit) can be discovered.
+        if fire_in_reach and min(obs["needs"]) >= 0.55 and obs["fear"] <= 0.15:
+            for i, c in enumerate(cands):
+                act, target, tool = c[0], c[3], c[4]
+                if act[0] == "hit" and target and target[0] == "fire" and tool is not None:
+                    if tool[7] <= 0 and tool[8] < 80:
+                        totals[i] += INSTINCT * 0.25
         # Thirst: any water pulls (seen, or in reach to drink); what's worth drinking
         # he still has to learn (sea water makes him thirstier).
         u = max(0.0, 0.5 - obs["needs"][1]) * 2
@@ -730,9 +763,9 @@ class LearningBrain(Brain):
         for i, c in enumerate(cands):
             action, target, tool = c[0], c[3], c[4]
             if action[0] == "drop" and len(action) > 2 and target and target[0] == "fire":
-                totals[i] += INSTINCT * u * self._feed_like(self.feed_looks, tool)
+                totals[i] += INSTINCT * u * 1.2 * self._feed_like(self.feed_looks, tool)
             elif action[0] == "grab" and target and target[0] == "item":
-                totals[i] += INSTINCT * u * 0.5 * self._feed_like(self.feed_looks, target[1])
+                totals[i] += INSTINCT * u * 0.6 * self._feed_like(self.feed_looks, target[1])
 
     def _fire_like(self, f):
         """How much a thing looks like something he has seen make a spark or fire (0..1)."""
@@ -770,6 +803,10 @@ class LearningBrain(Brain):
             return
         held = sum(1 for h in obs["hands"] if h and self._fire_like(h) > 0.5)
         if held >= 2:
+            if not any(r["type"] == "fire" for r in obs["reach"]):
+                for i, c in enumerate(cands):
+                    if c[0][0] == "hit" and c[3] and c[3][0] == "hand":
+                        totals[i] += INSTINCT * u * 0.9
             return
         for i, c in enumerate(cands):
             if c[0][0] == "grab" and c[3] and c[3][0] == "item":

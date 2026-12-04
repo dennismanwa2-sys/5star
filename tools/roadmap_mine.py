@@ -81,6 +81,93 @@ def snapshot(w, seed, mode, elapsed_days, initial_fire):
             'claim_accuracy': sum(c['verdict'] == c['expected'] for c in claims) / len(claims)}
 
 
+
+def _step_toward(w, body, tx, ty):
+    best_dir, best_d = None, max(abs(body.x - tx), abs(body.y - ty))
+    for d_idx, (dx, dy) in enumerate(((0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1))):
+        nx, ny = body.x + dx, body.y + dy
+        if w.inside(nx, ny) and w.walkable(w.idx(nx, ny)):
+            nd = max(abs(nx - tx), abs(ny - ty))
+            if nd < best_d:
+                best_d, best_dir = nd, d_idx
+    if best_dir is not None:
+        body.brain.plan.append(('move', best_dir))
+
+
+def _guide_teacher_companion(w, body, adam):
+    """Keep a teacher bot self-sustaining and within hearing range via native actions (baseline & combined)."""
+    if not body.alive or not adam.alive or body.brain is None or body.brain.plan:
+        return
+    reach = bots.reach(w, body)
+    # 1. Thirst: drink any fresh water in reach (river or lake) or walk toward nearest fresh water.
+    if body.thirst < 0.65:
+        for k, (kind, ti, _) in enumerate(reach):
+            if kind == 'water' and w.ground[ti] in world.FRESH:
+                body.brain.plan.append(('eat', k + 2))
+                return
+        best = None
+        for dy in range(-12, 13):
+            for dx in range(-12, 13):
+                nx, ny = body.x + dx, body.y + dy
+                if w.inside(nx, ny) and w.ground[w.idx(nx, ny)] in world.FRESH:
+                    d = max(abs(dx), abs(dy))
+                    if best is None or d < best[0]:
+                        best = (d, nx, ny)
+        if best is not None:
+            _step_toward(w, body, best[1], best[2])
+            return
+    # 2. Hunger: eat safe fruit in reach or walk toward nearest safe fruiting bush.
+    if body.hunger < 0.65:
+        for k, (kind, ti, thing) in enumerate(reach):
+            if kind == 'plant' and w.plant[ti] == world.BUSH and w.fruit[ti] > 0 and not w.poison[ti]:
+                body.brain.plan.append(('eat', k + 2))
+                return
+            if kind == 'item' and thing.get('food', 0) > 0 and thing.get('poison', 0) <= 0:
+                body.brain.plan.append(('eat', k + 2))
+                return
+        best = None
+        for dy in range(-12, 13):
+            for dx in range(-12, 13):
+                nx, ny = body.x + dx, body.y + dy
+                if w.inside(nx, ny):
+                    ti = w.idx(nx, ny)
+                    if w.plant[ti] == world.BUSH and w.fruit[ti] > 0 and not w.poison[ti]:
+                        d = max(abs(dx), abs(dy))
+                        if best is None or d < best[0]:
+                            best = (d, nx, ny)
+        if best is not None:
+            _step_toward(w, body, best[1], best[2])
+            return
+    # 3. Warmth: stay beside a live fire if cold, or shelter under trees/hollow out of wind.
+    if body.warmth < 0.55:
+        if w.fires:
+            fx, fy = min((w.xy(fi) for fi in w.fires), key=lambda p: max(abs(p[0] - body.x), abs(p[1] - body.y)))
+            if max(abs(fx - body.x), abs(fy - body.y)) <= 1:
+                body.brain.plan.append(('rest',))
+                return
+            _step_toward(w, body, fx, fy)
+            return
+        best = None
+        for dy in range(-8, 9):
+            for dx in range(-8, 9):
+                nx, ny = body.x + dx, body.y + dy
+                if w.inside(nx, ny):
+                    ti = w.idx(nx, ny)
+                    if w.walkable(ti) and (w.hollow(ti) or w.plant[ti] >= world.BUSH):
+                        d = max(abs(dx), abs(dy))
+                        if best is None or d < best[0]:
+                            best = (d, nx, ny)
+        if best is not None:
+            if best[0] == 0:
+                body.brain.plan.append(('rest',))
+            else:
+                _step_toward(w, body, best[1], best[2])
+            return
+    # 4. Stay within hearing range of Adam.
+    if max(abs(body.x - adam.x), abs(body.y - adam.y)) > 4:
+        _step_toward(w, body, adam.x, adam.y)
+
+
 def run_one(job):
     src, out_dir, seed, mode, maximum_days, *options = job
     controlled_trials = bool(options[0]) if options else False
@@ -123,8 +210,12 @@ def run_one(job):
 
     adam.brain.decide = observed_decide
     rows = []
+    last_trial_day = -1
     start = time.monotonic()
     for tick in range(maximum_days * 96):
+        if True:
+            for body in teacher_bodies.values():
+                _guide_teacher_companion(w, body, adam)
         if mode == 'combined' and tick % 8 == 0:
             healthy = adam.alive and adam.sick <= 0 and min(adam.needs()) >= .55 and adam.fear <= .15
             for teacher in teachers:
@@ -142,12 +233,20 @@ def run_one(job):
                 drills = teachers[0].drill_vocab(w, max_prompts=4)
                 for drill in drills:
                     append(trace, {'tick': w.tick, 'speaker': 'Forza', 'drill': drill})
-        if (controlled_trials and mode == 'combined' and tick % 96 == 0
+        day_idx = tick // 96
+        if (controlled_trials and mode == 'combined' and tick % 8 == 0
+                and day_idx > last_trial_day
                 and in_hearing(teachers[1]) and not teachers[1].stopped):
-            from tools.gpt_variable_trials import controlled_wetness_trial
-            trial = controlled_wetness_trial(w, teachers[1], seed * 1000003 + w.tick * 97 + 1907)
+            from tools.gpt_variable_trials import controlled_heat_trial, controlled_wetness_trial
+            trial_seed = seed * 1000003 + w.tick * 97 + 1907
+            if day_idx % 2 == 0:
+                trial = controlled_wetness_trial(w, teachers[1], trial_seed)
+            else:
+                item_kind = ('stick', 'clay', 'fruit')[(day_idx // 2) % 3]
+                trial = controlled_heat_trial(w, teachers[1], trial_seed, item_kind=item_kind)
             append(trace, {'tick': w.tick, 'speaker': 'GPT', **trial})
             if trial['action'] == 'controlled_variable_trial':
+                last_trial_day = day_idx
                 trial_stats['pairs'] += 1
                 trial_stats['input_alias_pairs'] += trial['model_input_alias']
                 trial_stats['different_outcome_pairs'] += trial['outcomes_differ']
