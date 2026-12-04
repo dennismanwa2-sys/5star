@@ -64,10 +64,30 @@ class CrosswordAndMeaningTests(unittest.TestCase):
         self.assertIn("accuracy", fb_grade)
 
         curr = crossword.CrosswordCurriculum(start_tier=1, promote_at=0.75, window=2)
-        curr.record({"seed": 1, "solved": True, "accuracy": 1.0}, {"backtracks": 0, "constraint_rescues": []})
-        curr.record({"seed": 2, "solved": True, "accuracy": 1.0}, {"backtracks": 0, "constraint_rescues": []})
+        # High partial slot accuracy without solving the full puzzle must not promote.
+        curr.record({"seed": 1, "solved": False, "accuracy": 0.9}, {"backtracks": 0, "constraint_rescues": []})
+        curr.record({"seed": 2, "solved": False, "accuracy": 0.9}, {"backtracks": 0, "constraint_rescues": []})
+        self.assertEqual(curr.tier, 1)
+        curr.record({"seed": 3, "solved": True, "accuracy": 1.0}, {"backtracks": 0, "constraint_rescues": []})
+        curr.record({"seed": 4, "solved": True, "accuracy": 1.0}, {"backtracks": 0, "constraint_rescues": []})
         self.assertEqual(curr.tier, 2)
         self.assertTrue(any("promoted to tier 2" in f.get("note", "") for f in curr.findings))
+
+    def test_article_lead_applies_noise_filter(self):
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", delete=False, suffix=".txt") as tf:
+            tf.write(
+                "\nFire\nFire, flood, or earthquake are disasters such as storms.\n"
+                "\nFire\nFire is a hot burning chemical reaction that releases heat.\n"
+            )
+            path = tf.name
+        try:
+            defs = crossword.extract_definitions(["fire"], corpus_path=path)
+            self.assertIn("fire", defs)
+            self.assertNotIn("earthquake", defs["fire"].lower())
+            self.assertIn("hot", defs["fire"].lower())
+        finally:
+            import os
+            os.remove(path)
 
     def test_meaning_profile_separates_story_neighbors_from_definition(self):
         w = engine.new_world(5, size=24, brain="neural")

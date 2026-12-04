@@ -46,14 +46,20 @@ def default_corpus_path():
     return p if os.path.exists(p) else None
 
 
+def _passes_definition_filter(sent):
+    """Shared noise filter rejecting list-like enumerations and disambiguation leads."""
+    low = sent.lower().strip()
+    if low.count(",") >= 2 or any(noise in low for noise in _LIST_NOISE) or "may refer to" in low:
+        return False
+    if not re.search(r"\b(?:a|an|the|hot|liquid|solid|gas|force|plant|stone|metal|material|place|tool|energy|burning)\b", low):
+        return False
+    return bool(re.search(r"\b(?:is|are)\b", low))
+
+
 def _clean_definition_sentence(word, tail):
     """Reject list-like enumerations (e.g. 'fire, flood, or earthquake') in favor of crisp definitions."""
-    low = tail.lower().strip()
-    if low.count(",") >= 2 or any(noise in low for noise in _LIST_NOISE):
-        return None
-    if not re.search(r"\b(?:a|an|the|hot|liquid|solid|gas|force|plant|stone|metal|material|place|tool|energy|burning)\b", low):
-        return None
-    return f"{word} is {tail.strip()}"
+    sent = f"{word} is {tail.strip()}"
+    return sent if _passes_definition_filter(sent) else None
 
 
 def _extract_article_leads(path, targets):
@@ -66,18 +72,24 @@ def _extract_article_leads(path, targets):
             chunk = f.read(8_000_000)
             if not chunk:
                 break
-            buf = tail + chunk
+            buf = tail + chunk.replace(b"\r\n", b"\n")
             for w in list(need):
-                idx = buf.find(need[w])
-                if idx == -1:
-                    continue
-                after = buf[idx + len(need[w]):idx + len(need[w]) + 320].decode("utf-8", errors="ignore")
-                first_line = after.split("\n", 1)[0].strip()
-                m = re.match(r"^([^.!?]{12,180}[.!?])", first_line)
-                if m:
-                    found[w] = m.group(1).strip()
-                    del need[w]
-            tail = chunk[-64:]
+                pos = 0
+                while True:
+                    idx = buf.find(need[w], pos)
+                    if idx == -1:
+                        break
+                    pos = idx + len(need[w])
+                    after = buf[pos:pos + 320].decode("utf-8", errors="ignore")
+                    first_line = after.split("\n", 1)[0].strip()
+                    m = re.match(r"^([^.!?]{12,180}[.!?])", first_line)
+                    if m:
+                        sent = re.sub(r"\s*\(\s*\)", "", m.group(1)).strip()
+                        if _passes_definition_filter(sent):
+                            found[w] = sent
+                            del need[w]
+                            break
+            tail = buf[-64:]
     return found
 
 
@@ -422,8 +434,8 @@ class CrosswordCurriculum:
             })
         recent = [h for h in self.history if h["tier"] == self.tier][-self.window:]
         if len(recent) >= self.window:
-            rate = sum(h["accuracy"] for h in recent) / len(recent)
-            if rate >= self.promote_at and self.tier < max(TIERS):
+            solve_rate = sum(1 for h in recent if h["solved"]) / len(recent)
+            if solve_rate >= self.promote_at and self.tier < max(TIERS):
                 self.tier += 1
-                self.findings.append({"note": f"promoted to tier {self.tier} (rolling accuracy {rate:.2f})"})
+                self.findings.append({"note": f"promoted to tier {self.tier} (rolling solve rate {solve_rate:.2f})"})
         return entry
