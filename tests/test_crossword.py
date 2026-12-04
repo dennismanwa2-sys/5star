@@ -101,7 +101,7 @@ class CrosswordAndMeaningTests(unittest.TestCase):
         }
         signals = crossword.clue_to_concept_signals(grade)
         self.assertEqual([s["target"] for s in signals], ["fire"])
-        self.assertEqual(signals[0]["clue"], "____ is hot; ____proof stone stays hard.")
+        self.assertEqual(signals[0]["clue"], "____ is hot; fireproof stone stays hard.")
         self.assertEqual(signals[0]["tier"], 2)
         self.assertEqual(signals[0]["seed"], 31)
 
