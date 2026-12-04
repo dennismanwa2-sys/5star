@@ -41,8 +41,14 @@ class WorldTests(unittest.TestCase):
         adam = w.bots[0]
         engine.step(w)
         brain = adam.brain
-        while adam.life == 1:
-            engine.step(w)
+        # Exercise the engine's real body-failure/dream transition immediately.
+        # Natural survival can last arbitrarily long as the policy improves.
+        adam.health = 0.0
+        adam.hunger = adam.thirst = adam.warmth = adam.energy = 0.0
+        engine.step(w)
+        self.assertEqual(adam.life, 2)
+        self.assertTrue(adam.alive)
+        self.assertEqual(len(adam.dreams), 1)
         self.assertIs(adam.brain, brain)
 
     def test_rivers_come_from_rain_and_connect(self):

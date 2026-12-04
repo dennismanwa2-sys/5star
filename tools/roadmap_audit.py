@@ -1,6 +1,7 @@
 """Final roadmap evidence audit. Reports gate failures; never promotes a model."""
 import argparse
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -26,6 +27,69 @@ def sha(path):
 
 def load(path):
     return json.loads(Path(path).read_text(encoding='utf-8-sig'))
+
+
+def audit_english(run):
+    from tools.roadmap_english import verify_report_binding, verify_original_baseline, evaluate, input_snapshot
+    from tools.roadmap_crossword_validation import read_bound_json, load_bound_candidate, evaluate as tier_evaluate
+    from sim import english as english_mod
+    assert not (run / 'english-training.lock').exists(), 'Trainer still owns candidate'
+    report = load(run / 'english-final-tier-aware.json')
+    verify_report_binding(report, run / 'english-candidate.npz', run / 'definition-banks.json')
+    verify_original_baseline(run, report)
+    if report.get('validation_protocol') != 'tier-aware eligibility fixed from baseline; same seeds before/after':
+        raise RuntimeError('Missing tier-aware validation evidence')
+    inputs = report['provenance']['inputs']
+    roles = report['provenance']['roles']
+    before = read_bound_json(run / 'crossword-tier-aware-before.json', inputs)
+    banks = read_bound_json(run / 'tier-eligible-evaluation-banks.json', inputs)
+    if (report.get('tier_aware_baseline') != before
+            or before.get('bank_sha256') != inputs[str((run / 'tier-eligible-evaluation-banks.json').resolve())]
+            or before.get('baseline_sha256') != inputs[roles['baseline']]
+            or before.get('definitions_sha256') != inputs[roles['definitions']]
+            or before.get('source') != report['provenance']['source']):
+        raise RuntimeError('Tier-aware baseline or bank identity mismatch')
+    expected = {(tier, seed) for tier in (1, 2, 3) for seed in range(901, 913)}
+    for scores in (before, report.get('crossword', {})):
+        rows = scores.get('rows', [])
+        if len(rows) != 36 or {(r['tier'], r['seed']) for r in rows} != expected:
+            raise RuntimeError('Incomplete tier/seed evaluation rows')
+        rates = {str(t): sum(bool(r['solved']) for r in rows if r['tier'] == t) / 12 for t in (1, 2, 3)}
+        if scores.get('solve_rates') != rates:
+            raise RuntimeError('Solve rates disagree with recorded rows')
+    model, _ = load_bound_candidate(report, run / 'english-candidate.npz', run / 'definition-banks.json')
+    valid_bytes, valid_digest = input_snapshot(roles['validation'])
+    if valid_digest != inputs[roles['validation']]:
+        raise RuntimeError('Validation text snapshot changed')
+    valid = english_mod.tokenize(valid_bytes.decode('utf-8')[:200_000])
+    books = {}
+    for name in ('candle', 'forces'):
+        raw, digest = input_snapshot(roles[name])
+        if digest != inputs[roles[name]]:
+            raise RuntimeError('Faraday snapshot changed')
+        books[name] = english_mod.tokenize(raw.decode('utf-8'))
+    language = evaluate(model, valid, {}, book_tokens=books)
+    if any(report.get(k) != v for k, v in language.items()):
+        raise RuntimeError('Language evidence does not reproduce')
+    if report['crossword'] != tier_evaluate(model, banks):
+        raise RuntimeError('Tier-aware crossword evidence does not reproduce')
+    baseline_bytes, baseline_digest = input_snapshot(roles['baseline'])
+    if baseline_digest != inputs[roles['baseline']]:
+        raise RuntimeError('Baseline snapshot changed')
+    baseline_model = english_mod.English.load(io.BytesIO(baseline_bytes))
+    if {k: before[k] for k in ('rows', 'solve_rates')} != tier_evaluate(baseline_model, banks):
+        raise RuntimeError('Baseline crossword evidence does not reproduce')
+    gates = {'valid_surprise_le_3_15': language['valid_surprise'] <= 3.15,
+             'zero_unk_top_guesses': language['unk_top_guesses'] == 0,
+             'both_faraday_ge_94pct': min(language['faraday_known_fraction'].values()) >= .94,
+             'tier1_solve_rate_ge_75pct': report['crossword']['solve_rates']['1'] >= .75,
+             'two_hour_training_complete': report.get('training_seconds', 0) >= 7200}
+    if report.get('gates') != gates or report.get('promotion_allowed') != (all(gates.values()) and report['protected_hashes_unchanged']):
+        raise RuntimeError('Gate decisions disagree with measured results')
+    verify_report_binding(report, run / 'english-candidate.npz', run / 'definition-banks.json')
+    assert report['training_seconds'] >= 7200, 'Two-hour pass incomplete'
+    assert report['protected_hashes_unchanged']
+    return report
 
 
 def replay_games(directory):
@@ -85,16 +149,14 @@ def main():
     ap.add_argument('--mine-dir', default='mine-controlled')
     args = ap.parse_args()
     run = Path(args.run).resolve()
+    auditor_hash = sha(Path(__file__))
     from tools.roadmap_mine import flags_off
     flags = flags_off()
     hashes = {name: sha(ROOT / 'saves' / name) for name in EXPECTED}
     assert hashes == EXPECTED, 'Protected input hash changed'
     assert sha(run / 'english-baseline.npz') == EXPECTED['world.english.npz']
     assert not (run / 'english-training.lock').exists(), 'Trainer still owns candidate'
-    english = load(run / 'english-final-tier-aware.json')
-    assert english['training_seconds'] >= 7200, 'Two-hour pass incomplete'
-    assert english['protected_hashes_unchanged']
-    assert sha(run / 'english-candidate.npz') == english['candidate_sha256']
+    english = audit_english(run)
     guard = load(run / 'goal1-guard.json')
     expected_guard = {(s, m) for s in (11, 13, 29, 37) for m in ('baseline', 'book_experiments', 'random_curiosity')}
     assert {(r['seed'], r['mode']) for r in guard['rows']} == expected_guard and len(guard['rows']) == 12
@@ -140,7 +202,8 @@ def main():
     assert {name: sha(ROOT / 'saves' / name) for name in EXPECTED} == EXPECTED
     goal1_pass = guard['summary']['book_experiments']['mean_claim_accuracy'] >= .875
     allowed = bool(english['promotion_allowed'] and goal1_pass and mine['eligible_vision_clones'])
-    result = {'audit_integrity_pass': True, 'protected_sha256': hashes, 'flags': flags,
+    assert sha(Path(__file__)) == auditor_hash, 'Auditor changed while running'
+    result = {'audit_integrity_pass': True, 'auditor_sha256': auditor_hash, 'protected_sha256': hashes, 'flags': flags,
               'english_gates': english['gates'], 'english_gate_pass': english['promotion_allowed'],
               'goal1_guard_pass': goal1_pass, 'goal1_guard_summary': guard['summary'],
               'mine_goal2_pass_count': sum(r['mode'] == 'combined' and r['goal2_pass'] for r in mine['rows']),

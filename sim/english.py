@@ -53,6 +53,9 @@ class English:
         self.loss = None                        # running average of how surprised it is
         self._adam = None
         self.step = 0
+        self.concept_U = None
+        self._concept_adam = None
+        self.concept_step = 0
 
     # ---------- vocabulary ----------
     @classmethod
@@ -100,6 +103,15 @@ class English:
         self.words.extend(added)
         for idx, w in enumerate(added, start=old_v):
             self.index[w] = idx
+        if getattr(self, "concept_U", None) is not None:
+            new_v = self.concept_targets()[old_v:]
+            self.concept_U = np.vstack([self.concept_U, new_v])
+            if getattr(self, "_concept_adam", None) is not None:
+                mc, vc = self._concept_adam
+                self._concept_adam = (
+                    np.vstack([mc, np.zeros((k, self.concept_U.shape[1]), np.float32)]),
+                    np.vstack([vc, np.zeros((k, self.concept_U.shape[1]), np.float32)]),
+                )
         return added
 
     def expand_from_text(self, tokens, add=2000, min_count=5, seed=0):
@@ -197,7 +209,7 @@ class English:
     def knows(self, word, min_seen=50):
         """A word counts as understood when he has read it often enough."""
         i = self.index.get(word)
-        return i is not None and i > 1 and self.seen[i] >= min_seen
+        return bool(i is not None and i > 1 and self.seen[i] >= min_seen)
 
     def surprise(self, tokens):
         """Average surprise (loss) reading these words: lower = he understands them better."""
@@ -211,27 +223,140 @@ class English:
             total += float(-np.log(p[np.arange(len(p)), tgt[s:s + 512]] + 1e-9).sum())
         return total / len(ids)
 
+    # ---------- clue-to-concept head ----------
+    def concept_targets(self):
+        """Centered L2-normalized [E, W2.T] semantic space shared by all vocab words."""
+        e_ref = self.E[2:] if len(self.E) > 2 else self.E
+        e_c = self.E - e_ref.mean(axis=0, keepdims=True)
+        e_n = e_c / (np.linalg.norm(e_c, axis=1, keepdims=True) + np.float32(1e-9))
+        w2_t = self.W2.T
+        w2_ref = w2_t[2:] if len(w2_t) > 2 else w2_t
+        w2_c = w2_t - w2_ref.mean(axis=0, keepdims=True)
+        w2_n = w2_c / (np.linalg.norm(w2_c, axis=1, keepdims=True) + np.float32(1e-9))
+        v = np.hstack([e_n, w2_n]).astype(np.float32)
+        v /= (np.linalg.norm(v, axis=1, keepdims=True) + np.float32(1e-9))
+        return v
+
+    def train_concept_batch(self, ctx_ids, ctx_weights, target_ids, candidate_ids,
+                            lr=2.5e-3, scale=14.0, reg=1e-2, k_neg=512, rng=None, targets_mat=None):
+        """One sparse-Adam InfoNCE step mapping bag-of-clue words into [E, W2.T] space."""
+        v_mat = targets_mat if targets_mat is not None else self.concept_targets()
+        if getattr(self, "concept_U", None) is None or self.concept_U.shape != v_mat.shape:
+            self.concept_U = v_mat.copy()
+            self._concept_adam = None
+            self.concept_step = 0
+        if self._concept_adam is None:
+            self._concept_adam = (np.zeros_like(self.concept_U), np.zeros_like(self.concept_U))
+        cand_pool = np.asarray(candidate_ids, dtype=np.int64)
+        y_ids = np.asarray(target_ids, dtype=np.int64)
+        if len(y_ids) == 0 or len(cand_pool) == 0:
+            return 0.0
+        if k_neg and len(cand_pool) > k_neg:
+            gen = rng if rng is not None else np.random.default_rng(self.concept_step)
+            neg_ids = cand_pool[gen.integers(0, len(cand_pool), size=k_neg)]
+            cand_ids = np.unique(np.concatenate([y_ids, neg_ids]))
+        else:
+            cand_ids = np.unique(np.concatenate([y_ids, cand_pool]))
+        yb = np.searchsorted(cand_ids, y_ids)
+        v_c = v_mat[cand_ids]
+        cb = np.asarray(ctx_ids, dtype=np.int64)
+        wb = np.asarray(ctx_weights, dtype=np.float32)
+        q_raw = (self.concept_U[cb] * wb[:, :, None]).sum(axis=1)
+        qn = np.linalg.norm(q_raw, axis=1, keepdims=True) + np.float32(1e-9)
+        q = q_raw / qn
+        sc = np.float32(scale)
+        logits = sc * (q @ v_c.T)
+        logits -= logits.max(axis=1, keepdims=True)
+        p = np.exp(logits, out=logits)
+        p /= p.sum(axis=1, keepdims=True)
+        row = np.arange(len(y_ids))
+        loss = float(-np.log(p[row, yb] + np.float32(1e-9)).mean())
+        d = p
+        d[row, yb] -= np.float32(1.0)
+        d /= np.float32(len(y_ids))
+        dq = sc * (d @ v_c)
+        dq_raw = (dq - (dq * q).sum(axis=1, keepdims=True) * q) / qn
+        mask = wb > 0
+        if not np.any(mask):
+            return loss
+        tok_ids = cb[mask]
+        grads = (dq_raw[:, None, :] * wb[:, :, None])[mask]
+        uniq, inv = np.unique(tok_ids, return_inverse=True)
+        g_u = np.zeros((len(uniq), self.concept_U.shape[1]), dtype=np.float32)
+        np.add.at(g_u, inv, grads)
+        if reg > 0:
+            g_u += np.float32(reg) * (self.concept_U[uniq] - v_mat[uniq])
+        self.concept_step += 1
+        b1, b2 = np.float32(0.9), np.float32(0.999)
+        ob1, ob2 = np.float32(0.1), np.float32(0.001)
+        b2_pow = (1.0 - 0.999 ** self.concept_step) ** 0.5
+        lr_t = np.float32(lr * b2_pow / (1.0 - 0.9 ** self.concept_step))
+        eps_t = np.float32(1e-8 * b2_pow)
+        m_u = self._concept_adam[0][uniq]
+        v_u = self._concept_adam[1][uniq]
+        m_u *= b1
+        m_u += ob1 * g_u
+        v_u *= b2
+        v_u += ob2 * (g_u * g_u)
+        self._concept_adam[0][uniq] = m_u
+        self._concept_adam[1][uniq] = v_u
+        self.concept_U[uniq] -= lr_t * m_u / (np.sqrt(v_u) + eps_t)
+        return loss
+
+    def score_clue_concepts(self, clue_ids, pool_ids, targets_mat=None):
+        """Score candidate vocab indices for an ordered sequence of clue content-word IDs."""
+        pool_arr = np.asarray(pool_ids, dtype=np.int64)
+        if len(pool_arr) == 0 or not clue_ids:
+            return np.zeros(len(pool_arr), dtype=np.float32)
+        v_mat = targets_mat if targets_mat is not None else self.concept_targets()
+        c_arr = np.asarray(clue_ids[:24], dtype=np.int64)
+        seen = np.maximum(self.seen.astype(np.float32), np.float32(1.0))
+        idf = np.maximum(
+            np.log((seen.max() + np.float32(10.0)) / (seen[c_arr] + np.float32(10.0))),
+            np.float32(0.05),
+        )
+        pos = np.array([1.5 / (1.0 + 0.12 * i) for i in range(len(c_arr))], dtype=np.float32)
+        wt = idf * pos
+        wt /= (wt.sum() + np.float32(1e-9))
+        q_v = (v_mat[c_arr] * wt[:, None]).sum(axis=0)
+        q_v /= (np.linalg.norm(q_v) + np.float32(1e-9))
+        v_pool = v_mat[pool_arr]
+        if getattr(self, "concept_U", None) is not None and self.concept_U.shape == v_mat.shape:
+            q_u = (self.concept_U[c_arr] * wt[:, None]).sum(axis=0)
+            q_u /= (np.linalg.norm(q_u) + np.float32(1e-9))
+            return (v_pool @ q_u) * np.float32(12.0) + (v_pool @ q_v) * np.float32(2.5)
+        return (v_pool @ q_v) * np.float32(4.0)
+
     # ---------- saving ----------
     def save(self, path):
         tmp = path + ".tmp.npz"
-        np.savez_compressed(tmp, E=self.E, W1=self.W1, b1=self.b1, W2=self.W2, b2=self.b2,
-                            seen=self.seen, meta=np.array(json.dumps(
-                                {"words": self.words, "tokens": self.tokens, "loss": self.loss,
-                                 "step": self.step})))
+        payload = {
+            "E": self.E, "W1": self.W1, "b1": self.b1, "W2": self.W2, "b2": self.b2,
+            "seen": self.seen,
+            "meta": np.array(json.dumps(
+                {"words": self.words, "tokens": self.tokens, "loss": self.loss, "step": self.step}
+            )),
+        }
+        if getattr(self, "concept_U", None) is not None:
+            payload["concept_U"] = self.concept_U.astype(np.float32, copy=False)
+        np.savez_compressed(tmp, **payload)
         os.replace(tmp, path)
 
     @classmethod
     def load(cls, path):
-        d = np.load(path)
-        meta = json.loads(str(d["meta"]))
-        m = cls.__new__(cls)
-        m.words = meta["words"]
-        m.index = {w: i for i, w in enumerate(m.words)}
-        m.E, m.W1, m.b1, m.W2, m.b2 = d["E"], d["W1"], d["b1"], d["W2"], d["b2"]
-        m.seen = d["seen"]
-        m.tokens, m.loss, m.step = meta["tokens"], meta["loss"], meta["step"]
-        m._adam = None
-        m.step = 0                                 # (optimizer restarts after loading)
+        with np.load(path) as d:
+            meta = json.loads(str(d["meta"]))
+            m = cls.__new__(cls)
+            m.words = meta["words"]
+            m.index = {w: i for i, w in enumerate(m.words)}
+            m.E, m.W1, m.b1, m.W2, m.b2 = d["E"], d["W1"], d["b1"], d["W2"], d["b2"]
+            m.seen = d["seen"]
+            m.tokens, m.loss, m.step = meta["tokens"], meta["loss"], meta["step"]
+            m._adam = None
+            m.step = 0                                 # (optimizer restarts after loading)
+            m.concept_U = d["concept_U"] if "concept_U" in d else None
+            m._concept_adam = None
+            m.concept_step = 0
         return m
 
 

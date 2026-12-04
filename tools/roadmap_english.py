@@ -1,21 +1,26 @@
 """Backup-only two-hour mixed English/concept pass; never promotes automatically."""
 import argparse
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
 import re
 import sys
+import subprocess
 import time
+import tempfile
+from contextlib import nullcontext
 
 for _key in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS'):
     os.environ[_key] = '1'
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import numpy as np
 from sim import crossword, english
-from tools.train_english import _aligned_random_pos, _read_chunk_windows, TRIES
+from tools.train_english import _aligned_random_pos, TRIES
 
 ROOT = Path(__file__).resolve().parents[1]
+ORIGINAL_ENGLISH_SHA256 = '63bce9f34810c1b80716cb73b2abe0efaf8d73e8cc78a3307858f7c6672bd923'
 
 
 def sha(path):
@@ -23,20 +28,302 @@ def sha(path):
         return hashlib.file_digest(f, 'sha256').hexdigest()
 
 
+def source_identity():
+    paths = ('sim/crossword.py', 'sim/english.py', 'tools/roadmap_english.py',
+             'tools/roadmap_crossword_validation.py', 'tools/train_english.py', 'tools/roadmap_audit.py')
+    return {'revision': subprocess.check_output(
+        ['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
+        'files': {p: sha(ROOT / p) for p in paths}}
+
+
+def source_matches(recorded, current):
+    if not recorded or recorded.get('files') != current.get('files'):
+        return False
+    if recorded.get('revision') == current.get('revision'):
+        return True
+    # Notes or unrelated tasks may advance HEAD without changing this experiment's code.
+    revision = recorded.get('revision', '')
+    if not re.fullmatch(r'[0-9a-f]{40}', revision):
+        return False
+    return subprocess.run(['git', 'cat-file', '-e', revision + '^{commit}'], cwd=ROOT,
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+
+
+def input_identity(paths):
+    return {str(Path(p).resolve()): sha(p) for p in paths}
+
+
+INPUT_ROLES = frozenset(('wiki', 'stories', 'validation', 'baseline', 'starting_candidate', 'definitions',
+                         'candle', 'forces', 'tier_banks', 'tier_baseline'))
+
+
+def input_snapshot(path):
+    snapshot = Path(path).read_bytes()
+    return snapshot, hashlib.sha256(snapshot).hexdigest()
+
+
+def freeze_json(path, value):
+    snapshot = json.dumps(value, indent=2).encode('utf-8')
+    with path.open('xb') as f:
+        f.write(snapshot)
+    return hashlib.sha256(snapshot).hexdigest()
+
+
+def freeze_stream(path, directory, snapshot=None):
+    """Private open handle: training cannot reopen a replaced source pathname."""
+    frozen = tempfile.TemporaryFile(dir=directory)
+    digest, size = hashlib.sha256(), 0
+    try:
+        with (io.BytesIO(snapshot) if snapshot is not None else open(path, 'rb')) as source:
+            while chunk := source.read(8_000_000):
+                frozen.write(chunk)
+                digest.update(chunk)
+                size += len(chunk)
+        frozen.seek(0)
+        return frozen, digest.hexdigest(), size
+    except BaseException:
+        frozen.close()
+        raise
+
+
+def save_final_snapshot(model, output):
+    """Serialize privately, then bind final evaluation to those exact bytes."""
+    with tempfile.TemporaryDirectory(dir=output.parent, prefix='final-snapshot-') as tmp:
+        path = Path(tmp) / 'candidate.npz'
+        model.save(str(path))
+        snapshot = path.read_bytes()
+        digest = hashlib.sha256(snapshot).hexdigest()
+        evaluated_model = english.English.load(io.BytesIO(snapshot))
+        os.replace(path, output)
+    return evaluated_model, digest
+
+
+def verify_report_binding(report, candidate, bank_file, candidate_sha256=None):
+    """Fail closed before reusing language gates from a completed training run."""
+    digest = candidate_sha256 if candidate_sha256 is not None else sha(candidate)
+    if report.get('stage') != 'final' or report.get('candidate_sha256') != digest:
+        raise RuntimeError('Candidate checkpoint does not match completed training report')
+    provenance = report.get('provenance', {})
+    if not provenance.get('source') or not source_matches(provenance['source'], source_identity()):
+        raise RuntimeError('Training source revision or implementation changed')
+    inputs = provenance.get('inputs', {})
+    roles = provenance.get('roles', {})
+    if (set(roles) != INPUT_ROLES or not all(roles[r] in inputs for r in INPUT_ROLES)
+            or roles.get('definitions') != str(Path(bank_file).resolve())
+            or roles.get('candle') != str((ROOT / 'books/candle.txt').resolve())
+            or roles.get('forces') != str((ROOT / 'books/forces.txt').resolve())
+            or len(set(roles.values())) != len(INPUT_ROLES)):
+        raise RuntimeError('Training report lacks complete validation input provenance')
+    if report.get('starting_candidate_sha256') != inputs[roles['starting_candidate']]:
+        raise RuntimeError('Training report lacks starting candidate identity')
+    if any(not Path(p).is_file() or sha(p) != digest for p, digest in inputs.items()):
+        raise RuntimeError('Training or validation inputs changed')
+
+
+def verify_original_baseline(run, report):
+    roles, inputs = report['provenance']['roles'], report['provenance']['inputs']
+    if (inputs[roles['baseline']] != ORIGINAL_ENGLISH_SHA256
+            or sha(run / 'english-baseline.npz') != ORIGINAL_ENGLISH_SHA256):
+        raise RuntimeError('Eligibility baseline is not the protected original backup')
+
+
 def append(path, row):
     with open(path, 'a', encoding='utf-8') as f:
         f.write(json.dumps(row) + '\n')
 
 
-def banks(model, wiki):
+def holdout_forms(words):
+    """Conservative regular and common irregular noun inflections, not just tokens."""
+    irregular = (('child', 'children'), ('person', 'people'), ('man', 'men'), ('woman', 'women'),
+                 ('foot', 'feet'), ('tooth', 'teeth'), ('mouse', 'mice'), ('goose', 'geese'),
+                 ('ox', 'oxen'), ('die', 'dice'), ('leaf', 'leaves'), ('knife', 'knives'),
+                 ('life', 'lives'), ('wife', 'wives'), ('wolf', 'wolves'), ('calf', 'calves'),
+                 ('half', 'halves'), ('shelf', 'shelves'), ('loaf', 'loaves'), ('thief', 'thieves'),
+                 ('hoof', 'hooves'), ('scarf', 'scarves'), ('dwarf', 'dwarves'),
+                 ('analysis', 'analyses'), ('crisis', 'crises'), ('axis', 'axes'),
+                 ('bacterium', 'bacteria'), ('fungus', 'fungi'), ('nucleus', 'nuclei'),
+                 ('matrix', 'matrices'), ('index', 'indices'), ('medium', 'media'),
+                 ('phenomenon', 'phenomena'), ('datum', 'data'))
+    bases = {w.lower() for w in words}
+    for pair in irregular:
+        if bases.intersection(pair):
+            bases.update(pair)
+    forms = set(bases)
+    for word in bases:
+        forms.update((word + 's', word + 'es'))
+        if word.endswith('y'):
+            forms.add(word[:-1] + 'ies')
+        if word.endswith('f'):
+            forms.add(word[:-1] + 'ves')
+        if word.endswith('fe'):
+            forms.add(word[:-2] + 'ves')
+        if word.endswith('s') and not word.endswith(('ss', 'us', 'is')):
+            forms.add(word[:-1])
+        if word.endswith('ies'):
+            forms.add(word[:-3] + 'y')
+        if word.endswith('es') and word[:-2].endswith(('s', 'x', 'z', 'ch', 'sh', 'o')):
+            forms.add(word[:-2])
+        if re.search(r'(?<![sz])[sz]$', word):
+            forms.add(word + word[-1] + 'es')
+        if re.search(r'([sz])\1es$', word):
+            forms.add(word[:-3])
+        # Classical noun plurals: algae/alga, bacteria/bacterium, criteria/criterion,
+        # analyses/analysis, matrices/matrix, stomata/stoma, and related forms.
+        for ending, replacements in (('ae', ('a',)), ('a', ('ae', 'um', 'on')),
+                                     ('um', ('a',)), ('on', ('a',)), ('us', ('i', 'era', 'ora')), ('i', ('us',)),
+                                     ('era', ('us',)), ('ora', ('us',)), ('ouse', ('ice',)), ('ice', ('ouse',)),
+                                     ('men', ('mina',)), ('mina', ('men',)),
+                                     ('is', ('es',)), ('es', ('is',)), ('ices', ('ex', 'ix')),
+                                     ('ex', ('ices',)), ('ix', ('ices',)), ('ma', ('mata',)),
+                                     ('mata', ('ma',)), ('ves', ('f', 'fe')), ('eau', ('eaux',)),
+                                     ('eaux', ('eau',))):
+            if word.endswith(ending) and len(word) > len(ending):
+                forms.update(word[:-len(ending)] + suffix for suffix in replacements)
+    return forms
+
+
+def definition_families(words):
+    parents = {w: w for w in words}
+    def root(word):
+        while parents[word] != word:
+            parents[word] = parents[parents[word]]
+            word = parents[word]
+        return word
+    for word in sorted(parents):
+        for alias in holdout_forms({word}) & parents.keys():
+            a, b = root(word), root(alias)
+            parents[max(a, b)] = min(a, b)
+    return {w: root(w) for w in parents}
+
+
+def filter_concept_signals(signals, heldout):
+    forbidden = holdout_forms(heldout)
+    return [s for s in signals if s['target'].lower() not in forbidden
+            and not (set(english.tokenize(s['clue'])) & forbidden)]
+
+
+def build_concept_head_dataset(wiki_bytes, model, heldout, rng, max_len=24, extra_signals=()):
+    """Build zero-leakage (ctx_ids, ctx_weights, target_ids, candidate_ids) for model.concept_U."""
+    forbidden = holdout_forms(heldout)
+    candidate_ids = np.array(
+        [i for i, w in enumerate(model.words)
+         if i >= 2 and w.isalpha() and w not in forbidden and model.knows(w, 50)],
+        dtype=np.int64,
+    )
+    allowed_ids = set(int(i) for i in candidate_ids)
+    allowed_words = {model.words[int(i)] for i in candidate_ids
+                     if 3 <= len(model.words[int(i)]) <= 11 and model.words[int(i)] not in crossword._STOPWORDS}
+    pairs = []
+    for match in re.finditer(rb'(?m)^([A-Za-z]{3,11})\r?\n([^\r\n]+)', wiki_bytes):
+        w = match.group(1).decode('ascii').lower()
+        if w in forbidden or w not in model.index or model.index[w] not in allowed_ids:
+            continue
+        para = re.sub(r'\s*\([^)]*\)', '', match.group(2)[:900].decode('utf-8', errors='ignore'))
+        truncated_para = len(match.group(2)) > 900
+        for si, sent in enumerate(re.split(r'(?<=[.!?])\s+', para)[:4]):
+            if len(sent) < 12 or len(sent) > 260:
+                continue
+            if truncated_para and not sent.rstrip().endswith(('.', '!', '?')):
+                continue
+            toks = english.tokenize(sent)
+            if set(toks) & forbidden:
+                continue
+            cids = [model.index[t] for t in toks if t != w and t in model.index and model.index[t] > 1
+                    and t not in crossword._STOPWORDS and t != '.' and len(t) >= 3 and model.knows(t, 50)]
+            if len(cids) >= 2:
+                pairs.append((model.index[w], cids[:max_len]))
+                if si == 0:
+                    pairs.append((model.index[w], cids[:max_len]))
+    for off in range(0, len(wiki_bytes), 10_000_000):
+        chunk_end = min(len(wiki_bytes), off + 400_000)
+        chunk = wiki_bytes[off:chunk_end].decode('utf-8', errors='ignore')
+        sents = re.split(r'(?<=[.!?])\s+|\n+', chunk)
+        if off > 0:
+            sents = sents[1:]
+        if chunk_end < len(wiki_bytes) and sents:
+            sents = sents[:-1]
+        for sent in sents:
+            if len(sent) < 20 or len(sent) > 220:
+                continue
+            toks = english.tokenize(sent)
+            if set(toks) & forbidden:
+                continue
+            ctoks = [t for t in toks if t in allowed_words]
+            if len(ctoks) < 4:
+                continue
+            ti = int(rng.integers(0, len(ctoks)))
+            tw = ctoks[ti]
+            others = [model.index[t] for j, t in enumerate(ctoks) if j != ti and t != tw]
+            if len(others) >= 3:
+                pairs.append((model.index[tw], others[:max_len]))
+    for sig in filter_concept_signals(extra_signals, heldout):
+        tw = sig['target'].lower()
+        if tw in forbidden or tw not in model.index or model.index[tw] not in allowed_ids:
+            continue
+        toks = english.tokenize(sig['clue'])
+        if set(toks) & forbidden:
+            continue
+        cids = [model.index[t] for t in toks if t != tw and t in model.index and model.index[t] > 1
+                and t not in crossword._STOPWORDS and t != '.' and len(t) >= 3 and model.knows(t, 50)]
+        if len(cids) >= 2:
+            pairs.append((model.index[tw], cids[:max_len]))
+    seen = np.maximum(model.seen.astype(np.float32), np.float32(1.0))
+    idf = np.maximum(
+        np.log((seen.max() + np.float32(10.0)) / (seen + np.float32(10.0))),
+        np.float32(0.05),
+    )
+    n = len(pairs)
+    ctx_ids = np.zeros((n, max_len), dtype=np.int64)
+    ctx_wts = np.zeros((n, max_len), dtype=np.float32)
+    tgt_ids = np.zeros(n, dtype=np.int64)
+    for idx_p, (wid, cids) in enumerate(pairs):
+        length = len(cids)
+        ctx_ids[idx_p, :length] = cids
+        w = idf[cids] * np.array([1.5 / (1.0 + 0.12 * i) for i in range(length)], dtype=np.float32)
+        ctx_wts[idx_p, :length] = w / (w.sum() + np.float32(1e-9))
+        tgt_ids[idx_p] = wid
+    return ctx_ids, ctx_wts, tgt_ids, candidate_ids
+
+
+def heldout_text_windows(tokens, model, heldout, complete_start=True, complete_end=True):
+    """Drop whole sentences containing a held-out answer; never join across drops.
+
+    This prevents new exposure in this pass, not exposure in the original model.
+    Random byte chunks also discard their incomplete edge sentences.
+    """
+    bos, unk = model.index[english.BOS], model.index[english.UNK]
+    heldout = holdout_forms(heldout)
+    contexts, targets, sentence = [], [], []
+    first = True
+    for token in list(tokens) + ([None] if complete_end else []):
+        if token is not None:
+            sentence.append(token)
+        if token not in ('.', None):
+            continue
+        if (not first or complete_start) and sentence and not (set(sentence) & heldout):
+            x, y = model.windows(model.ids(sentence), bos)
+            keep = y != unk
+            contexts.extend(x[keep]); targets.extend(y[keep])
+        sentence = []
+        first = False
+    return (np.asarray(contexts, dtype=np.int64).reshape((-1, english.CONTEXT)),
+            np.asarray(targets, dtype=np.int64))
+
+
+def banks(model, wiki, snapshot=None):
     words = [w for w in model.words if w.isalpha() and 3 <= len(w) <= 11]
-    definitions = crossword.extract_definitions(words, corpus_path=str(wiki))
+    if snapshot is None:
+        snapshot, _ = input_snapshot(wiki)
+    words = crossword.common_noun_words(snapshot, words)
+    definitions = crossword.article_lead_definitions(snapshot, words)
+    families = definition_families(definitions)
     train, test = {}, {}
     for w, sentence in sorted(definitions.items()):
         masked = re.sub(r'\b' + re.escape(w) + r'\b', '____', sentence, flags=re.I)
         if '____' not in masked:
             continue
-        dest = test if int(hashlib.sha256(w.encode()).hexdigest()[:8], 16) % 5 == 0 else train
+        family = families[w]
+        dest = test if int(hashlib.sha256(family.encode()).hexdigest()[:8], 16) % 2 == 0 else train
         dest[w] = masked
     if min(len(train), len(test)) < 12:
         raise ValueError('Insufficient disjoint clean definition banks')
@@ -59,10 +346,11 @@ def crossword_eval(model, bank, count=12, tiers=(1, 2, 3)):
         str(t): sum(r['solved'] for r in rows if r['tier'] == t) / count for t in tiers}}
 
 
-def evaluate(model, valid, test, full=False):
+def evaluate(model, valid, test, full=False, book_tokens=None):
     faraday = {}
     for name in ('candle', 'forces'):
-        tokens = english.tokenize((ROOT / 'books' / (name + '.txt')).read_text(encoding='utf-8'))
+        tokens = (book_tokens[name] if book_tokens is not None else
+                  english.tokenize((ROOT / 'books' / (name + '.txt')).read_text(encoding='utf-8')))
         faraday[name] = sum(model.knows(t, 50) for t in tokens) / max(1, len(tokens))
     guesses = {t: [w for w, p in model.next_words(t, 4)] for t in TRIES}
     result = {'tokens': model.tokens, 'vocab': len(model.words), 'loss': model.loss,
@@ -83,24 +371,84 @@ def evaluate(model, valid, test, full=False):
 def run(args):
     out = Path(args.output).resolve()
     protected = (ROOT / 'saves/world.english.npz').resolve()
+    protected_world = (ROOT / 'saves/world.json.gz').resolve()
     baseline = Path(args.baseline).resolve()
-    if out in (protected, baseline) or not out.exists():
+    if out in (protected, protected_world, baseline) or not out.exists():
         raise ValueError('Output must be an existing disposable candidate, distinct from baseline and live NPZ')
     directory = out.parent
+    if any((directory / name).exists() for name in (
+            'definition-banks.json', 'english-final.json', 'english-reports.jsonl',
+            'tier-eligible-evaluation-banks.json', 'crossword-tier-aware-before.json', 'english-start.npz')):
+        raise FileExistsError('Use a fresh run directory; existing run artifacts are immutable')
     lock = directory / 'english-training.lock'
     # Exclusive lock prevents accidental concurrent writes to this candidate.
     fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-    os.write(fd, str(os.getpid()).encode())
-    os.close(fd)
+    frozen_streams = []
     try:
+        try:
+            os.write(fd, str(os.getpid()).encode())
+        finally:
+            os.close(fd)
         start_hashes = {str(p): sha(p) for p in (protected, baseline, ROOT / 'saves/world.json.gz')}
-        model = english.English.load(str(out))
+        initial_bytes, initial_digest = input_snapshot(out)
+        model = english.English.load(io.BytesIO(initial_bytes))
+        initial_file = directory / 'english-start.npz'
+        with initial_file.open('xb') as f:
+            f.write(initial_bytes)
+        del initial_bytes
+        baseline_bytes, baseline_digest = input_snapshot(baseline)
+        baseline_model = english.English.load(io.BytesIO(baseline_bytes))
+        del baseline_bytes
+        if baseline_digest != start_hashes[str(protected)]:
+            raise ValueError('Baseline must be an exact backup of the protected English checkpoint')
+        run_source = source_identity()
         wiki = ROOT / 'data/english/SimpleWikipedia.txt'
         stories = Path(args.stories)
-        valid = english.tokenize(Path(args.valid).read_text(encoding='utf-8')[:200_000])
-        definitions, train, test = banks(model, wiki)
-        (directory / 'definition-banks.json').write_text(json.dumps({'train': train, 'test': test}), encoding='utf-8')
-        report = {'stage': 'before', **evaluate(model, valid, test, full=True)}
+        validation = Path(args.valid).resolve()
+        valid_bytes, valid_digest = input_snapshot(validation)
+        valid = english.tokenize(valid_bytes.decode('utf-8')[:200_000])
+        del valid_bytes
+        wiki_bytes, wiki_digest = input_snapshot(wiki)
+        wiki_stream, training_wiki_digest, wiki_size = freeze_stream(wiki, directory, snapshot=wiki_bytes)
+        frozen_streams.append(wiki_stream)
+        assert training_wiki_digest == wiki_digest
+        definitions, train, test = banks(model, wiki, snapshot=wiki_bytes)
+        story_stream, stories_digest, stories_size = freeze_stream(stories, directory)
+        frozen_streams.append(story_stream)
+        book_tokens, snapshot_hashes = {}, {str(validation): valid_digest, str(wiki.resolve()): wiki_digest}
+        for name in ('candle', 'forces'):
+            path = ROOT / 'books' / (name + '.txt')
+            raw, digest = input_snapshot(path)
+            book_tokens[name] = english.tokenize(raw.decode('utf-8'))
+            snapshot_hashes[str(path.resolve())] = digest
+        definitions_digest = freeze_json(directory / 'definition-banks.json', {'train': train, 'test': test})
+        roles = {'wiki': wiki, 'stories': stories, 'validation': validation, 'baseline': baseline,
+                 'starting_candidate': initial_file,
+                 'definitions': directory / 'definition-banks.json', 'candle': ROOT / 'books/candle.txt',
+                 'forces': ROOT / 'books/forces.txt', 'tier_banks': directory / 'tier-eligible-evaluation-banks.json',
+                 'tier_baseline': directory / 'crossword-tier-aware-before.json'}
+        provenance = {'source': run_source,
+                      'roles': {r: str(p.resolve()) for r, p in roles.items()},
+                      'inputs': {str(stories.resolve()): stories_digest, str(initial_file): initial_digest}}
+        provenance['inputs'].update(snapshot_hashes)
+        provenance['inputs'].update({str(baseline): baseline_digest,
+                                     str((directory / 'definition-banks.json').resolve()): definitions_digest})
+        # Freeze eligible evaluation words and paired baseline results before training.
+        from tools.roadmap_crossword_validation import make_banks, evaluate as tier_evaluate
+        tier_banks = make_banks(baseline_model, test)
+        bank_file = directory / 'tier-eligible-evaluation-banks.json'
+        tier_digest = freeze_json(bank_file, tier_banks)
+        before = {'stage': 'baseline', 'bank_sha256': tier_digest,
+                  'baseline_sha256': baseline_digest, 'definitions_sha256': definitions_digest,
+                  'source': run_source, 'bank_sizes': {t: len(b) for t, b in tier_banks.items()},
+                  **tier_evaluate(baseline_model, tier_banks)}
+        before_digest = freeze_json(directory / 'crossword-tier-aware-before.json', before)
+        provenance['inputs'].update({str(bank_file): tier_digest,
+                                     str((directory / 'crossword-tier-aware-before.json').resolve()): before_digest})
+        verify_report_binding({'stage': 'final', 'candidate_sha256': sha(out),
+                               'starting_candidate_sha256': initial_digest, 'provenance': provenance},
+                              out, directory / 'definition-banks.json')
+        report = {'stage': 'before', **evaluate(model, valid, test, full=True, book_tokens=book_tokens)}
         append(directory / 'english-reports.jsonl', report)
         print(json.dumps(report), flush=True)
         signals = [{"clue": clue, "target": w} for w, clue in train.items()]
@@ -108,28 +456,41 @@ def run(args):
             puzzle = crossword.generate_crossword(train, tier=1, seed=seed)
             result = crossword.solve_crossword(puzzle.view(), model)
             signals.extend(crossword.clue_to_concept_signals(puzzle.grade(result['board'])))
+        signals = filter_concept_signals(signals, set(test))
         cx, cy = crossword.concept_training_batch(model, signals)
         text = '\n'.join(definitions[w] for w in train)
-        dx, dy = model.windows(model.ids(english.tokenize(text)), model.index[english.BOS])
-        keep = dy != model.index[english.UNK]
-        dx, dy = dx[keep], dy[keep]
+        dx, dy = heldout_text_windows(english.tokenize(text), model, set(test))
+        rng = np.random.default_rng(20261204)
+        ch_ctx, ch_wts, ch_tgt, ch_cands = build_concept_head_dataset(
+            wiki_bytes, model, set(test), rng, extra_signals=signals
+        )
+        del wiki_bytes
         if not len(cy):
             append(directory / 'english-reports.jsonl', {'finding': 'No correct training crossword slots; concept arm has no eligible labels'})
-        rng = np.random.default_rng(20261204)
-        sizes = [wiki.stat().st_size, stories.stat().st_size]
-        with open(wiki, 'rb') as wf, open(stories, 'rb') as sf:
+        sizes = [wiki_size, stories_size]
+        with nullcontext(wiki_stream) as wf, nullcontext(story_stream) as sf:
             streams = [wf, sf]
             started = time.monotonic()
             end = started + args.hours * 3600
             next_report = started + args.every * 60
             batches = 0
-            counts = {'wiki': 0, 'stories': 0, 'definitions': 0, 'concepts': 0}
+            windows_seen = 0
+            concept_v = model.concept_targets()
+            counts = {'wiki': 0, 'stories': 0, 'definitions': 0, 'concepts': 0, 'concept_head': 0}
             while time.monotonic() < end:
                 pools = []
                 for i, stream in enumerate(streams):
-                    pos = _aligned_random_pos(stream, sizes[i], 200_000, rng)
-                    _, x, y = _read_chunk_windows(stream, pos, 200_000, model,
-                                                model.index[english.BOS], model.index[english.UNK], True)
+                    x = y = None
+                    for _attempt in range(16):
+                        pos = _aligned_random_pos(stream, sizes[i], 200_000, rng)
+                        stream.seek(pos)
+                        raw = stream.read(200_000)
+                        tokens = english.tokenize(raw.decode('utf-8', errors='ignore').replace('<|endoftext|>', ' . '))
+                        x, y = heldout_text_windows(tokens, model, set(test),
+                                                   complete_start=pos == 0,
+                                                   complete_end=pos + len(raw) == sizes[i])
+                        if len(y):
+                            break
                     if not len(y):
                         raise ValueError('Empty corpus window')
                     pools.append((x, y))
@@ -152,21 +513,51 @@ def run(args):
                     if now >= next_report or now >= end:
                         model.save(str(out))
                         row = {'stage': 'training', 'elapsed_seconds': now - started, 'batches': batches,
-                               'source_examples': dict(counts), **evaluate(model, valid, test)}
+                               'source_examples': dict(counts), **evaluate(model, valid, test, book_tokens=book_tokens)}
                         append(directory / 'english-reports.jsonl', row)
                         print(json.dumps(row), flush=True)
-                        next_report += args.every * 60
+                        while next_report <= now:
+                            next_report += args.every * 60
                     if time.monotonic() >= end:
                         break
-        model.save(str(out))
+                # One regularized zero-leakage concept-head InfoNCE step per outer corpus window.
+                if len(ch_tgt) and len(ch_cands) and time.monotonic() < end:
+                    if windows_seen % 20 == 0:
+                        concept_v = model.concept_targets()
+                    frac = min(1.0, max(0.0, (time.monotonic() - started) / max(1.0, end - started)))
+                    c_lr = float(4e-4 + 0.5 * (2.5e-3 - 4e-4) * (1.0 + np.cos(np.pi * frac)))
+                    b_size = min(256, len(ch_tgt))
+                    b_idx = rng.integers(0, len(ch_tgt), size=b_size)
+                    c_loss = model.train_concept_batch(
+                        ch_ctx[b_idx], ch_wts[b_idx], ch_tgt[b_idx], ch_cands,
+                        lr=c_lr, scale=14.0, reg=0.015, k_neg=512, rng=rng, targets_mat=concept_v,
+                    )
+                    if not np.isfinite(c_loss):
+                        raise ValueError('Nonfinite concept head loss; candidate not promoted')
+                    counts['concept_head'] += b_size
+                windows_seen += 1
+        model, candidate_hash = save_final_snapshot(model, out)
         final = {'stage': 'final', 'training_seconds': time.monotonic() - started,
-                 'batches': batches, 'source_examples': counts, **evaluate(model, valid, test, full=True)}
+                 'batches': batches, 'source_examples': counts, **evaluate(model, valid, test, full=True, book_tokens=book_tokens)}
+        final['candidate_sha256'] = candidate_hash
+        final['gates']['two_hour_training_complete'] = final['training_seconds'] >= 7200
+        final['starting_candidate_sha256'] = initial_digest
+        final['provenance'] = provenance
+        final['holdout_protocol'] = ('Inflection-family-disjoint definition/concept labels; general-text sentences '
+                                    'containing any test answer or regular/common irregular inflection excluded from this pass. '
+                                    'SHA256 lexical-family split modulo 2, fixed before scoring. '
+                                    'Original baseline exposure is unknown; not globally unseen.')
+        verify_report_binding(final, out, directory / 'definition-banks.json')
         final['protected_hashes_unchanged'] = all(sha(p) == h for p, h in start_hashes.items())
-        final['promotion_allowed'] &= final['protected_hashes_unchanged']
+        # The broad bank is diagnostic; eligibility gates require paired tier validation.
+        final['promotion_allowed'] = False
+        final['validation_status'] = 'awaiting tier-aware validation'
         (directory / 'english-final.json').write_text(json.dumps(final, indent=2), encoding='utf-8')
         append(directory / 'english-reports.jsonl', final)
         print(json.dumps(final), flush=True)
     finally:
+        for stream in frozen_streams:
+            stream.close()
         lock.unlink()
 
 

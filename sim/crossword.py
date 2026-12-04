@@ -32,6 +32,8 @@ _STOPWORDS = frozenset({
     "gives", "off", "usually", "often", "type", "kind", "part", "form", "two", "one",
     "not", "but", "they", "their", "its", "more", "most", "very", "also", "some",
     "only", "than", "then", "there", "here", "over", "under", "without", "simple",
+    "you", "she", "him", "her", "our", "out", "other", "another", "many", "each",
+    "both", "few", "all", "none",
 })
 _DEF_RE = re.compile(
     r"(?:^|(?<=[.!?]\s)|(?<=\n))(?:(?:a|an|the)\s+)?([a-z]{3,11})\s+(?:is|are)\s+"
@@ -52,7 +54,8 @@ def _passes_definition_filter(sent):
     if low.count(",") >= 2 or any(noise in low for noise in _LIST_NOISE) or "may refer to" in low:
         return False
     # Reject truncated decimal/initial fragments like 'powered by a 2.' or 'city in the U.'
-    if re.search(r"\b(?:[a-z]|[0-9]+)[.!?]$", low):
+    # and dangling formula punctuation like ', .' or 'formula .'
+    if re.search(r"\b(?:[a-z]|[0-9]+)[.!?]$", low) or re.search(r"(?:[,:;]\s*|\s+)[.!?]$", low):
         return False
     if not re.search(r"\b(?:a|an|the|hot|liquid|solid|gas|force|plant|stone|metal|material|place|tool|energy|burning)\b", low):
         return False
@@ -65,11 +68,116 @@ def _clean_definition_sentence(word, tail):
     return sent if _passes_definition_filter(sent) else None
 
 
+def _proper_subject(subject, sentence):
+    """Reject named people/places while allowing ordinary sentence capitalization.
+
+    Capitalization alone cannot distinguish Fire from Jena at sentence start.
+    Use the original subject plus the definition's entity evidence before masking.
+    Ambiguous words (e.g. Heel) may still receive a different, common-noun sense.
+    """
+    if not subject:
+        return True
+    if subject.isupper():
+        return True
+    predicate = re.split(r"\b(?:is|are)\b", sentence, maxsplit=1, flags=re.I)
+    if len(predicate) != 2:
+        return False
+    tail = predicate[1]
+    entity = r"\b(?:city|town|village|municipality|parish|province|county|district|capital|surname|given name|family name|actor|actress|politician|singer|footballer|cricketer|biography|spokesman|spokesperson|character|team|doctor|athlete|language|author|writer|poet|fairy|princess|king|queen|movie|film|novel|play|deity|brand|wrestler|ninja|fictional)\b"
+    if re.search(entity, tail, re.I):
+        return True
+    # Nationality plus a person's occupation, or a named geographic location.
+    if re.search(r"\b(?:American|British|English|German|French|Scottish|Canadian|Australian)\s+\w+", tail):
+        return True
+    tail_no_celestial = re.sub(r"\b(?:Earth|Sun|Moon)\b", "", tail)
+    if re.search(r"\b[A-Z][A-Za-z]+\b", tail_no_celestial):
+        return True
+    # Truly lowercase prose subjects (e.g. 'A tree is ...', 'A bed is ...') are
+    # not sentence-initial capitalized; once entity and capitalized-tail checks pass, keep them.
+    if subject[0].islower():
+        return False
+    # Sentence-initial capitalization is ambiguous. Keep only explicit generic
+    # definitions; abstain on biographies, creative works and taxonomic names.
+    generic = r"\b(?:study|substance|material|liquid|solid|gas|metal|mineral|reaction|energy|force|plant|vegetable|fruit|food|animal|organ|body|water|fire|stone|masonry|term|anxiety|electron|chemical|temperature|weather|wind|light|heat|tool|container|device|machine|process|measure|number|shape|sound|color|colour|agreement|text|land|soil|element|compound|mixture|particle|atom|molecule|solution|solvent|fluid|vapor|vapour|vessel|instrument|appliance|vehicle|structure|building|layer|surface|covering|tissue|organism|mammal|bird|fish|reptile|insect|tree|flower|seed|root|stem|leaf|rock|watercourse|stream|pool|lake|landform|area|unit|symbol|sign|expression|sequence|set|collection|group|system|arrangement|component|object|activity|event|situation|condition|trait|feeling|emotion|behavior|behaviour|action|movement|change|method|technique|means|way|serving|digits|digit)\b"
+    nominal = re.split(r"\b(?:and|or|but|with|who|that|which|during|because)\b|[,;]", tail, maxsplit=1, flags=re.I)[0]
+    adjectives = r'(?:most|common|scientific|physical|chemical|clear|hot|burning|cold|hard|solid|natural|small|large|flat|shallow|thin|dry|white|pure|sweet|important|final|simplest|written|quick|sharp|severe|annual|ceramic|frozen|bright|soft|short|long|onomatopoeic|living|human|electrical|mechanical|domesticated|woody|musical|mathematical|linguistic|transparent|colourless|colorless|invisible|inorganic|organic|basic|simple|round|hollow|flexible|rigid|outer|outside|inner|empty|portable|artificial|broad|narrow)'
+    category = generic.removeprefix(r'\b').removesuffix(r'\b')
+    prefix = rf'^\s*(?:(?:a|an|the|any)\s+)?(?:{adjectives}\s+)*'
+    # The category must be the predicate's head, not an incidental later word
+    # (a producer of gas, a tourist place with mild weather, animal rights activist).
+    direct = re.search(prefix + category + r'\b', nominal, re.I)
+    if (subject.lower() != 'land' and re.search(prefix + r'land\b', nominal, re.I)
+            or re.search(prefix + r'number\s+of\b', nominal, re.I)):
+        direct = None
+    relational = re.search(prefix + rf'(?:type|kind|form|part|piece)\s+of\s+(?:(?:a|an|the)\s+)?(?:{adjectives}\s+)*' + category + r'\b', nominal, re.I)
+    functional = re.search(r'^\s*(?:used|made|important)\b', nominal, re.I) and re.search(generic, nominal, re.I)
+    return not bool(direct or relational or functional)
+
+
+_ASCII_ALPHA_TRANS = bytes(c if (65 <= c <= 90 or 97 <= c <= 122) else 32 for c in range(256))
+
+
+def common_noun_words(snapshot, words):
+    """Corpus-wide case evidence; abstain on words used predominantly as names."""
+    from collections import Counter
+
+    targets = {w.lower() for w in words if isinstance(w, str) and w.isascii() and w.isalpha() and 3 <= len(w) <= 11}
+    if not targets:
+        return set()
+    counts = Counter()
+    n = len(snapshot)
+    off = 0
+    chunk_size = 16_000_000
+    while off < n:
+        end = min(n, off + chunk_size)
+        if end < n:
+            # Back up to a non-ASCII-letter byte so tokens are never split across chunks.
+            while end > off and (65 <= snapshot[end - 1] <= 90 or 97 <= snapshot[end - 1] <= 122):
+                end -= 1
+            if end == off:
+                end = min(n, off + chunk_size)
+        counts.update(snapshot[off:end].translate(_ASCII_ALPHA_TRANS).split())
+        off = end
+    targets_b = {w.encode('ascii') for w in targets}
+    pair_counts = {}
+    for tok, c in counts.items():
+        if 3 <= len(tok) <= 11:
+            low = tok.lower()
+            if low in targets_b:
+                pair = pair_counts.setdefault(low, [0, 0])
+                pair[0 if tok == low else 1] += c
+    return {
+        w.decode('ascii') for w, (lower, upper) in pair_counts.items()
+        if lower >= 3 and (lower >= upper or (lower >= 20 and lower >= 0.25 * upper))
+    }
+
+
+def article_lead_definitions(snapshot, words):
+    """Use only each answer's own article lead, never incidental prose elsewhere."""
+    targets = set(words) - _STOPWORDS
+    found = {}
+    for match in re.finditer(rb'(?m)^([A-Za-z]{3,11})\r?\n([^\r\n]+)', snapshot):
+        word = match.group(1).decode('ascii').lower()
+        if word not in targets or word in found:
+            continue
+        lead = match.group(2)[:600].decode('utf-8', errors='ignore')
+        lead = re.sub(r'\s*\([^)]*\)', '', lead)
+        first = re.match(r'^([^.!?]{12,180}[.!?])', lead)
+        if not first:
+            continue
+        definition = _DEF_RE.match(first.group(1))
+        if definition and definition.group(1).lower() == word:
+            sentence = _clean_definition_sentence(definition.group(1), definition.group(2))
+            if sentence and not _proper_subject(definition.group(1), sentence):
+                found[word] = sentence
+    return found
+
+
 def _extract_article_leads(path, targets):
     """Stream exact `Title\\nFirstSentence` matches for small target sets in SimpleWikipedia."""
     found = {}
-    need = {w: f"\n{w.capitalize()}\n".encode("ascii") for w in targets}
-    tail = b""
+    need = {w: f"\n{w.capitalize()}\n".encode("ascii") for w in targets if w not in _STOPWORDS}
+    tail = b"\n"
     with open(path, "rb") as f:
         while need:
             chunk = f.read(8_000_000)
@@ -83,16 +191,19 @@ def _extract_article_leads(path, targets):
                     if idx == -1:
                         break
                     pos = idx + len(need[w])
-                    after = buf[pos:pos + 320].decode("utf-8", errors="ignore")
-                    first_line = after.split("\n", 1)[0].strip()
+                    after = buf[pos:pos + 450].decode("utf-8", errors="ignore")
+                    first_line = re.sub(r"\s*\([^)]*\)", "", after.split("\n", 1)[0]).strip()
                     m = re.match(r"^([^.!?]{12,180}[.!?])", first_line)
                     if m:
-                        sent = re.sub(r"\s*\(\s*\)", "", m.group(1)).strip()
-                        if _passes_definition_filter(sent):
+                        sent = m.group(1).strip()
+                        subject = re.match(r"^(?:[Aa]n? |[Tt]he )?([A-Za-z]+)", sent)
+                        if (subject and subject.group(1).lower() == w
+                                and not _proper_subject(subject.group(1), sent)
+                                and _passes_definition_filter(sent)):
                             found[w] = sent
                             del need[w]
                             break
-            tail = buf[-64:]
+            tail = buf[-512:]
     return found
 
 
@@ -119,20 +230,23 @@ def extract_definitions(words, corpus_path=None, corpus_text=None, mask_word=Fal
             if len(found) == len(targets):
                 return found
         size = os.path.getsize(path)
-        n_slices = 24
+        n_slices = min(24, max(1, size // 1_000_000))
         per_slice = max(1, min(size, max_scan_bytes) // n_slices)
-        chunks = []
-        with open(path, "rb") as f:
-            for i in range(n_slices):
-                f.seek(int(i * size / n_slices))
-                chunks.append(f.read(per_slice).decode("utf-8", errors="ignore"))
+        def slices():
+            with open(path, "rb") as f:
+                for i in range(n_slices):
+                    f.seek(int(i * size / n_slices))
+                    yield f.read(per_slice).decode("utf-8", errors="ignore")
+        chunks = slices()
 
     for chunk in chunks:
         for m in _DEF_RE.finditer(chunk):
             w = m.group(1).lower()
             if w not in targets or w in found or w in _STOPWORDS:
                 continue
-            sent = _clean_definition_sentence(w, m.group(2))
+            sent = _clean_definition_sentence(m.group(1), m.group(2))
+            if sent is not None and _proper_subject(m.group(1), sent):
+                continue
             if sent is None:
                 continue
             if mask_word:
@@ -309,10 +423,11 @@ def _clue_query_tokens(clue, english_model):
     return toks[-eng_mod.CONTEXT:]
 
 
-def _rank_candidates(slot, pattern, english_model, world_words, E_norm=None, W2_norm=None, top_n=40):
-    """Score vocab words matching `pattern` using aligned clue-concept + E + generative window scoring."""
+def _rank_candidates(slot, pattern, english_model, world_words, E_norm=None, W2_norm=None, top_n=40, concept_V=None):
+    """Score vocab words matching `pattern` using clue-concept + semantic + generative window scoring."""
     pat_re = re.compile("^" + pattern.replace("_", "[a-z]") + "$")
     prefix = slot["clue"].split("____")[0].strip() if "____" in slot["clue"] else ""
+    prefix_content = [t for t in eng_mod.tokenize(prefix) if t not in ("a", "an", "the", ".")]
     trained = getattr(english_model, "tokens", 0) >= 50_000
     raw_clue = eng_mod.tokenize(slot["clue"])
     clue_toks = [
@@ -320,48 +435,68 @@ def _rank_candidates(slot, pattern, english_model, world_words, E_norm=None, W2_
         if t in english_model.index and len(t) >= 3 and t not in _STOPWORDS and t != "."
         and (not trained or english_model.knows(t, 50))
     ]
+    clue_ids = [english_model.index[t] for t in clue_toks if english_model.index[t] > 1]
     query_toks = _clue_query_tokens(slot["clue"], english_model)
+    has_concept_head = getattr(english_model, "concept_U", None) is not None
 
     next_scores = {}
     if getattr(english_model, "tokens", 0) > 0:
-        if prefix:
+        if prefix_content:
             for w, prob in english_model.next_words(prefix, k=min(len(english_model.words), 400)):
                 next_scores[w] = max(next_scores.get(w, 0.0), prob)
-        if query_toks:
+        if query_toks and not has_concept_head:
             for w, prob in english_model.next_words(" ".join(query_toks), k=min(len(english_model.words), 600)):
                 next_scores[w] = max(next_scores.get(w, 0.0), prob)
 
-    if E_norm is None:
-        E = english_model.E
-        E_norm = E / (np.linalg.norm(E, axis=1, keepdims=True) + 1e-9)
-
-    vecs_e = [E_norm[english_model.index[t]] for t in clue_toks if english_model.index[t] > 1]
-    mean_e = np.mean(vecs_e, axis=0) if vecs_e else None
-    if mean_e is not None:
-        mean_e = mean_e / max(float(np.linalg.norm(mean_e)), 1e-9)
-
     clue_all = set(raw_clue)
-    cands = []
+    pool = []
     for idx, w in enumerate(english_model.words[2:], start=2):
         if len(w) != slot["length"] or not w.isalpha() or not pat_re.match(w) or w in _STOPWORDS or w in clue_all:
             continue
         if trained and not english_model.knows(w, 50) and w not in world_words:
             continue
+        pool.append((idx, w))
+    if not pool:
+        return []
+
+    pool_ids = np.array([idx for idx, _ in pool], dtype=np.int64)
+    if clue_ids and hasattr(english_model, "score_clue_concepts"):
+        sem_scores = english_model.score_clue_concepts(clue_ids, pool_ids, targets_mat=concept_V)
+    else:
+        if E_norm is None:
+            E = english_model.E
+            E_norm = E / (np.linalg.norm(E, axis=1, keepdims=True) + 1e-9)
+        vecs_e = [E_norm[i] for i in clue_ids]
+        if vecs_e:
+            mean_e = np.mean(vecs_e, axis=0)
+            mean_e = mean_e / max(float(np.linalg.norm(mean_e)), 1e-9)
+            sem_scores = E_norm[pool_ids] @ mean_e
+        else:
+            sem_scores = np.zeros(len(pool), dtype=np.float32)
+
+    seen_arr = np.maximum(english_model.seen[pool_ids].astype(np.float32), np.float32(1.0)) if trained else None
+    cands = []
+    for pos, (idx, w) in enumerate(pool):
         prob = next_scores.get(w, 0.0)
-        score = 2.5 * np.log1p(20.0 * prob) if prob > 0 else 0.0
-        if mean_e is not None:
-            score += float(E_norm[idx] @ mean_e)
+        score = float(sem_scores[pos])
+        if prob > 0:
+            score += float(2.5 * np.log1p(20.0 * prob))
+        if seen_arr is not None:
+            score += float(0.15 * np.log1p(seen_arr[pos]))
         if w in world_words:
             score += 0.35
-        cands.append((float(score), w))
+        cands.append((score, w))
     cands.sort(reverse=True)
     shortlisted = cands[:top_n]
     # Generative Bayes re-ranker: P(nearby content tokens in CONTEXT window | blank=w), z-scored across shortlist
     if "____" in slot["clue"] and getattr(english_model, "tokens", 0) > 0 and len(shortlisted) > 1:
-        bidx = raw_clue.index("____") if "____" in raw_clue else 0
+        # Preserve every mask: the ordinary tokenizer drops underscores.
+        blank_tokens = [token for part in re.split(r'(____)', slot['clue'])
+                        for token in (['____'] if part == '____' else eng_mod.tokenize(part))]
+        blank_indices = [i for i, t in enumerate(blank_tokens) if t == '____']
         win_idx = [
-            i for i, t in enumerate(raw_clue)
-            if 0 < i - bidx <= eng_mod.CONTEXT and t in english_model.index
+            i for i, t in enumerate(blank_tokens)
+            if any(0 < i - bidx <= eng_mod.CONTEXT for bidx in blank_indices) and t in english_model.index
             and t not in _STOPWORDS and t != "." and len(t) >= 3
         ]
         if win_idx:
@@ -369,7 +504,7 @@ def _rank_candidates(slot, pattern, english_model, world_words, E_norm=None, W2_
             lls, batch_ctx, batch_tgt = [], [], []
             sub = shortlisted[:30]
             for _, w in sub:
-                ftoks = eng_mod.tokenize(slot["clue"].replace("____", w))
+                ftoks = [w if t == '____' else t for t in blank_tokens]
                 ids = english_model.ids(ftoks)
                 ctx, tgt = english_model.windows(ids, bos)
                 batch_ctx.append(ctx[win_idx])
@@ -382,8 +517,9 @@ def _rank_candidates(slot, pattern, english_model, world_words, E_norm=None, W2_
                 lls.append(float(np.log(all_p[sl][np.arange(k_win), batch_tgt[idx_w]] + 1e-9).mean()))
             mu = float(np.mean(lls))
             sd = float(np.std(lls)) + 1e-6
+            bayes_w = 0.50 if has_concept_head else 0.25
             reranked = [
-                (sub[idx_w][0] + 0.25 * (lls[idx_w] - mu) / sd, sub[idx_w][1])
+                (sub[idx_w][0] + bayes_w * (lls[idx_w] - mu) / sd, sub[idx_w][1])
                 for idx_w in range(len(sub))
             ]
             reranked.sort(reverse=True)
@@ -400,53 +536,75 @@ def solve_crossword(view, english_model, world=None):
         if brain is not None:
             world_words = set(brain.words.words) | set(brain.dictionary.entries)
 
-    E = english_model.E
-    E_norm = E / (np.linalg.norm(E, axis=1, keepdims=True) + 1e-9)
-    W2 = english_model.W2.T
-    W2_norm = W2 / (np.linalg.norm(W2, axis=1, keepdims=True) + 1e-9)
+    concept_V = english_model.concept_targets() if hasattr(english_model, "concept_targets") else None
+    E_norm = None
+    if concept_V is None:
+        E = english_model.E
+        E_norm = E / (np.linalg.norm(E, axis=1, keepdims=True) + 1e-9)
     board = [list(row) for row in view.board]
     cand_cache = {}
     best_board = None
     best_score = float("-inf")
+    best_rescues = []
+    best_partial_board = None
+    best_partial_count = -1
+    best_partial_score = float("-inf")
+    best_partial_rescues = []
     backtracks = 0
     nodes = 0
-    rescues = []
 
-    def backtrack(total_score):
-        nonlocal backtracks, nodes, best_board, best_score
-        if nodes >= 250:
+    def backtrack(total_score, assigned, used, path_rescues):
+        nonlocal backtracks, nodes, best_board, best_score, best_rescues
+        nonlocal best_partial_board, best_partial_count, best_partial_score, best_partial_rescues
+        if nodes >= 500:
             return False
         nodes += 1
+        if len(assigned) > best_partial_count or (
+            len(assigned) == best_partial_count and total_score > best_partial_score
+        ):
+            best_partial_count = len(assigned)
+            best_partial_score = total_score
+            best_partial_board = [list(r) for r in board]
+            best_partial_rescues = list(path_rescues)
         unfilled = []
-        for s in view.slots:
-            cur_view = CrosswordView(view.size, view.mask, view.slots, board)
+        cur_view = CrosswordView(view.size, view.mask, view.slots, board)
+        for slot_index, s in enumerate(view.slots):
+            if slot_index in assigned:
+                continue
             pat = cur_view.pattern_for(s)
-            if "_" in pat:
-                ck = (s["id"], pat)
-                cands = cand_cache.get(ck)
-                if cands is None:
-                    cands = cand_cache[ck] = _rank_candidates(
-                        s, pat, english_model, world_words, E_norm=E_norm, W2_norm=W2_norm
-                    )
-                gap = (cands[0][0] - cands[1][0]) if len(cands) > 1 else (1.0 if cands else -1.0)
-                unfilled.append((len(cands), -gap, s, pat, cands))
+            ck = (s["id"], pat)
+            cands = cand_cache.get(ck)
+            if cands is None:
+                cands = cand_cache[ck] = _rank_candidates(
+                    s, pat, english_model, world_words, E_norm=E_norm, concept_V=concept_V
+                )
+            filtered = [
+                (score, word) for score, word in cands
+                if word not in used and len(word) == len(pat)
+                and all(a == "_" or a == b for a, b in zip(pat, word))
+            ]
+            gap = (filtered[0][0] - filtered[1][0]) if len(filtered) > 1 else (1.0 if filtered else -1.0)
+            unfilled.append((len(filtered), -gap, s, pat, filtered, slot_index))
         if not unfilled:
             if total_score > best_score:
                 best_score = total_score
                 best_board = [list(r) for r in board]
+                best_rescues = list(path_rescues)
             return True
-        _, _, slot, pat, cands = min(unfilled, key=lambda x: (x[0], x[1]))
+        _, _, slot, pat, cands, slot_index = min(unfilled, key=lambda x: (x[0], x[1]))
         if not cands:
             return False
         dr, dc = (0, 1) if slot["dir"] == "across" else (1, 0)
+        next_rescues = path_rescues
         if pat.count("_") < slot["length"] and len(cands) <= 2:
-            rescues.append({"slot": slot["id"], "pattern": pat, "top": cands[0][1]})
+            next_rescues = path_rescues + [{"slot": slot["id"], "pattern": pat, "top": cands[0][1]}]
         found_any = False
-        for cscore, word in cands[:12]:
+        branch_limit = 10 if len(assigned) < 2 else 6
+        for cscore, word in cands[:branch_limit]:
             saved = [board[slot["row"] + k * dr][slot["col"] + k * dc] for k in range(slot["length"])]
             for k, ch in enumerate(word):
                 board[slot["row"] + k * dr][slot["col"] + k * dc] = ch
-            if backtrack(total_score + cscore):
+            if backtrack(total_score + cscore, assigned | {slot_index}, used | {word}, next_rescues):
                 found_any = True
             else:
                 backtracks += 1
@@ -454,12 +612,38 @@ def solve_crossword(view, english_model, world=None):
                 board[slot["row"] + k * dr][slot["col"] + k * dc] = ch
         return found_any
 
-    solved_all = backtrack(0.0)
+    solved_all = backtrack(0.0, set(), set(), [])
+    out_board = best_board or best_partial_board or board
+    out_rescues = best_rescues if solved_all else best_partial_rescues
+    if not solved_all and best_partial_count <= 0:
+        # Fallback greedy partial fill when one unsolvable slot caused MRV to abort at depth 0.
+        greedy_board = [list(row) for row in view.board]
+        greedy_used = set()
+        for s in view.slots:
+            pat = CrosswordView(view.size, view.mask, view.slots, greedy_board).pattern_for(s)
+            cands = cand_cache.get((s["id"], pat))
+            if cands is None:
+                cands = _rank_candidates(
+                    s, pat, english_model, world_words, E_norm=E_norm, concept_V=concept_V
+                )
+            filtered = [
+                (score, word) for score, word in cands
+                if word not in greedy_used and len(word) == len(pat)
+                and all(a == "_" or a == b for a, b in zip(pat, word))
+            ]
+            if filtered:
+                word = filtered[0][1]
+                greedy_used.add(word)
+                dr, dc = (0, 1) if s["dir"] == "across" else (1, 0)
+                for k, ch in enumerate(word):
+                    greedy_board[s["row"] + k * dr][s["col"] + k * dc] = ch
+        if greedy_used:
+            out_board = greedy_board
     return {
-        "board": best_board or board,
+        "board": out_board,
         "completed": solved_all,
         "backtracks": backtracks,
-        "constraint_rescues": rescues,
+        "constraint_rescues": out_rescues,
     }
 
 

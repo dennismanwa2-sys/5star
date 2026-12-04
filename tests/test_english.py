@@ -106,3 +106,39 @@ class EnglishTests(unittest.TestCase):
                 )
             self.assertTrue(len(tgt) > 0)
             self.assertNotIn(m.index[english.UNK], set(tgt.tolist()))
+
+    def test_concept_head_training_roundtrip_and_expand_vocab(self):
+        from sim import english
+        toks = english.tokenize(
+            "fire is a hot burning flame. water is a clear cool liquid. "
+            "stone is a hard solid mineral. " * 20
+        )
+        m = english.English.from_text(toks, size=40)
+        self.assertIsNone(m.concept_U)
+        with tempfile.TemporaryDirectory() as d:
+            legacy = os.path.join(d, "legacy.npz")
+            m.save(legacy)
+            m_old = english.English.load(legacy)
+            self.assertIsNone(m_old.concept_U)
+
+            ctx = np.array([[m.index["hot"], m.index["burning"]],
+                            [m.index["clear"], m.index["cool"]]], dtype=np.int64)
+            wts = np.array([[0.5, 0.5], [0.5, 0.5]], dtype=np.float32)
+            tgt = np.array([m.index["fire"], m.index["water"]], dtype=np.int64)
+            cands = np.array([i for i in range(2, len(m.words))], dtype=np.int64)
+            loss = m.train_concept_batch(ctx, wts, tgt, cands, lr=5e-3, k_neg=16, rng=np.random.default_rng(1))
+            self.assertTrue(np.isfinite(loss))
+            self.assertEqual(m.concept_U.shape, (len(m.words), english.DIM + english.HIDDEN))
+            scores = m.score_clue_concepts([m.index["hot"], m.index["burning"]], cands)
+            self.assertEqual(scores.shape, (len(cands),))
+
+            old_v = len(m.words)
+            added = m.expand_vocab(["ember", "glacier"])
+            self.assertEqual(added, ["ember", "glacier"])
+            self.assertEqual(m.concept_U.shape, (old_v + 2, english.DIM + english.HIDDEN))
+
+            with_head = os.path.join(d, "with_head.npz")
+            m.save(with_head)
+            m2 = english.English.load(with_head)
+            self.assertIsNotNone(m2.concept_U)
+            self.assertTrue(np.array_equal(m2.concept_U, m.concept_U))
