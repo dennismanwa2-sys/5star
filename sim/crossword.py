@@ -405,6 +405,49 @@ def solve_crossword(view, english_model, world=None):
     }
 
 
+def clue_to_concept_signals(grade):
+    """Return masked clue -> answer labels for correctly graded crossword slots."""
+    signals = []
+    for detail in grade.get("details", ()):
+        if not detail.get("ok"):
+            continue
+        target = str(detail.get("target", "")).lower()
+        clue = str(detail.get("clue", ""))
+        if not target.isalpha():
+            continue
+        masked = re.sub(rf"\b{re.escape(target)}\b", "____", clue, flags=re.IGNORECASE)
+        if "____" not in masked:
+            continue
+        signals.append({
+            "clue": masked,
+            "target": target,
+            "tier": int(grade.get("tier", 1)),
+            "seed": int(grade.get("seed", 0)),
+            "slot_id": detail.get("id"),
+            "weight": 1.0,
+        })
+    return signals
+
+
+def concept_training_batch(english_model, signals):
+    """Build context/target arrays without training or mutating the English model."""
+    bos = english_model.index[eng_mod.BOS]
+    rows, targets = [], []
+    for signal in signals:
+        target = str(signal.get("target", "")).lower()
+        target_id = english_model.index.get(target, english_model.index[eng_mod.UNK])
+        if target_id <= 1:
+            continue
+        tokens = eng_mod.tokenize(str(signal.get("clue", "")))[-eng_mod.CONTEXT:]
+        ids = list(english_model.ids(tokens))
+        rows.append([bos] * (eng_mod.CONTEXT - len(ids)) + ids)
+        targets.append(target_id)
+    return (
+        np.asarray(rows, dtype=np.int64).reshape((-1, eng_mod.CONTEXT)),
+        np.asarray(targets, dtype=np.int64),
+    )
+
+
 class CrosswordCurriculum:
     """Tracks solve outcomes, auto-hardens tier on mastery, and records findings."""
 
@@ -416,6 +459,8 @@ class CrosswordCurriculum:
         self.findings = []
 
     def record(self, grade, solve_info):
+        # Called after grading: only correct slots become clue-to-concept labels.
+        concept_signals = clue_to_concept_signals(grade)
         entry = {
             "tier": self.tier,
             "seed": grade["seed"],
@@ -423,6 +468,7 @@ class CrosswordCurriculum:
             "accuracy": grade["accuracy"],
             "backtracks": solve_info["backtracks"],
             "constraint_rescues": solve_info["constraint_rescues"],
+            "concept_signals": concept_signals,
         }
         self.history.append(entry)
         if solve_info["constraint_rescues"] or (grade["solved"] and solve_info["backtracks"] == 0):

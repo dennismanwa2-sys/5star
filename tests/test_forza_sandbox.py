@@ -71,6 +71,43 @@ class ForzaSandboxTests(unittest.TestCase):
             self.assertEqual(resumed["action"], "teach_step")
             self.assertEqual(teacher.lessons_given, lessons_before + 1)
 
+    def test_gpt_teacher_rules_and_cli_selection(self):
+        with tempfile.TemporaryDirectory() as d:
+            src = self._src_world(d)
+            w = forza_sandbox.clone_adam_into_sandbox(str(src), mine_island=False, teacher_name="GPT")
+            teacher = forza_sandbox.GPTTeacher()
+            intro = teacher.introduce().lower()
+            guide = teacher.respond(w)["say"].lower()
+            self.assertIn("prediction", intro)
+            self.assertIn("one thing", guide)
+            self.assertFalse(teacher.origin_revealed)
+            for leaked in ("claude", "laptop", "dennis"):
+                self.assertIsNone(re.search(rf"\\b{leaked}\\b", intro))
+                self.assertIsNone(re.search(rf"\\b{leaked}\\b", guide))
+
+            origin = teacher.respond(w, "where did you come from?")
+            self.assertEqual(origin["action"], "answer_origin")
+            self.assertTrue(teacher.origin_revealed)
+            self.assertIn("beyond your island", origin["say"].lower())
+
+            adam = next(b for b in w.bots if b.is_main)
+            adam.warmth = 0.30
+            paused = teacher.respond(w, "let's test fire")
+            self.assertEqual(paused["action"], "pause")
+            adam.warmth = 0.95
+            self.assertEqual(teacher.respond(w, "keep going")["action"], "stopped")
+            teacher.resume()
+            self.assertIn(teacher.respond(w, "keep going")["action"], ("guide", "teach_step"))
+
+            from unittest.mock import patch
+            import io
+            import sys
+            with patch.object(sys, "argv", ["forza_sandbox.py", "--teacher", "GPT", "--save", str(src)]):
+                with patch.object(forza_sandbox, "run_sandbox_session", return_value={"teacher_name": "GPT"}) as run:
+                    with patch("sys.stdout", io.StringIO()):
+                        forza_sandbox.main()
+                    self.assertEqual(run.call_args.kwargs["teacher_name"], "GPT")
+
     def test_refuses_to_overwrite_source_save(self):
         with tempfile.TemporaryDirectory() as d:
             src = self._src_world(d)

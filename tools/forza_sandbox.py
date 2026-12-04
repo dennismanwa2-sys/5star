@@ -215,7 +215,33 @@ def _same_path(a, b):
     )
 
 
-def clone_adam_into_sandbox(src_save, dst_save=None, mine_island=False, seed=71):
+class GPTTeacher(ForzaTeacher):
+    """Pattern-guide persona: predict, change one variable, then compare outcomes."""
+
+    def introduce(self):
+        self.introduced = True
+        return (
+            "Hello, Adam. I am GPT. We can learn by making a small prediction, changing "
+            "one thing at a time, and noticing what actually happens. You choose the "
+            "experiment; tell me whenever you want to pause."
+        )
+
+    def respond(self, world, adam_utterance=None):
+        result = super().respond(world, adam_utterance)
+        if result["action"] == "answer_origin":
+            result["say"] = (
+                "You asked directly, so I will be honest: I came from beyond your island "
+                "to help you notice patterns. You choose what to explore and test."
+            )
+        elif result["action"] in ("guide", "teach_step"):
+            result["say"] = (
+                "Let's make one small prediction, change one thing, and watch what happens. "
+                "What do you think will change?"
+            )
+        return result
+
+
+def clone_adam_into_sandbox(src_save, dst_save=None, mine_island=False, seed=71, teacher_name="Forza"):
     """Copy Adam's trained brain/teacher/english read-only into an isolated sandbox world."""
     if dst_save:
         from sim import english as eng_mod
@@ -237,14 +263,14 @@ def clone_adam_into_sandbox(src_save, dst_save=None, mine_island=False, seed=71)
         w.english = getattr(src_w, "english", None)
         dst_adam = next(b for b in w.bots if b.is_main)
 
-    forza = next((b for b in w.bots if b.name == "Forza"), None)
-    if forza is None:
-        forza = engine.add_ai_bot(w, name="Forza")
-        # Place Forza calmly within hearing range of Adam (offset 2 tiles away if walkable).
+    teacher_bot = next((b for b in w.bots if b.name == teacher_name), None)
+    if teacher_bot is None:
+        teacher_bot = engine.add_ai_bot(w, name=teacher_name)
+        # Place the teacher calmly within hearing range of Adam.
         for dx, dy in ((2, 0), (0, 2), (-2, 0), (0, -2), (1, 1)):
             nx, ny = dst_adam.x + dx, dst_adam.y + dy
             if w.inside(nx, ny) and w.walkable(w.idx(nx, ny)):
-                forza.x, forza.y = nx, ny
+                teacher_bot.x, teacher_bot.y = nx, ny
                 break
 
     if dst_adam.brain is None:
@@ -308,21 +334,23 @@ def _build_makeshift_mine_zone(world, adam):
 
 
 def run_sandbox_session(src_save="saves/world.json.gz", out_save=None, mine_island=True, ticks=96,
-                        drill_vocab=False):
-    """Run an end-to-end sandboxed Forza + Adam session and return structured observations."""
-    w = clone_adam_into_sandbox(src_save, dst_save=out_save, mine_island=mine_island)
+                        drill_vocab=False, teacher_name="Forza"):
+    """Run a sandboxed teacher session with either Forza or GPT persona rules."""
+    w = clone_adam_into_sandbox(
+        src_save, dst_save=out_save, mine_island=mine_island, teacher_name=teacher_name
+    )
     adam = next(b for b in w.bots if b.is_main)
-    forza_bot = next(b for b in w.bots if b.name == "Forza")
-    teacher = ForzaTeacher()
+    teacher_bot = next(b for b in w.bots if b.name == teacher_name)
+    teacher = GPTTeacher() if teacher_name.lower() == "gpt" else ForzaTeacher(name=teacher_name)
 
     transcript = []
-    # 1. Humble in-world introduction (never mentions origin) delivered to Adam's ear + dialogue check.
+    # Introduction is delivered only inside the isolated world.
     intro = teacher.introduce()
-    transcript.append({"speaker": "Forza", "action": "introduce", "say": intro})
-    if forza_bot.brain is None:
-        forza_bot.brain = make_brain(forza_bot)
-    w.log(f'Forza said: "{intro}"', who=forza_bot.id, kind="say")
-    adam.brain.hear("Forza", intro)
+    transcript.append({"speaker": teacher_name, "action": "introduce", "say": intro})
+    if teacher_bot.brain is None:
+        teacher_bot.brain = make_brain(teacher_bot)
+    w.log(f'{teacher_name} said: "{intro}"', who=teacher_bot.id, kind="say")
+    adam.brain.hear(teacher_name, intro)
     adam_intro_reply = dialogue.reply(w, intro)
     transcript.append({"speaker": "Adam", "intent": adam_intro_reply["intent"], "say": adam_intro_reply["reply"]})
 
@@ -331,10 +359,10 @@ def run_sandbox_session(src_save="saves/world.json.gz", out_save=None, mine_isla
         books.ingest_source(
             w,
             "Hitting stone with stone makes spark. Putting stick into fire makes glow.",
-            source="ForzaLesson",
+            source=f"{teacher_name}Lesson",
         )
         turn1 = teacher.respond(w)
-        transcript.append({"speaker": "Forza", **turn1})
+        transcript.append({"speaker": teacher_name, **turn1})
 
         vocab_drills = []
         if drill_vocab and not teacher.stopped:
@@ -346,7 +374,7 @@ def run_sandbox_session(src_save="saves/world.json.gz", out_save=None, mine_isla
 
         if not teacher.stopped:
             turn2 = teacher.respond(w, "where is ore and how does stone make metal in fire")
-            transcript.append({"speaker": "Adam_prompt_and_Forza", **turn2})
+            transcript.append({"speaker": "Adam_prompt_and_" + teacher_name, **turn2})
 
         if drill_vocab and not teacher.stopped:
             vocab_drills.extend(teacher.drill_vocab(w, max_prompts=4))
@@ -356,7 +384,7 @@ def run_sandbox_session(src_save="saves/world.json.gz", out_save=None, mine_isla
 
         if not teacher.stopped:
             turn3 = teacher.respond(w, "stop for now")
-            transcript.append({"speaker": "Forza_stop", **turn3})
+            transcript.append({"speaker": teacher_name + "_stop", **turn3})
 
     if out_save:
         engine.save(w, out_save)
@@ -379,6 +407,7 @@ def run_sandbox_session(src_save="saves/world.json.gz", out_save=None, mine_isla
         "learned_words_count": len(learned_words),
         "learned_words": learned_words,
         "vocab_drills": vocab_drills,
+        "teacher_name": teacher_name,
         "origin_revealed": teacher.origin_revealed,
         "stopped_cleanly": teacher.stopped,
         "transcript": transcript,
@@ -390,11 +419,13 @@ def main():
     ap.add_argument("--save", default="saves/world.json.gz")
     ap.add_argument("--out", default="")
     ap.add_argument("--mine", action="store_true", help="switch sandbox copy onto a rocky makeshift mine island")
-    ap.add_argument("--drill-vocab", action="store_true", help="run spoken vocab lock-in drills with Forza")
+    ap.add_argument("--drill-vocab", action="store_true", help="run spoken vocab lock-in drills with the selected teacher")
+    ap.add_argument("--teacher", choices=("Forza", "GPT"), default="Forza", help="sandbox teacher persona")
     ap.add_argument("--ticks", type=int, default=96)
     a = ap.parse_args()
     res = run_sandbox_session(
-        a.save, out_save=a.out or None, mine_island=a.mine, ticks=a.ticks, drill_vocab=a.drill_vocab
+        a.save, out_save=a.out or None, mine_island=a.mine, ticks=a.ticks, drill_vocab=a.drill_vocab,
+        teacher_name=a.teacher
     )
     print(json.dumps(res, indent=2))
 

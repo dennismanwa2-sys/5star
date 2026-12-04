@@ -89,6 +89,34 @@ class CrosswordAndMeaningTests(unittest.TestCase):
             import os
             os.remove(path)
 
+    def test_concept_signals_mask_answer_and_ignore_missed_slots(self):
+        grade = {
+            "tier": 2,
+            "seed": 31,
+            "details": [
+                {"id": 1, "clue": "Fire is hot; fireproof stone stays hard.", "target": "fire", "ok": True},
+                {"id": 2, "clue": "____ cools thirst.", "target": "water", "ok": False},
+                {"id": 3, "clue": "The word firewood contains fire.", "target": "wood", "ok": True},
+            ],
+        }
+        signals = crossword.clue_to_concept_signals(grade)
+        self.assertEqual([s["target"] for s in signals], ["fire"])
+        self.assertEqual(signals[0]["clue"], "____ is hot; fireproof stone stays hard.")
+        self.assertEqual(signals[0]["tier"], 2)
+        self.assertEqual(signals[0]["seed"], 31)
+
+    def test_concept_training_batch_is_padded_and_does_not_mutate_model(self):
+        model = eng_mod.English.from_text(eng_mod.tokenize(SAMPLE_PROSE * 10))
+        before_E, before_W2 = model.E.copy(), model.W2.copy()
+        signals = [{"clue": "____ releases heat", "target": "fire"}]
+        ctx, tgt = crossword.concept_training_batch(model, signals)
+        self.assertEqual(ctx.shape, (1, eng_mod.CONTEXT))
+        self.assertEqual(tgt.shape, (1,))
+        self.assertTrue((ctx[0, :4] == model.index[eng_mod.BOS]).all())
+        self.assertEqual(int(tgt[0]), model.index["fire"])
+        self.assertTrue((model.E == before_E).all())
+        self.assertTrue((model.W2 == before_W2).all())
+
     def test_meaning_profile_separates_story_neighbors_from_definition(self):
         w = engine.new_world(5, size=24, brain="neural")
         adam = next(b for b in w.bots if b.is_main)
