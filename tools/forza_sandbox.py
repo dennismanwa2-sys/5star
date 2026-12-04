@@ -275,6 +275,11 @@ def clone_adam_into_sandbox(src_save, dst_save=None, mine_island=False, seed=71,
 
     if dst_adam.brain is None:
         dst_adam.brain = make_brain(dst_adam)
+    if mine_island and hasattr(dst_adam.brain, "places"):
+        # Reset old island coordinates (e.g. 96x96 coords) so Adam explores the new 48x48 island fresh.
+        dst_adam.brain.places = [[] for _ in dst_adam.brain.places]
+        if hasattr(dst_adam.brain, "visits"):
+            dst_adam.brain.visits = {}
     if w.english is not None:
         dst_adam.brain.english = w.english
 

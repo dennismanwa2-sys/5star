@@ -117,7 +117,7 @@ def run_one(job):
         if capture[0]:
             target, tool = action_parts(obs, action)
             act = act_name(action)
-            expected = adam.brain.model.predict(act, model_inputs(act, target, tool))
+            expected = adam.brain.model.predict(act, model_inputs(act, target, tool, obs=obs))
             prediction.update({'before': obs, 'action': list(action), 'expected': list(expected)})
         return action
 

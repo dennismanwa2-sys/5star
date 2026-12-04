@@ -153,7 +153,13 @@ def main():
     ap.add_argument('--max-moves', type=int, default=500)
     args = ap.parse_args()
     out = Path(args.output); out.mkdir(parents=True, exist_ok=False)
-    from sim import solitaire, chess_game
+    games = []
+    if args.solitaire > 0:
+        from sim import solitaire
+        games.append(('solitaire', args.solitaire, solitaire.TIERS))
+    if args.chess > 0:
+        from sim import chess_game
+        games.append(('chess', args.chess, chess_game.TIERS))
     from sim.game_learning import GameCurriculum
     ctx = mp.get_context('spawn')
     parent, child = ctx.Pipe()
@@ -162,7 +168,7 @@ def main():
     private_deals = []
     summary = {'status': 'scratch infrastructure baseline; Vision not forked', 'games': {}}
     try:
-        for name, count, tiers in (('solitaire', args.solitaire, solitaire.TIERS), ('chess', args.chess, chess_game.TIERS)):
+        for name, count, tiers in games:
             ladder = GameCurriculum(tiers)
             rows = []
             for _ in range(count):

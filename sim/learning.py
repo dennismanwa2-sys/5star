@@ -246,14 +246,22 @@ def action_parts(obs, action):
     return None, None
 
 
-def model_inputs(act, target, tool):
+def _env_features(obs):
+    if obs is None:
+        return [0.0, 0.0]
+    m = properties.nearby_moisture(obs)
+    return [_dry_fuel(obs), 0.0 if m is None else m]
+
+
+def model_inputs(act, target, tool, obs=None, env_desc=None):
     """What the guessing brain notices about an action."""
     if act == "move" or not target:
         tdesc = [0.0] * DESC
     else:
         kind, f = target
         tdesc = _thing_desc(kind, f) if (kind != "hand" or f is not None) else [0.0] * DESC
-    return wm.inputs(tdesc, _item_desc(tool))
+    env = env_desc if env_desc is not None else _env_features(obs)
+    return wm.inputs(tdesc, _item_desc(tool), env)
 
 
 class LearningBrain(Brain):
@@ -455,6 +463,7 @@ class LearningBrain(Brain):
     def _candidates(self, obs, rng=None):
         """Every action it could take now: (action, target type, features, target, tool)."""
         self._expect_cache = {}
+        env_vec = _env_features(obs)
         st = _state(obs)
         reach = obs["reach"]
         hands = obs["hands"]
@@ -520,12 +529,12 @@ class LearningBrain(Brain):
                 out.append((("wear", h), "hand", self._features("wear", st, descs[h]), targets[h], None))
         # (A "what I'm wearing" sense added to every choice was tried and removed, Nov 19:
         # it confused his learning (26 vs 9 bad dreams). He feels the effect as warmth.)
-        return [self._with_expectation(c) for c in out]
+        return [self._with_expectation(c, env_vec) for c in out]
 
     EXPECT = ("sick", "fire", "hunger", "thirst", "warmth", "energy", "health")
     _EXPECT_IDX = None
 
-    def _with_expectation(self, c):
+    def _with_expectation(self, c, env_desc=None):
         """Add what his own world model guesses this action will do (feel sick, a fire,
         each need better/worse) as one more sense. Only his own learned guesses; this
         lets a consequence that comes later (sickness, warmth) count when choosing."""
@@ -539,7 +548,7 @@ class LearningBrain(Brain):
         cache = self._expect_cache
         p = cache.get(key)
         if p is None:
-            x = model_inputs(act, target, tool)
+            x = model_inputs(act, target, tool, env_desc=env_desc)
             w = self.model.w[act]
             p = []
             for k in LearningBrain._EXPECT_IDX:
@@ -946,7 +955,7 @@ class LearningBrain(Brain):
         self.pending = [feats, rewards, False]
 
     def _check_guess(self, act, target, tool, before, after):
-        x = model_inputs(act, target, tool)
+        x = model_inputs(act, target, tool, obs=before)
         y = wm.outcome(before, after)
         surprise = self.model.learn(act, x, y)
         self.last_y = y
@@ -1283,7 +1292,7 @@ class LearningBrain(Brain):
         A surprising picture is interesting."""
         target, tool = action_parts(before, action)
         act = act_name(action)
-        surprise = self.model.learn(act, model_inputs(act, target, tool), y)
+        surprise = self.model.learn(act, model_inputs(act, target, tool, obs=before), y)
         if self.pending is not None:
             self.pending[1][-1] += CURIOSITY_SCALE * 2.0 * surprise
         for name in SKILL_OUTCOMES:

@@ -103,7 +103,7 @@ def run(args):
         report = {'stage': 'before', **evaluate(model, valid, test, full=True)}
         append(directory / 'english-reports.jsonl', report)
         print(json.dumps(report), flush=True)
-        signals = []
+        signals = [{"clue": clue, "target": w} for w, clue in train.items()]
         for seed in range(101, 125):
             puzzle = crossword.generate_crossword(train, tier=1, seed=seed)
             result = crossword.solve_crossword(puzzle.view(), model)

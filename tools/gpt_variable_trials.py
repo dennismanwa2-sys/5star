@@ -45,7 +45,7 @@ def controlled_wetness_trial(world, teacher, seed):
     # All predictions precede all physical execution and all learner updates.
     for scratch, actor, before, action in scenes:
         target, tool = action_parts(before, action)
-        x = model_inputs(act_name(action), target, tool)
+        x = model_inputs(act_name(action), target, tool, obs=before)
         inputs.append(x)
         predictions.append(list(adam.brain.model.predict(act_name(action), x)))
     rows = []

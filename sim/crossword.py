@@ -47,13 +47,16 @@ def default_corpus_path():
 
 
 def _passes_definition_filter(sent):
-    """Shared noise filter rejecting list-like enumerations and disambiguation leads."""
+    """Shared noise filter rejecting list enumerations, fragments, and disambiguation leads."""
     low = sent.lower().strip()
     if low.count(",") >= 2 or any(noise in low for noise in _LIST_NOISE) or "may refer to" in low:
         return False
+    # Reject truncated decimal/initial fragments like 'powered by a 2.' or 'city in the U.'
+    if re.search(r"\b(?:[a-z]|[0-9]+)[.!?]$", low):
+        return False
     if not re.search(r"\b(?:a|an|the|hot|liquid|solid|gas|force|plant|stone|metal|material|place|tool|energy|burning)\b", low):
         return False
-    return bool(re.search(r"\b(?:is|are)\b", low))
+    return bool(re.search(r"\b(?:is|are)\s+(?:a|an|the|any|used|made|one|part|type|kind|chemical|hot|liquid|solid|gas|metal|plant|place|form|important)\b", low))
 
 
 def _clean_definition_sentence(word, tail):
@@ -127,7 +130,7 @@ def extract_definitions(words, corpus_path=None, corpus_text=None, mask_word=Fal
     for chunk in chunks:
         for m in _DEF_RE.finditer(chunk):
             w = m.group(1).lower()
-            if w not in targets or w in found:
+            if w not in targets or w in found or w in _STOPWORDS:
                 continue
             sent = _clean_definition_sentence(w, m.group(2))
             if sent is None:
@@ -297,59 +300,99 @@ def generate_crossword(clue_bank, tier=1, seed=0):
     return CrosswordPuzzle(size, grid, placed, tier=tier, seed=seed)
 
 
+def _clue_query_tokens(clue, english_model):
+    """Shared non-stopword content query (last CONTEXT tokens, no trailing period)."""
+    raw = eng_mod.tokenize(str(clue).replace("____", " "))
+    toks = [t for t in raw if t in english_model.index and t != "." and len(t) >= 3 and t not in _STOPWORDS]
+    if not toks:
+        toks = [t for t in raw if t in english_model.index and t != "."]
+    return toks[-eng_mod.CONTEXT:]
+
+
 def _rank_candidates(slot, pattern, english_model, world_words, E_norm=None, W2_norm=None, top_n=40):
-    """Score vocab words matching `pattern` using clue next-word & E/W2 similarity."""
+    """Score vocab words matching `pattern` using aligned clue-concept + E + generative window scoring."""
     pat_re = re.compile("^" + pattern.replace("_", "[a-z]") + "$")
     prefix = slot["clue"].split("____")[0].strip() if "____" in slot["clue"] else ""
     trained = getattr(english_model, "tokens", 0) >= 50_000
+    raw_clue = eng_mod.tokenize(slot["clue"])
     clue_toks = [
-        t for t in eng_mod.tokenize(slot["clue"])
-        if t in english_model.index and len(t) >= 3 and t not in _STOPWORDS
+        t for t in raw_clue
+        if t in english_model.index and len(t) >= 3 and t not in _STOPWORDS and t != "."
         and (not trained or english_model.knows(t, 50))
     ]
+    query_toks = _clue_query_tokens(slot["clue"], english_model)
 
     next_scores = {}
-    if prefix and english_model.tokens > 0:
-        for w, prob in english_model.next_words(prefix, k=min(len(english_model.words), 250)):
-            next_scores[w] = prob
+    if getattr(english_model, "tokens", 0) > 0:
+        if prefix:
+            for w, prob in english_model.next_words(prefix, k=min(len(english_model.words), 400)):
+                next_scores[w] = max(next_scores.get(w, 0.0), prob)
+        if query_toks:
+            for w, prob in english_model.next_words(" ".join(query_toks), k=min(len(english_model.words), 600)):
+                next_scores[w] = max(next_scores.get(w, 0.0), prob)
 
     if E_norm is None:
         E = english_model.E
         E_norm = E / (np.linalg.norm(E, axis=1, keepdims=True) + 1e-9)
-    if W2_norm is None:
-        W2 = english_model.W2.T
-        W2_norm = W2 / (np.linalg.norm(W2, axis=1, keepdims=True) + 1e-9)
 
     vecs_e = [E_norm[english_model.index[t]] for t in clue_toks if english_model.index[t] > 1]
-    vecs_w = [W2_norm[english_model.index[t]] for t in clue_toks if english_model.index[t] > 1]
     mean_e = np.mean(vecs_e, axis=0) if vecs_e else None
-    mean_w = np.mean(vecs_w, axis=0) if vecs_w else None
     if mean_e is not None:
         mean_e = mean_e / max(float(np.linalg.norm(mean_e)), 1e-9)
-    if mean_w is not None:
-        mean_w = mean_w / max(float(np.linalg.norm(mean_w)), 1e-9)
 
-    clue_all = set(eng_mod.tokenize(slot["clue"]))
+    clue_all = set(raw_clue)
     cands = []
     for idx, w in enumerate(english_model.words[2:], start=2):
         if len(w) != slot["length"] or not w.isalpha() or not pat_re.match(w) or w in _STOPWORDS or w in clue_all:
             continue
         if trained and not english_model.knows(w, 50) and w not in world_words:
             continue
-        score = 3.0 * next_scores.get(w, 0.0)
+        prob = next_scores.get(w, 0.0)
+        score = 2.5 * np.log1p(20.0 * prob) if prob > 0 else 0.0
         if mean_e is not None:
-            score += 0.5 * float(E_norm[idx] @ mean_e)
-        if mean_w is not None:
-            score += 0.5 * float(W2_norm[idx] @ mean_w)
+            score += float(E_norm[idx] @ mean_e)
         if w in world_words:
             score += 0.35
-        cands.append((score, w))
+        cands.append((float(score), w))
     cands.sort(reverse=True)
-    return cands[:top_n]
+    shortlisted = cands[:top_n]
+    # Generative Bayes re-ranker: P(nearby content tokens in CONTEXT window | blank=w), z-scored across shortlist
+    if "____" in slot["clue"] and getattr(english_model, "tokens", 0) > 0 and len(shortlisted) > 1:
+        bidx = raw_clue.index("____") if "____" in raw_clue else 0
+        win_idx = [
+            i for i, t in enumerate(raw_clue)
+            if 0 < i - bidx <= eng_mod.CONTEXT and t in english_model.index
+            and t not in _STOPWORDS and t != "." and len(t) >= 3
+        ]
+        if win_idx:
+            bos = english_model.index[eng_mod.BOS]
+            lls, batch_ctx, batch_tgt = [], [], []
+            sub = shortlisted[:30]
+            for _, w in sub:
+                ftoks = eng_mod.tokenize(slot["clue"].replace("____", w))
+                ids = english_model.ids(ftoks)
+                ctx, tgt = english_model.windows(ids, bos)
+                batch_ctx.append(ctx[win_idx])
+                batch_tgt.append(tgt[win_idx])
+            all_ctx = np.concatenate(batch_ctx, axis=0)
+            _, _, all_p = english_model._forward(all_ctx)
+            k_win = len(win_idx)
+            for idx_w in range(len(sub)):
+                sl = slice(idx_w * k_win, (idx_w + 1) * k_win)
+                lls.append(float(np.log(all_p[sl][np.arange(k_win), batch_tgt[idx_w]] + 1e-9).mean()))
+            mu = float(np.mean(lls))
+            sd = float(np.std(lls)) + 1e-6
+            reranked = [
+                (sub[idx_w][0] + 0.25 * (lls[idx_w] - mu) / sd, sub[idx_w][1])
+                for idx_w in range(len(sub))
+            ]
+            reranked.sort(reverse=True)
+            return reranked + shortlisted[30:]
+    return shortlisted
 
 
 def solve_crossword(view, english_model, world=None):
-    """Solve a fair-play CrosswordView via clue scoring + intersecting letter backtracking."""
+    """Solve a fair-play CrosswordView via clue scoring + best-total-score intersection search."""
     world_words = set()
     if world is not None:
         adam = next((b for b in world.bots if b.is_main), None)
@@ -362,43 +405,58 @@ def solve_crossword(view, english_model, world=None):
     W2 = english_model.W2.T
     W2_norm = W2 / (np.linalg.norm(W2, axis=1, keepdims=True) + 1e-9)
     board = [list(row) for row in view.board]
+    cand_cache = {}
+    best_board = None
+    best_score = float("-inf")
     backtracks = 0
+    nodes = 0
     rescues = []
 
-    def backtrack():
-        nonlocal backtracks
+    def backtrack(total_score):
+        nonlocal backtracks, nodes, best_board, best_score
+        if nodes >= 250:
+            return False
+        nodes += 1
         unfilled = []
         for s in view.slots:
             cur_view = CrosswordView(view.size, view.mask, view.slots, board)
             pat = cur_view.pattern_for(s)
             if "_" in pat:
-                cands = _rank_candidates(s, pat, english_model, world_words, E_norm=E_norm, W2_norm=W2_norm)
-                # Prefer fewest candidates first, then strongest semantic clue confidence.
+                ck = (s["id"], pat)
+                cands = cand_cache.get(ck)
+                if cands is None:
+                    cands = cand_cache[ck] = _rank_candidates(
+                        s, pat, english_model, world_words, E_norm=E_norm, W2_norm=W2_norm
+                    )
                 gap = (cands[0][0] - cands[1][0]) if len(cands) > 1 else (1.0 if cands else -1.0)
                 unfilled.append((len(cands), -gap, s, pat, cands))
         if not unfilled:
+            if total_score > best_score:
+                best_score = total_score
+                best_board = [list(r) for r in board]
             return True
         _, _, slot, pat, cands = min(unfilled, key=lambda x: (x[0], x[1]))
         if not cands:
             return False
         dr, dc = (0, 1) if slot["dir"] == "across" else (1, 0)
         if pat.count("_") < slot["length"] and len(cands) <= 2:
-            # Record constraint rescues where cross-letters narrowed the candidate set sharply.
             rescues.append({"slot": slot["id"], "pattern": pat, "top": cands[0][1]})
-        for _, word in cands[:10]:
+        found_any = False
+        for cscore, word in cands[:12]:
             saved = [board[slot["row"] + k * dr][slot["col"] + k * dc] for k in range(slot["length"])]
             for k, ch in enumerate(word):
                 board[slot["row"] + k * dr][slot["col"] + k * dc] = ch
-            if backtrack():
-                return True
-            backtracks += 1
+            if backtrack(total_score + cscore):
+                found_any = True
+            else:
+                backtracks += 1
             for k, ch in enumerate(saved):
                 board[slot["row"] + k * dr][slot["col"] + k * dc] = ch
-        return False
+        return found_any
 
-    solved_all = backtrack()
+    solved_all = backtrack(0.0)
     return {
-        "board": board,
+        "board": best_board or board,
         "completed": solved_all,
         "backtracks": backtracks,
         "constraint_rescues": rescues,
@@ -438,7 +496,7 @@ def concept_training_batch(english_model, signals):
         target_id = english_model.index.get(target, english_model.index[eng_mod.UNK])
         if target_id <= 1:
             continue
-        tokens = eng_mod.tokenize(str(signal.get("clue", "")))[-eng_mod.CONTEXT:]
+        tokens = _clue_query_tokens(signal.get("clue", ""), english_model)
         ids = list(english_model.ids(tokens))
         rows.append([bos] * (eng_mod.CONTEXT - len(ids)) + ids)
         targets.append(target_id)

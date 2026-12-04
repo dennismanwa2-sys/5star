@@ -56,15 +56,19 @@ def _sig(z):
     return 1.0 / (1.0 + math.exp(-z))
 
 
-def inputs(target_desc, tool_desc):
-    """What he notices about an action: the target, the tool, and how they pair up."""
+ENV = 2                          # surrounding sensory context: [dry_fuel_nearby, moisture_nearby]
+
+
+def inputs(target_desc, tool_desc, env_desc=None):
+    """What he notices about an action: target, tool, how they pair up, and nearby moisture."""
     x = [1.0] + list(target_desc) + list(tool_desc)
     feats = target_desc[len(TYPES):]               # the target's looks (not its type)
     x += [a * b for a in feats for b in tool_desc]
+    x += (list(env_desc or ()) + [0.0] * ENV)[:ENV]
     return [(i, max(-1.0, min(1.0, v))) for i, v in enumerate(x) if v]
 
 
-N_IN = 1 + DESC + ITEM + 10 * ITEM
+N_IN = 1 + DESC + ITEM + 10 * ITEM + ENV
 
 
 def outcome(before, after):
@@ -180,6 +184,9 @@ class WorldModel:
                 m.w.setdefault(a, [[0.0] * N_IN for _ in OUTCOMES])
                 if len(m.w[a]) == len(OUTCOMES) - 1:
                     m.w[a].insert(OUTCOMES.index("heard"), [0.0] * N_IN)
+                for wk in m.w[a]:
+                    if len(wk) < N_IN:
+                        wk.extend([0.0] * (N_IN - len(wk)))
             for e in m.book.values():
                 while len(e["c"]) < BINARY:
                     e["c"].append(0)

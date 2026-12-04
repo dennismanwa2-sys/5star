@@ -7,7 +7,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from sim.solitaire import SolitaireGame, build_deal, validate_certificate
+from sim.solitaire import SolitaireGame, build_deal, build_hard_certified_deal, validate_certificate
 from sim.game_learning import GameCurriculum, LearnedGameModel
 
 
@@ -83,6 +83,23 @@ class SolitaireTests(unittest.TestCase):
         self.assertGreater(reward, 9)
         self.assertEqual(sum(game.observe()['foundation']), 52)
         self.assertEqual(game.legal_actions(), [])
+
+    def test_hard_certified_deals_are_diverse_nontrivial_and_opaque(self):
+        easy_tops = set()
+        hard_signatures = set()
+        for seed in range(6):
+            hard = build_hard_certified_deal(seed)
+            self.assertTrue(validate_certificate(hard))
+            self.assertGreater(len(hard['certificate']), 55)
+            self.assertGreaterEqual(sum(1 for a in hard['certificate'] if a[0] == 'move'), 4)
+            hard_signatures.add((tuple(tuple(c) for c in hard['columns']), tuple(hard['stock'])))
+            g = SolitaireGame(seed, 'draw1_hard_certified', deal=hard)
+            pub = g.observe()
+            self.assertNotIn('certificate', pub)
+            self.assertEqual(pub['draw_count'], 1)
+            easy_tops.add(tuple(c[-1] for c in build_deal(seed, True)['columns']))
+        self.assertEqual(len(hard_signatures), 6)
+        self.assertEqual(len(easy_tops) > 0, True)
 
 
 class LearnedPlanningTests(unittest.TestCase):

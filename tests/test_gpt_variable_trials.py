@@ -33,8 +33,8 @@ class GPTControlledVariableTests(unittest.TestCase):
         self.assertEqual(exposure.call_count, 2)
         self.assertTrue(result['single_factor_verified'])
         self.assertEqual([r['grass_dryness'] for r in result['arms']], [1., 0.])
-        # The native target/tool model has no surrounding-grass moisture input.
-        self.assertTrue(result['model_input_alias'])
+        # Environmental dry_fuel/moisture sensory inputs distinguish wet vs dry surroundings.
+        self.assertFalse(result['model_input_alias'])
 
     def test_scene_and_rng_unchanged_while_copy_brain_learns(self):
         world, adam, teacher = self.make_world()

@@ -7,7 +7,7 @@ baseline family, not evidence of mastery of hard known-solvable deals.
 """
 import random
 
-TIERS = ('draw1_certified', 'draw1_random', 'draw3_random', 'draw3_cap2', 'draw3_cap0')
+TIERS = ('draw1_certified', 'draw1_hard_certified', 'draw1_random', 'draw3_random', 'draw3_cap2', 'draw3_cap0')
 
 
 def rank(card):
@@ -50,7 +50,14 @@ class SolitaireGame:
         if tier not in TIERS:
             raise ValueError('Unknown solitaire tier')
         self.tier = tier
-        raw = deal or build_deal(seed, tier == TIERS[0])
+        raw = deal
+        if raw is None:
+            if tier == 'draw1_certified':
+                raw = build_deal(seed, True)
+            elif tier == 'draw1_hard_certified':
+                raw = build_hard_certified_deal(seed)
+            else:
+                raw = build_deal(seed, False)
         columns = raw['columns']
         cards = [c for col in columns for c in col] + list(raw['stock'])
         if len(columns) != 7 or sorted(cards) != list(range(52)) or any(not c for c in columns):
@@ -165,3 +172,99 @@ def validate_certificate(deal):
     except ValueError:
         return False
     return game.won
+
+
+def _score_solver_action(game, action):
+    """Heuristic priority ONLY for offline dealer certification (never given to learner)."""
+    op = action[0]
+    if op == 'foundation':
+        return (5, 0)
+    if op == 'move':
+        _, src, i, n, j = action
+        reveals = 1 if (src == 'tableau' and n == len(game._tableau[i]) and game._hidden[i]) else 0
+        # Prefer moves that reveal hidden cards or empty a column for a King over shuffling splits.
+        return (4 if reveals else (3 if src == 'waste' else 1), n)
+    if op == 'draw':
+        return (2, 0)
+    if op == 'recycle':
+        return (0, 0)
+    return (-1, 0)  # foundation withdrawal last resort
+
+
+def _find_winning_certificate(deal, max_nodes=600, min_tableau_moves=4):
+    """Dealer-only bounded DFS finding a verified winning action trace for a random deal."""
+    g0 = SolitaireGame(deal=deal, tier='draw1_random')
+    seen = set()
+    nodes = [0]
+
+    def dfs(game, path, tab_moves):
+        if game.won:
+            return list(path) if tab_moves >= min_tableau_moves else None
+        if nodes[0] >= max_nodes or len(path) >= 220:
+            return None
+        state_fp = (
+            tuple(tuple(c) for c in game._hidden),
+            tuple(tuple(c) for c in game._tableau),
+            tuple(game._stock),
+            tuple(game._waste),
+            tuple(game._foundation),
+        )
+        if state_fp in seen:
+            return None
+        seen.add(state_fp)
+        nodes[0] += 1
+        legal = [a for a in game.legal_actions() if a[0] != 'withdraw']
+        # Always promote Aces/2s to foundation deterministically without branching.
+        for a in legal:
+            if a[0] == 'foundation':
+                _, src, i = a
+                card = game._waste[-1] if src == 'waste' else game._tableau[i][-1]
+                if rank(card) <= 2:
+                    legal = [a]
+                    break
+        if len(legal) > 1:
+            # Prune non-revealing partial tableau splits that just ping-pong sequences.
+            pruned = []
+            for a in legal:
+                if a[0] == 'move' and a[1] == 'tableau':
+                    _, _, i, n, j = a
+                    if n < len(game._tableau[i]):
+                        continue
+                    if not game._hidden[i] and not game._tableau[j]:
+                        continue  # don't shuttle a lone King between empty columns
+                pruned.append(a)
+            legal = pruned or legal
+            legal.sort(key=lambda a: _score_solver_action(game, a), reverse=True)
+        for act in legal[:5]:
+            nxt = SolitaireGame.__new__(SolitaireGame)
+            nxt.tier = game.tier
+            nxt._hidden = [list(c) for c in game._hidden]
+            nxt._tableau = [list(c) for c in game._tableau]
+            nxt._stock = list(game._stock)
+            nxt._waste = list(game._waste)
+            nxt._foundation = list(game._foundation)
+            nxt.recycles = game.recycles
+            nxt._certificate = None
+            nxt.draw_count = game.draw_count
+            nxt.recycle_limit = game.recycle_limit
+            nxt.step(act)
+            res = dfs(nxt, path + [act], tab_moves + int(act[0] == 'move'))
+            if res is not None:
+                return res
+        return None
+
+    return dfs(g0, [], 0)
+
+
+def build_hard_certified_deal(seed, max_attempts=64, max_nodes=600, min_tableau_moves=4):
+    """Build a diverse shuffled Klondike deal paired with a private dealer winning certificate."""
+    for offset in range(max_attempts):
+        candidate = build_deal(int(seed) * 131 + offset, certified=False)
+        witness = _find_winning_certificate(
+            candidate, max_nodes=max_nodes, min_tableau_moves=min_tableau_moves
+        )
+        if witness is not None:
+            candidate['certificate'] = witness
+            if validate_certificate(candidate):
+                return candidate
+    raise RuntimeError(f'Unable to certify hard deal near seed {seed}')
