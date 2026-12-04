@@ -81,6 +81,14 @@ class ForzaSandboxTests(unittest.TestCase):
                 forza_sandbox.run_sandbox_session(str(src), out_save=str(src), ticks=2)
             self.assertEqual(before_sha, hashlib.sha256(src.read_bytes()).hexdigest())
 
+    def test_vocab_drill_locks_in_fire_honestly(self):
+        with tempfile.TemporaryDirectory() as d:
+            src = self._src_world(d)
+            res = forza_sandbox.run_sandbox_session(str(src), mine_island=True, ticks=8, drill_vocab=True)
+            self.assertTrue(res["vocab_drills"])
+            self.assertIn("fire", res["learned_words"])
+
+
 
 if __name__ == "__main__":
     unittest.main()

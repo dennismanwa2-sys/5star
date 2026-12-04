@@ -21,7 +21,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from sim import books, dialogue, engine, items as it  # noqa: E402
+from sim import books, bots, dialogue, engine, items as it, language, learning  # noqa: E402
 from sim.brains import make_brain  # noqa: E402
 from sim.world import GRASS, LAKE, ROCK, TICKS_PER_DAY  # noqa: E402
 
@@ -141,6 +141,73 @@ class ForzaTeacher:
             "say": prompt,
         }
 
+    def drill_vocab(self, world, max_prompts=2):
+        """Prompt Adam to name reachable un-learned or fading words cleanly via world rules."""
+        if self.stopped:
+            return []
+        adam = next(b for b in world.bots if b.is_main)
+        if adam.brain is None or not hasattr(adam.brain, "words"):
+            return []
+
+        teacher_rec = world.teacher.get(str(adam.id), {})
+        cands = []
+        for h in (0, 1):
+            if adam.hands[h] is not None:
+                cands.append(("hand", ("hand", h, adam.hands[h]), "item",
+                              bots._thing_features(world, "item", 0, adam.hands[h])))
+        for kind, i, thing in bots.reach(world, adam):
+            if kind in ("ground", "bot"):
+                continue
+            cands.append((kind, (kind, i, thing), kind, bots._thing_features(world, kind, i, thing)))
+
+        drills = []
+        seen_words = set()
+        # Sort so words not yet learned come first, then fading/overdue words.
+        prioritized = []
+        for _, tgt, wkind, feats in cands:
+            word = language.true_name(world, tgt)
+            if not word or word in seen_words:
+                continue
+            rec = teacher_rec.get(word, {})
+            learned = bool(rec.get("learned", False))
+            overdue = learned and (world.tick - rec.get("last", 0) > language.REVIEW_AFTER
+                                   or (word in adam.brain.words.words
+                                       and adam.brain.words.strength(word, adam.brain.steps) < 0.75))
+            if learned and not overdue:
+                continue
+            seen_words.add(word)
+            heard_cnt = adam.brain.words.words.get(word, {}).get("heard", 0)
+            priority = (0, -heard_cnt) if not learned else (1, -heard_cnt)
+            prioritized.append((priority, word, tgt, wkind, feats))
+
+        prioritized.sort(key=lambda row: row[0])
+        for _, word, tgt, wkind, feats in prioritized[:max_prompts]:
+            desc = learning._thing_desc(wkind, feats)
+            adam.brain.hear("Forza", "What do you call that right there?")
+            recalled = adam.brain.words.recall(wkind, desc, adam.brain.steps)
+            if recalled and recalled[0] == word:
+                adam.brain.words.use(recalled[0], adam.brain.steps)
+                language.on_say(world, adam, recalled[0], tgt)
+                outcome = "locked_in_or_reinforced"
+                said = recalled[0]
+            else:
+                said = recalled[0] if recalled else None
+                if said:
+                    language.on_say(world, adam, said, tgt)
+                language.on_ask(world, adam, tgt)
+                adam.brain.words.hear(word, wkind, desc, adam.brain.steps)
+                adam.brain.see_label(word, language.write(world, word))
+                outcome = "taught_from_sight"
+            rec_after = world.teacher.get(str(adam.id), {}).get(word, {})
+            drills.append({
+                "word": word,
+                "said": said,
+                "outcome": outcome,
+                "correct_uses": rec_after.get("correct", 0),
+                "learned": bool(rec_after.get("learned", False)),
+            })
+        return drills
+
 
 def _same_path(a, b):
     return os.path.normcase(os.path.realpath(os.path.abspath(a))) == os.path.normcase(
@@ -225,9 +292,23 @@ def _build_makeshift_mine_zone(world, adam):
             world.add_item(si, it.stone(world, flint=False, ore=True))
         elif idx_s == 3:
             world.ground[si] = LAKE
+    # Also ensure a small hearth fire and safe fruit are reachable for fire/food vocab & tests.
+    hearth = (ax - 1, ay)
+    if world.inside(*hearth):
+        hi = world.idx(*hearth)
+        if world.ground[hi] not in (0, 1, 2):
+            world.ground[hi] = 4
+            world.fires[hi] = 0.85
+            world.add_item(hi, it.stick(world, 1.0))
+    snack = (ax, ay - 1)
+    if world.inside(*snack):
+        fi = world.idx(*snack)
+        if world.ground[fi] not in (0, 1, 2):
+            world.add_item(fi, it.fruit(world, False, world.safe_hue))
 
 
-def run_sandbox_session(src_save="saves/world.json.gz", out_save=None, mine_island=True, ticks=96):
+def run_sandbox_session(src_save="saves/world.json.gz", out_save=None, mine_island=True, ticks=96,
+                        drill_vocab=False):
     """Run an end-to-end sandboxed Forza + Adam session and return structured observations."""
     w = clone_adam_into_sandbox(src_save, dst_save=out_save, mine_island=mine_island)
     adam = next(b for b in w.bots if b.is_main)
@@ -255,12 +336,20 @@ def run_sandbox_session(src_save="saves/world.json.gz", out_save=None, mine_isla
         turn1 = teacher.respond(w)
         transcript.append({"speaker": "Forza", **turn1})
 
+        vocab_drills = []
+        if drill_vocab and not teacher.stopped:
+            for _ in range(max(1, language.LEARN_AFTER + 1)):
+                vocab_drills.extend(teacher.drill_vocab(w, max_prompts=8))
+
         for _ in range(max(1, ticks // 2)):
             engine.step(w)
 
         if not teacher.stopped:
             turn2 = teacher.respond(w, "where is ore and how does stone make metal in fire")
             transcript.append({"speaker": "Adam_prompt_and_Forza", **turn2})
+
+        if drill_vocab and not teacher.stopped:
+            vocab_drills.extend(teacher.drill_vocab(w, max_prompts=4))
 
         for _ in range(max(1, ticks // 2)):
             engine.step(w)
@@ -280,12 +369,16 @@ def run_sandbox_session(src_save="saves/world.json.gz", out_save=None, mine_isla
         for item in w.items.get(w.idx(adam.x + dx, adam.y + dy), ())
         if item.get("comp", {}).get("rust", 0) > 0 or item.get("kind") in ("metal-bearing lump", "metal")
     )
+    learned_words = sorted(wd for wd, r in w.teacher.get(str(adam.id), {}).items() if r.get("learned"))
     return {
         "mine_island": mine_island,
         "adam_day": w.tick // TICKS_PER_DAY,
         "adam_reading_level": adam.brain.reading.get("level", 0) if adam.brain else 0,
         "english_tokens": getattr(w.english, "tokens", 0) if getattr(w, "english", None) else 0,
         "ore_lumps_nearby": ore_nearby,
+        "learned_words_count": len(learned_words),
+        "learned_words": learned_words,
+        "vocab_drills": vocab_drills,
         "origin_revealed": teacher.origin_revealed,
         "stopped_cleanly": teacher.stopped,
         "transcript": transcript,
@@ -297,9 +390,12 @@ def main():
     ap.add_argument("--save", default="saves/world.json.gz")
     ap.add_argument("--out", default="")
     ap.add_argument("--mine", action="store_true", help="switch sandbox copy onto a rocky makeshift mine island")
+    ap.add_argument("--drill-vocab", action="store_true", help="run spoken vocab lock-in drills with Forza")
     ap.add_argument("--ticks", type=int, default=96)
     a = ap.parse_args()
-    res = run_sandbox_session(a.save, out_save=a.out or None, mine_island=a.mine, ticks=a.ticks)
+    res = run_sandbox_session(
+        a.save, out_save=a.out or None, mine_island=a.mine, ticks=a.ticks, drill_vocab=a.drill_vocab
+    )
     print(json.dumps(res, indent=2))
 
 

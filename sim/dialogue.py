@@ -776,3 +776,43 @@ def extract_experiment_claims(world, text, source=None, require_known_words=True
             "status": "pending",
         })
     return hyps
+
+
+def meaning_profile(world, word, corpus_path=None, corpus_text=None):
+    """Read-only vocabulary depth summary separating grounded meaning from story neighbors."""
+    w = (word or "").strip().lower()
+    bot, brain, english = _brain_context(world)
+    rec = (world.teacher.get(str(bot.id), {}) if bot else {}).get(w, {})
+    wm_entry = brain.words.words.get(w, {}) if brain and hasattr(brain, "words") else {}
+    dict_entry = brain.dictionary.entries.get(w, {}) if brain and hasattr(brain, "dictionary") else {}
+
+    dict_effects = {}
+    for act, counts in dict_entry.get("did", {}).items():
+        effs = {k: v for k, v in counts.items() if k != "times" and v > 0}
+        dict_effects[act] = {"times": counts.get("times", 0), "effects": effs}
+
+    story_neighbors = []
+    if english is not None and w in english.index:
+        import numpy as np
+        E = english.E / (np.linalg.norm(english.E, axis=1, keepdims=True) + 1e-9)
+        near = np.argsort(-(E @ E[english.index[w]]))[1:6]
+        story_neighbors = [english.words[j] for j in near if english.words[j] not in ("<unk>", "<s>")]
+
+    from . import crossword
+    defs = crossword.extract_definitions([w], corpus_path=corpus_path, corpus_text=corpus_text)
+    strength = round(brain.words.strength(w, brain.steps), 2) if brain and w in brain.words.words else 0.0
+    return {
+        "word": w,
+        "teacher_learned": bool(rec.get("learned", False)),
+        "correct_uses": int(rec.get("correct", 0)),
+        "learn_after": language.LEARN_AFTER,
+        "heard": int(wm_entry.get("heard", 0)),
+        "said": int(wm_entry.get("used", 0)),
+        "strength": strength,
+        "world_senses": sorted(wm_entry.get("senses", {}).keys()),
+        "dictionary_effects": dict_effects,
+        "definition": defs.get(w),
+        "story_neighbors": story_neighbors,
+        "story_note": "Distributional next-word context neighbors (co-occurring topics, not definitions).",
+    }
+

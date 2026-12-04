@@ -397,6 +397,25 @@ def cmd_check_source(args):
     return 0
 
 
+def cmd_meaning(args):
+    from . import dialogue
+    world = engine.load(args.save)
+    p = dialogue.meaning_profile(world, args.word)
+    print(f"Word: '{p['word']}'  learned={p['teacher_learned']} ({p['correct_uses']}/{p['learn_after']} uses, "
+          f"heard {p['heard']}x, said {p['said']}x, strength {p['strength']:.2f})")
+    print(f"  world senses: {', '.join(p['world_senses']) or 'none yet'}")
+    if p["dictionary_effects"]:
+        for act, d in p["dictionary_effects"].items():
+            eff = ", ".join(f"{k} {v}x" for k, v in d["effects"].items()) or "nothing noticeable"
+            print(f"  world dictionary ({act} {d['times']}x): {eff}")
+    else:
+        print("  world dictionary: no recorded hands-on trials yet")
+    print(f"  SimpleWiki definition: {p['definition'] or 'none matched yet'}")
+    if p["story_neighbors"]:
+        print(f"  story context neighbors (not synonyms): {', '.join(p['story_neighbors'])}")
+    return 0
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="python -m sim")
     p.add_argument("--save", default=SAVE)
@@ -453,13 +472,15 @@ def main(argv=None):
     cs.add_argument("--strict", action="store_true")
     cs.add_argument("--json", action="store_true")
     cs.add_argument("text", nargs="*")
+    mn = sub.add_parser("meaning")
+    mn.add_argument("word")
     args = p.parse_args(argv)
     return {"new": cmd_new, "run": cmd_run, "story": cmd_story, "book": cmd_book,
             "exams": cmd_exams, "fetch-books": cmd_fetch_books, "add-ai": cmd_add_ai,
             "words": cmd_words, "dictionary": cmd_dictionary, "english": cmd_english,
             "grounding": cmd_grounding, "add-listener": cmd_add_listener, "ready": cmd_ready,
             "ask": cmd_ask, "verify-claim": cmd_verify_claim, "check-source": cmd_check_source,
-            "move-brain": cmd_move_brain, "grow-brain": cmd_grow_brain}[args.cmd](args)
+            "meaning": cmd_meaning, "move-brain": cmd_move_brain, "grow-brain": cmd_grow_brain}[args.cmd](args)
 
 
 if __name__ == "__main__":
