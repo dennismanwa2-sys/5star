@@ -1,0 +1,225 @@
+"""Paired mine-island clone runs. All production experimental flags stay False.
+
+Forza names reachable things; GPT requests predictions and records actual
+one-action observations. Adam alone chooses every action. No target metric or
+private truth is written into his brain. Existing teacher safety stops apply.
+"""
+import argparse
+from collections import Counter
+from concurrent.futures import ProcessPoolExecutor, as_completed
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import sys
+import time
+
+for _key in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS'):
+    os.environ[_key] = '1'
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from sim import aibot, bioexams, books, bots, dialogue, engine, english, plant_teaching, ready, slowmodel, world, worldmodel
+from sim.learning import act_name, action_parts, model_inputs
+from tools.forza_sandbox import ForzaTeacher, GPTTeacher, clone_adam_into_sandbox
+
+
+def digest(path):
+    with open(path, 'rb') as f:
+        return hashlib.file_digest(f, 'sha256').hexdigest()
+
+
+def append(path, row):
+    with open(path, 'a', encoding='utf-8') as f:
+        f.write(json.dumps(row) + '\n')
+
+
+def flags_off():
+    flags = {'BOOK_EXPERIMENTS': books.BOOK_EXPERIMENTS,
+             'CONDITIONAL_CONTEXT': slowmodel.CONDITIONAL_CONTEXT,
+             'MATCHED_TIMELAPSE': bioexams.MATCHED_TIMELAPSE,
+             'PLANT_TIMELAPSE': plant_teaching.PLANT_TIMELAPSE,
+             'WATER_CUES': slowmodel.WATER_CUES, 'WINTER_PHYSICS': world.WINTER_PHYSICS}
+    if any(value is not False for value in flags.values()):
+        raise RuntimeError('Mine runs require every experimental flag False')
+    return flags
+
+
+def snapshot(w, seed, mode, elapsed_days, initial_fire):
+    adam = next(b for b in w.bots if b.is_main)
+    br = adam.brain
+    fire = dict(w.teacher.get(str(adam.id), {}).get('fire', {}))
+    lifetimes = [r['ticks'] for r in adam.lives] + [w.tick - adam.born_tick]
+    chemistry = sorted({e['text'].split('the first ')[1].split(' in this world')[0]
+                        for e in w.history if e.get('kind') == 'chemistry' and e.get('who') == adam.id
+                        and 'the first ' in e.get('text', '')})
+    years = [sum(start < r.get('died_tick', 0) <= end for r in adam.lives)
+             for start, end in ((max(0, w.tick - 2 * 120 * 96), w.tick - 120 * 96),
+                                (max(0, w.tick - 120 * 96), w.tick))]
+    claims = []
+    from tools.book_experiments_test import EVAL_CLAIMS
+    for text, expected in EVAL_CLAIMS:
+        result = dialogue.verify_claim(w, text)
+        claims.append({'claim': text, 'expected': expected, 'verdict': result['verdict']})
+    checks = {
+        'fire_learned_3_correct': bool(fire.get('learned')) and fire.get('correct', 0) >= 3,
+        'fire_on_purpose_ge_10': br.fire_on_purpose >= 10,
+        'reactions_ge_3': len(chemistry) >= 3,
+        'physics_ge_75': bool(w.exams) and w.exams[-1]['score'] >= 75,
+        'longest_life_ge_120d': max(lifetimes) >= 120 * 96,
+        'dreams_lt_3_last_year': w.tick >= 120 * 96 and years[-1] < 3,
+    }
+    return {'seed': seed, 'mode': mode, 'elapsed_days': elapsed_days, 'world_day': w.tick // 96,
+            'fire_record': fire, 'fire_on_purpose': br.fire_on_purpose,
+            'new_fire_on_purpose': br.fire_on_purpose - initial_fire,
+            'reactions': chemistry, 'physics': w.exams[-1]['score'] if w.exams else None,
+            'longest_life_days': max(lifetimes) / 96,
+            'bad_dreams_last_two_years': years,
+            'dream_causes': dict(Counter(r['cause'] for r in adam.lives)),
+            'ready': ready.check(w), 'goal2_checks': checks,
+            'goal2_pass': all(checks.values()), 'claims': claims,
+            'claim_accuracy': sum(c['verdict'] == c['expected'] for c in claims) / len(claims)}
+
+
+def run_one(job):
+    src, out_dir, seed, mode, maximum_days, *options = job
+    controlled_trials = bool(options[0]) if options else False
+    out = Path(out_dir)
+    name = f'mine-{mode}-{seed}'
+    trace = out / (name + '-teacher.jsonl')
+    source_hashes = {p: digest(p) for p in (src, english.path_for(src))}
+    flags_off()
+    aibot.set_budget(0)
+    w = clone_adam_into_sandbox(src, mine_island=True, seed=seed)
+    adam = next(b for b in w.bots if b.is_main)
+    # Paired worlds have identical teacher bodies/habits, including the baseline.
+    initial_fire = adam.brain.fire_on_purpose
+    teachers = [ForzaTeacher(), GPTTeacher(name='GPT')]
+    trial_stats = {'pairs': 0, 'input_alias_pairs': 0, 'different_outcome_pairs': 0}
+    gpt_bot = engine.add_ai_bot(w, name='GPT')
+    gpt_bot.x, gpt_bot.y = adam.x, adam.y
+    teacher_bodies = {b.name: b for b in w.bots if b.name in ('Forza', 'GPT')}
+
+    def in_hearing(teacher):
+        body = teacher_bodies[teacher.name]
+        return body.alive and max(abs(body.x - adam.x), abs(body.y - adam.y)) <= 7
+    if mode == 'combined':
+        for t in teachers:
+            intro = t.introduce()
+            adam.brain.hear(t.name, intro)
+            append(trace, {'tick': w.tick, 'speaker': t.name, 'action': 'introduce', 'say': intro})
+    prediction = {}
+    capture = [False]
+    original_decide = adam.brain.decide
+
+    def observed_decide(obs, rng):
+        action = original_decide(obs, rng)
+        if capture[0]:
+            target, tool = action_parts(obs, action)
+            act = act_name(action)
+            expected = adam.brain.model.predict(act, model_inputs(act, target, tool))
+            prediction.update({'before': obs, 'action': list(action), 'expected': list(expected)})
+        return action
+
+    adam.brain.decide = observed_decide
+    rows = []
+    start = time.monotonic()
+    for tick in range(maximum_days * 96):
+        if mode == 'combined' and tick % 8 == 0:
+            healthy = adam.alive and adam.sick <= 0 and min(adam.needs()) >= .55 and adam.fear <= .15
+            for teacher in teachers:
+                if not in_hearing(teacher):
+                    append(trace, {'tick': w.tick, 'speaker': teacher.name, 'action': 'silent_out_of_hearing'})
+                    continue
+                if teacher.stopped and healthy:
+                    teacher.resume()
+                    append(trace, {'tick': w.tick, 'speaker': teacher.name, 'action': 'resume_after_recovery'})
+                response = teacher.respond(w)
+                append(trace, {'tick': w.tick, 'speaker': teacher.name, **response})
+                if response['action'] in ('guide', 'teach_step'):
+                    adam.brain.hear(teacher.name, response['say'])
+            if in_hearing(teachers[0]) and not teachers[0].stopped:
+                drills = teachers[0].drill_vocab(w, max_prompts=4)
+                for drill in drills:
+                    append(trace, {'tick': w.tick, 'speaker': 'Forza', 'drill': drill})
+        if (controlled_trials and mode == 'combined' and tick % 96 == 0
+                and in_hearing(teachers[1]) and not teachers[1].stopped):
+            from tools.gpt_variable_trials import controlled_wetness_trial
+            trial = controlled_wetness_trial(w, teachers[1], seed * 1000003 + w.tick * 97 + 1907)
+            append(trace, {'tick': w.tick, 'speaker': 'GPT', **trial})
+            if trial['action'] == 'controlled_variable_trial':
+                trial_stats['pairs'] += 1
+                trial_stats['input_alias_pairs'] += trial['model_input_alias']
+                trial_stats['different_outcome_pairs'] += trial['outcomes_differ']
+        capture[0] = mode == 'combined' and tick % 8 == 0 and in_hearing(teachers[1]) and not teachers[1].stopped
+        prediction.clear()
+        engine.step(w)
+        if prediction:
+            actual = list(worldmodel.outcome(prediction['before'], bots.observe(w, adam)))
+            append(trace, {'tick': w.tick, 'speaker': 'GPT', 'action': 'prediction_and_observation',
+                           'chosen_by': 'Adam', 'primitive_action': prediction['action'],
+                           'expected_before_feedback': prediction['expected'], 'actual': actual,
+                           'model_note': 'observational single-action comparison; not a controlled causal trial'})
+        elapsed_days = (tick + 1) // 96
+        if tick + 1 in (120 * 96, 240 * 96):
+            row = snapshot(w, seed, mode, elapsed_days, initial_fire)
+            save = out / (name + f'-{elapsed_days}d.json.gz')
+            engine.save(w, str(save))
+            # English is attached read-only in-memory and is saved only to clone sidecars.
+            ep = english.path_for(str(save))
+            shutil.copy2(english.path_for(src), ep)
+            row.update({'save': str(save), 'seconds': time.monotonic() - start,
+                        'source_hashes_unchanged': all(digest(p) == h for p, h in source_hashes.items()),
+                        'flags_policy': 'all six experimental flags False; no runtime overrides',
+                        'teacher_turns': [t.lessons_given for t in teachers],
+                        'origin_revealed': any(t.origin_revealed for t in teachers)})
+            row['flags'] = flags_off()
+            row['controlled_trials_enabled'] = controlled_trials
+            row['controlled_trial_stats'] = dict(trial_stats)
+            rows.append(row)
+            append(out / (name + '-metrics.jsonl'), row)
+        if tick % (30 * 96) == 0:
+            print(json.dumps({'seed': seed, 'mode': mode, 'elapsed_days': tick // 96}), flush=True)
+    return rows
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument('--save', required=True)
+    ap.add_argument('--output', required=True)
+    ap.add_argument('--workers', type=int, default=2)
+    ap.add_argument('--seeds', nargs='+', type=int, default=[11, 13, 29, 37])
+    ap.add_argument('--days', type=int, default=240)
+    ap.add_argument('--controlled-trials', action='store_true',
+                    help='add one safety/hearing-gated matched wet/dry demonstration per day on combined clones')
+    args = ap.parse_args()
+    out = Path(args.output).resolve(); out.mkdir(parents=True, exist_ok=True)
+    # First copy inputs to the run directory. Workers never write either original.
+    source = Path(args.save).resolve()
+    clone = out / 'adam-input.json.gz'
+    if clone.exists() or Path(english.path_for(str(clone))).exists():
+        raise FileExistsError('Refusing to overwrite an existing mine input snapshot')
+    shutil.copy2(source, clone)
+    shutil.copy2(english.path_for(str(source)), english.path_for(str(clone)))
+    jobs = [(str(clone), str(out), s, mode, args.days, args.controlled_trials)
+            for s in args.seeds for mode in ('baseline', 'combined')]
+    source_files = list((Path(__file__).resolve().parents[1] / 'sim').glob('*.py')) + [Path(__file__).resolve()]
+    if args.controlled_trials:
+        source_files.append(Path(__file__).resolve().with_name('gpt_variable_trials.py'))
+    source_hashes = {str(p): digest(p) for p in source_files}
+    rows = []
+    with ProcessPoolExecutor(max_workers=args.workers) as executor:
+        futures = [executor.submit(run_one, job) for job in jobs]
+        for future in as_completed(futures):
+            rows.extend(future.result())
+            (out / 'mine-partial.json').write_text(json.dumps(rows, indent=2), encoding='utf-8')
+    unchanged = all(digest(p) == h for p, h in source_hashes.items())
+    result = {'rows': rows, 'source_hashes': source_hashes, 'source_hashes_unchanged': unchanged,
+              'eligible_vision_clones': [r['save'] for r in rows if unchanged and r['mode'] == 'combined'
+               and r['elapsed_days'] >= 240 and r['goal2_pass'] and r['claim_accuracy'] >= .875
+               and all(x[0] is True for x in r['ready'].values())]}
+    (out / 'mine-final.json').write_text(json.dumps(result, indent=2), encoding='utf-8')
+
+
+if __name__ == '__main__':
+    main()

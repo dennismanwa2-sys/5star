@@ -1,0 +1,2 @@
+# Optional game referee dependency. Player planning never uses a chess engine.
+chess==1.11.2

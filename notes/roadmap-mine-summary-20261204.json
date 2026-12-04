@@ -1,0 +1,200 @@
+{
+  "combined_240d": [
+    {
+      "seed": 11,
+      "fire_correct": 0,
+      "fire_learned": false,
+      "purposeful_fires": 1,
+      "reactions": 1,
+      "physics": 69,
+      "longest_life_days": 71.25,
+      "bad_dreams_last_two_years": [
+        12,
+        12
+      ],
+      "dream_causes": {
+        "sickness": 5,
+        "injuries": 3,
+        "cold": 15,
+        "hunger and cold": 1
+      },
+      "teacher_turns": [
+        8,
+        8
+      ],
+      "trials": {
+        "pairs": 1,
+        "input_alias_pairs": 1,
+        "different_outcome_pairs": 1
+      },
+      "gate_checks": {
+        "fire_learned_3_correct": false,
+        "fire_on_purpose_ge_10": false,
+        "reactions_ge_3": false,
+        "physics_ge_75": false,
+        "longest_life_ge_120d": false,
+        "dreams_lt_3_last_year": false
+      }
+    },
+    {
+      "seed": 13,
+      "fire_correct": 8,
+      "fire_learned": true,
+      "purposeful_fires": 8,
+      "reactions": 0,
+      "physics": 69,
+      "longest_life_days": 92.5,
+      "bad_dreams_last_two_years": [
+        10,
+        9
+      ],
+      "dream_causes": {
+        "sickness": 1,
+        "hunger": 1,
+        "hunger and cold": 1,
+        "cold": 14,
+        "injuries": 2
+      },
+      "teacher_turns": [
+        10,
+        12
+      ],
+      "trials": {
+        "pairs": 1,
+        "input_alias_pairs": 1,
+        "different_outcome_pairs": 0
+      },
+      "gate_checks": {
+        "fire_learned_3_correct": true,
+        "fire_on_purpose_ge_10": false,
+        "reactions_ge_3": false,
+        "physics_ge_75": false,
+        "longest_life_ge_120d": false,
+        "dreams_lt_3_last_year": false
+      }
+    },
+    {
+      "seed": 29,
+      "fire_correct": 3,
+      "fire_learned": true,
+      "purposeful_fires": 2,
+      "reactions": 1,
+      "physics": 68,
+      "longest_life_days": 35.75,
+      "bad_dreams_last_two_years": [
+        14,
+        12
+      ],
+      "dream_causes": {
+        "sickness": 3,
+        "hunger": 5,
+        "injuries": 4,
+        "hunger and cold": 2,
+        "cold": 11,
+        "cold and exhaustion": 1
+      },
+      "teacher_turns": [
+        28,
+        27
+      ],
+      "trials": {
+        "pairs": 2,
+        "input_alias_pairs": 2,
+        "different_outcome_pairs": 1
+      },
+      "gate_checks": {
+        "fire_learned_3_correct": true,
+        "fire_on_purpose_ge_10": false,
+        "reactions_ge_3": false,
+        "physics_ge_75": false,
+        "longest_life_ge_120d": false,
+        "dreams_lt_3_last_year": false
+      }
+    },
+    {
+      "seed": 37,
+      "fire_correct": 4,
+      "fire_learned": true,
+      "purposeful_fires": 12,
+      "reactions": 1,
+      "physics": 79,
+      "longest_life_days": 11.21875,
+      "bad_dreams_last_two_years": [
+        32,
+        48
+      ],
+      "dream_causes": {
+        "sickness": 1,
+        "hunger": 2,
+        "thirst": 3,
+        "thirst and exhaustion": 44,
+        "exhaustion": 3,
+        "thirst and cold and exhaustion": 21,
+        "cold and exhaustion": 6
+      },
+      "teacher_turns": [
+        8,
+        6
+      ],
+      "trials": {
+        "pairs": 1,
+        "input_alias_pairs": 1,
+        "different_outcome_pairs": 0
+      },
+      "gate_checks": {
+        "fire_learned_3_correct": true,
+        "fire_on_purpose_ge_10": true,
+        "reactions_ge_3": false,
+        "physics_ge_75": true,
+        "longest_life_ge_120d": false,
+        "dreams_lt_3_last_year": false
+      }
+    }
+  ],
+  "baseline_parity_to_observer_protocol": [
+    {
+      "seed": 11,
+      "days": 120,
+      "same": true
+    },
+    {
+      "seed": 11,
+      "days": 240,
+      "same": true
+    },
+    {
+      "seed": 13,
+      "days": 120,
+      "same": true
+    },
+    {
+      "seed": 13,
+      "days": 240,
+      "same": true
+    },
+    {
+      "seed": 29,
+      "days": 120,
+      "same": true
+    },
+    {
+      "seed": 29,
+      "days": 240,
+      "same": true
+    },
+    {
+      "seed": 37,
+      "days": 120,
+      "same": true
+    },
+    {
+      "seed": 37,
+      "days": 240,
+      "same": true
+    }
+  ],
+  "total_controlled_pairs": 5,
+  "input_alias_pairs": 5,
+  "different_outcome_pairs": 2,
+  "eligible_vision_clones": []
+}

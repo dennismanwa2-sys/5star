@@ -1,0 +1,678 @@
+{
+  "status": "scratch infrastructure baseline; Vision not forked",
+  "games": {
+    "solitaire": {
+      "rows": [
+        {
+          "game": "solitaire",
+          "deal_id": "93a325aa6d5e0132d2b055f8",
+          "tier": "draw1_certified",
+          "won": true,
+          "moves": 80,
+          "terminated": true,
+          "truncated": false
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "00a41d54fd9ce2b32ec91f16",
+          "tier": "draw1_certified",
+          "won": true,
+          "moves": 80,
+          "terminated": true,
+          "truncated": false
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "b7141eb7c4bfca376cefffad",
+          "tier": "draw1_certified",
+          "won": true,
+          "moves": 86,
+          "terminated": true,
+          "truncated": false
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "a1c61b318d03bd60a7abfd34",
+          "tier": "draw1_certified",
+          "won": true,
+          "moves": 81,
+          "terminated": true,
+          "truncated": false
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "d49c7bb123e19e225b61d6c7",
+          "tier": "draw1_certified",
+          "won": true,
+          "moves": 92,
+          "terminated": true,
+          "truncated": false
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "05c28f299a14d3a7ba690f5f",
+          "tier": "draw1_certified",
+          "won": true,
+          "moves": 82,
+          "terminated": true,
+          "truncated": false
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "f2acb7ba9767e20b4394f267",
+          "tier": "draw1_certified",
+          "won": true,
+          "moves": 84,
+          "terminated": true,
+          "truncated": false
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "f2bdc1d63a8d797b41785120",
+          "tier": "draw1_certified",
+          "won": false,
+          "moves": 500,
+          "terminated": false,
+          "truncated": true
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "65cf5fbc174b828ee99ba2bd",
+          "tier": "draw1_certified",
+          "won": true,
+          "moves": 86,
+          "terminated": true,
+          "truncated": false
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "a2e211a6c3b06e7d63949e4c",
+          "tier": "draw1_certified",
+          "won": true,
+          "moves": 90,
+          "terminated": true,
+          "truncated": false
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "2cc5cb6bf8f0fcf2a57f563d",
+          "tier": "draw1_certified",
+          "won": true,
+          "moves": 106,
+          "terminated": true,
+          "truncated": false
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "64f7f2bdcfa8aca3ca876c4a",
+          "tier": "draw1_certified",
+          "won": true,
+          "moves": 79,
+          "terminated": true,
+          "truncated": false
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "a9ea8d1a9eb14fc128edfd97",
+          "tier": "draw1_certified",
+          "won": true,
+          "moves": 84,
+          "terminated": true,
+          "truncated": false
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "27997a4f5caec8a660aee032",
+          "tier": "draw1_certified",
+          "won": true,
+          "moves": 83,
+          "terminated": true,
+          "truncated": false
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "6205caa6ecf3f6e650a4f752",
+          "tier": "draw1_certified",
+          "won": true,
+          "moves": 90,
+          "terminated": true,
+          "truncated": false
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "a11f7c02e76ceb3e42f8d307",
+          "tier": "draw1_certified",
+          "won": true,
+          "moves": 98,
+          "terminated": true,
+          "truncated": false
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "dd89763eb39f5a5873ef9641",
+          "tier": "draw1_certified",
+          "won": true,
+          "moves": 78,
+          "terminated": true,
+          "truncated": false
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "d5898c4e7089a2fd628eec72",
+          "tier": "draw1_certified",
+          "won": false,
+          "moves": 500,
+          "terminated": false,
+          "truncated": true
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "7a6d97dbd9f544b10bcf3785",
+          "tier": "draw1_certified",
+          "won": true,
+          "moves": 79,
+          "terminated": true,
+          "truncated": false
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "5dcb425fcfbd85c568afbf33",
+          "tier": "draw1_certified",
+          "won": true,
+          "moves": 90,
+          "terminated": true,
+          "truncated": false
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "f9c4fbc9951a6664040f20c0",
+          "tier": "draw1_random",
+          "won": false,
+          "moves": 500,
+          "terminated": false,
+          "truncated": true
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "bb18ea33b51ea62684c5a4d3",
+          "tier": "draw1_random",
+          "won": false,
+          "moves": 500,
+          "terminated": false,
+          "truncated": true
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "48fba7ba816837daf89c367d",
+          "tier": "draw1_random",
+          "won": false,
+          "moves": 500,
+          "terminated": false,
+          "truncated": true
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "664896e58e1f27cf2d340582",
+          "tier": "draw1_random",
+          "won": false,
+          "moves": 500,
+          "terminated": false,
+          "truncated": true
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "931671d06fbd6a65c72574da",
+          "tier": "draw1_random",
+          "won": false,
+          "moves": 500,
+          "terminated": false,
+          "truncated": true
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "b60074a0c4b803bfb8ed2c4e",
+          "tier": "draw1_random",
+          "won": false,
+          "moves": 500,
+          "terminated": false,
+          "truncated": true
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "fb0f87abc131c7804f919465",
+          "tier": "draw1_random",
+          "won": false,
+          "moves": 500,
+          "terminated": false,
+          "truncated": true
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "049d48aeb7041cec6959e996",
+          "tier": "draw1_random",
+          "won": false,
+          "moves": 500,
+          "terminated": false,
+          "truncated": true
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "1bc9d3d560e03de2bfd3f536",
+          "tier": "draw1_random",
+          "won": false,
+          "moves": 500,
+          "terminated": false,
+          "truncated": true
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "dfcdb0abad1f96b8f8608765",
+          "tier": "draw1_random",
+          "won": false,
+          "moves": 500,
+          "terminated": false,
+          "truncated": true
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "1e4d8400483140cdde777594",
+          "tier": "draw1_random",
+          "won": false,
+          "moves": 500,
+          "terminated": false,
+          "truncated": true
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "edb8e8068a93aa23faea309e",
+          "tier": "draw1_random",
+          "won": false,
+          "moves": 500,
+          "terminated": false,
+          "truncated": true
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "bd4324515b4c67daa966b4ea",
+          "tier": "draw1_random",
+          "won": false,
+          "moves": 500,
+          "terminated": false,
+          "truncated": true
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "2aeeb2bd3e33cd2c525c5c3f",
+          "tier": "draw1_random",
+          "won": false,
+          "moves": 500,
+          "terminated": false,
+          "truncated": true
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "91de08d84d3dbde10bfe6ab2",
+          "tier": "draw1_random",
+          "won": false,
+          "moves": 500,
+          "terminated": false,
+          "truncated": true
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "783b407efb9c0e70b162ab67",
+          "tier": "draw1_random",
+          "won": false,
+          "moves": 500,
+          "terminated": false,
+          "truncated": true
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "03cab1a98429ffb8ae4a8c61",
+          "tier": "draw1_random",
+          "won": false,
+          "moves": 500,
+          "terminated": false,
+          "truncated": true
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "f9f6aa2b00dab97be2155972",
+          "tier": "draw1_random",
+          "won": false,
+          "moves": 500,
+          "terminated": false,
+          "truncated": true
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "5d1b978819fd0e18cae4bc1a",
+          "tier": "draw1_random",
+          "won": false,
+          "moves": 500,
+          "terminated": false,
+          "truncated": true
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "ec58317908ecc9209b361c3f",
+          "tier": "draw1_random",
+          "won": false,
+          "moves": 500,
+          "terminated": false,
+          "truncated": true
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "182d6800a0e5a49e0c05fde4",
+          "tier": "draw1_random",
+          "won": false,
+          "moves": 500,
+          "terminated": false,
+          "truncated": true
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "93f23cc6c21445185d5199f6",
+          "tier": "draw1_random",
+          "won": false,
+          "moves": 500,
+          "terminated": false,
+          "truncated": true
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "347c2cc389fc7199db6d8100",
+          "tier": "draw1_random",
+          "won": false,
+          "moves": 500,
+          "terminated": false,
+          "truncated": true
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "01e37023dbf9dbbbd146f305",
+          "tier": "draw1_random",
+          "won": false,
+          "moves": 500,
+          "terminated": false,
+          "truncated": true
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "f462a7bcb4f91fab808f1eb4",
+          "tier": "draw1_random",
+          "won": false,
+          "moves": 500,
+          "terminated": false,
+          "truncated": true
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "0473f412d41c8d6a62dad077",
+          "tier": "draw1_random",
+          "won": false,
+          "moves": 500,
+          "terminated": false,
+          "truncated": true
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "f814a011aff2e0c391226817",
+          "tier": "draw1_random",
+          "won": false,
+          "moves": 500,
+          "terminated": false,
+          "truncated": true
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "0b9b2eac75eeea7a0627966e",
+          "tier": "draw1_random",
+          "won": false,
+          "moves": 500,
+          "terminated": false,
+          "truncated": true
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "619ec67a6c16f623ed9afe32",
+          "tier": "draw1_random",
+          "won": false,
+          "moves": 500,
+          "terminated": false,
+          "truncated": true
+        },
+        {
+          "game": "solitaire",
+          "deal_id": "c60336f2e6f230e996e237a8",
+          "tier": "draw1_random",
+          "won": false,
+          "moves": 500,
+          "terminated": false,
+          "truncated": true
+        }
+      ],
+      "wins": 18,
+      "count": 50,
+      "win_rate": 0.36,
+      "current_tier": "draw1_random",
+      "promotions": [
+        {
+          "note": "promoted",
+          "from": "draw1_certified",
+          "to": "draw1_random",
+          "window": 20,
+          "win_rate": 0.9
+        }
+      ],
+      "per_tier": {
+        "draw1_certified": {
+          "count": 20,
+          "wins": 18
+        },
+        "draw1_random": {
+          "count": 30,
+          "wins": 0
+        }
+      }
+    },
+    "chess": {
+      "rows": [
+        {
+          "game": "chess",
+          "deal_id": "74aff74537ffa63672fe1a0a",
+          "tier": "puzzles",
+          "won": false,
+          "moves": 66,
+          "terminated": true,
+          "truncated": false
+        },
+        {
+          "game": "chess",
+          "deal_id": "4228aff65c648036070faa35",
+          "tier": "puzzles",
+          "won": false,
+          "moves": 1,
+          "terminated": true,
+          "truncated": false
+        },
+        {
+          "game": "chess",
+          "deal_id": "73bf2ab82e56d1404e0b219c",
+          "tier": "puzzles",
+          "won": false,
+          "moves": 1,
+          "terminated": true,
+          "truncated": false
+        },
+        {
+          "game": "chess",
+          "deal_id": "e88d41e11e697bd16076e34b",
+          "tier": "puzzles",
+          "won": false,
+          "moves": 22,
+          "terminated": true,
+          "truncated": false
+        },
+        {
+          "game": "chess",
+          "deal_id": "c700d733ccefffd944b161e8",
+          "tier": "puzzles",
+          "won": true,
+          "moves": 1,
+          "terminated": true,
+          "truncated": false
+        },
+        {
+          "game": "chess",
+          "deal_id": "bdc50ce60ae416ad72654e3a",
+          "tier": "puzzles",
+          "won": false,
+          "moves": 8,
+          "terminated": true,
+          "truncated": false
+        },
+        {
+          "game": "chess",
+          "deal_id": "defda5dc3fb6a9889acd5d5f",
+          "tier": "puzzles",
+          "won": false,
+          "moves": 1,
+          "terminated": true,
+          "truncated": false
+        },
+        {
+          "game": "chess",
+          "deal_id": "9d4a32dd2902e68b82de04af",
+          "tier": "puzzles",
+          "won": false,
+          "moves": 16,
+          "terminated": true,
+          "truncated": false
+        },
+        {
+          "game": "chess",
+          "deal_id": "7647ee9852cd32dd1c1c05d5",
+          "tier": "puzzles",
+          "won": false,
+          "moves": 32,
+          "terminated": true,
+          "truncated": false
+        },
+        {
+          "game": "chess",
+          "deal_id": "ddc63a1cfce3e1b7b4bdb0a5",
+          "tier": "puzzles",
+          "won": false,
+          "moves": 18,
+          "terminated": true,
+          "truncated": false
+        },
+        {
+          "game": "chess",
+          "deal_id": "ade889bd4a962de071134c96",
+          "tier": "puzzles",
+          "won": true,
+          "moves": 1,
+          "terminated": true,
+          "truncated": false
+        },
+        {
+          "game": "chess",
+          "deal_id": "4a2eff6f1fb624a006b6d0b7",
+          "tier": "puzzles",
+          "won": false,
+          "moves": 18,
+          "terminated": true,
+          "truncated": false
+        },
+        {
+          "game": "chess",
+          "deal_id": "a8630ef6e94cf5402ce6c4ed",
+          "tier": "puzzles",
+          "won": false,
+          "moves": 20,
+          "terminated": true,
+          "truncated": false
+        },
+        {
+          "game": "chess",
+          "deal_id": "fc7ab91e1bf0cc6558e9fe98",
+          "tier": "puzzles",
+          "won": false,
+          "moves": 2,
+          "terminated": true,
+          "truncated": false
+        },
+        {
+          "game": "chess",
+          "deal_id": "84bf16ffddcdad465a46ac3f",
+          "tier": "puzzles",
+          "won": false,
+          "moves": 34,
+          "terminated": true,
+          "truncated": false
+        },
+        {
+          "game": "chess",
+          "deal_id": "af7b11875952241eaf2464f9",
+          "tier": "puzzles",
+          "won": false,
+          "moves": 9,
+          "terminated": true,
+          "truncated": false
+        },
+        {
+          "game": "chess",
+          "deal_id": "59e77626bb8017bf2b973924",
+          "tier": "puzzles",
+          "won": false,
+          "moves": 38,
+          "terminated": true,
+          "truncated": false
+        },
+        {
+          "game": "chess",
+          "deal_id": "428d7541fda5a8385292263b",
+          "tier": "puzzles",
+          "won": true,
+          "moves": 1,
+          "terminated": true,
+          "truncated": false
+        },
+        {
+          "game": "chess",
+          "deal_id": "382d509edd97539c41adf911",
+          "tier": "puzzles",
+          "won": false,
+          "moves": 2,
+          "terminated": true,
+          "truncated": false
+        },
+        {
+          "game": "chess",
+          "deal_id": "bcf41f76a1361a9049f71975",
+          "tier": "puzzles",
+          "won": false,
+          "moves": 36,
+          "terminated": true,
+          "truncated": false
+        }
+      ],
+      "wins": 3,
+      "count": 20,
+      "win_rate": 0.15,
+      "current_tier": "puzzles",
+      "promotions": [],
+      "per_tier": {
+        "puzzles": {
+          "count": 20,
+          "wins": 3
+        }
+      }
+    }
+  },
+  "protocol_note": "Solitaire from private-key baseline; Chess rerun after optional-draw rule correction. Prior Chess results archived, not pooled."
+}

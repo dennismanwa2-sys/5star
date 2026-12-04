@@ -1,0 +1,1960 @@
+{
+  "rows": [
+    {
+      "seed": 11,
+      "mode": "baseline",
+      "elapsed_days": 120,
+      "world_day": 120,
+      "fire_record": {},
+      "fire_on_purpose": 1,
+      "new_fire_on_purpose": 1,
+      "reactions": [
+        "fibre"
+      ],
+      "physics": 68,
+      "longest_life_days": 58.333333333333336,
+      "bad_dreams_last_two_years": [
+        0,
+        11
+      ],
+      "dream_causes": {
+        "injuries": 3,
+        "hunger": 1,
+        "cold": 7
+      },
+      "ready": {
+        "year": [
+          false,
+          "longest life 58 days"
+        ],
+        "fire": [
+          false,
+          "1 times"
+        ],
+        "exam": [
+          false,
+          "score 68 (a newborn: 32)"
+        ],
+        "reactions": [
+          false,
+          "1: fibre"
+        ],
+        "dreams": [
+          false,
+          "11 in the last 120 days"
+        ],
+        "words": [
+          false,
+          "14 learned, missing fire"
+        ],
+        "steady": [
+          null,
+          "world is younger than 240 days"
+        ]
+      },
+      "goal2_checks": {
+        "fire_learned_3_correct": false,
+        "fire_on_purpose_ge_10": false,
+        "reactions_ge_3": false,
+        "physics_ge_75": false,
+        "longest_life_ge_120d": false,
+        "dreams_lt_3_last_year": false
+      },
+      "goal2_pass": false,
+      "claims": [
+        {
+          "claim": "Eating water quenches thirst",
+          "expected": "supported",
+          "verdict": "supported"
+        },
+        {
+          "claim": "Eating sea quenches thirst",
+          "expected": "contradicted",
+          "verdict": "contradicted"
+        },
+        {
+          "claim": "Eating sea makes sick",
+          "expected": "supported",
+          "verdict": "mixed"
+        },
+        {
+          "claim": "Eating fruit makes full",
+          "expected": "supported",
+          "verdict": "supported"
+        },
+        {
+          "claim": "Hitting grass with stone makes fire",
+          "expected": "contradicted",
+          "verdict": "contradicted"
+        },
+        {
+          "claim": "Eating stone quenches thirst",
+          "expected": "contradicted",
+          "verdict": "contradicted"
+        }
+      ],
+      "claim_accuracy": 0.8333333333333334,
+      "save": "C:\\Users\\denni\\5star\\saves\\roadmap-20261204\\mine\\mine-baseline-11-120d.json.gz",
+      "seconds": 114.64100000000326,
+      "source_hashes_unchanged": true,
+      "flags_policy": "all six experimental flags False; no runtime overrides",
+      "teacher_turns": [
+        0,
+        0
+      ],
+      "origin_revealed": false,
+      "flags": {
+        "BOOK_EXPERIMENTS": false,
+        "CONDITIONAL_CONTEXT": false,
+        "MATCHED_TIMELAPSE": false,
+        "PLANT_TIMELAPSE": false,
+        "WATER_CUES": false,
+        "WINTER_PHYSICS": false
+      }
+    },
+    {
+      "seed": 11,
+      "mode": "baseline",
+      "elapsed_days": 240,
+      "world_day": 240,
+      "fire_record": {},
+      "fire_on_purpose": 3,
+      "new_fire_on_purpose": 3,
+      "reactions": [
+        "fibre"
+      ],
+      "physics": 63,
+      "longest_life_days": 58.333333333333336,
+      "bad_dreams_last_two_years": [
+        11,
+        17
+      ],
+      "dream_causes": {
+        "injuries": 5,
+        "hunger": 1,
+        "cold": 14,
+        "exhaustion": 3,
+        "sickness": 3,
+        "hunger and cold": 1,
+        "cold and exhaustion": 1
+      },
+      "ready": {
+        "year": [
+          false,
+          "longest life 58 days"
+        ],
+        "fire": [
+          false,
+          "3 times"
+        ],
+        "exam": [
+          false,
+          "score 63 (a newborn: 32)"
+        ],
+        "reactions": [
+          false,
+          "1: fibre"
+        ],
+        "dreams": [
+          false,
+          "17 in the last 120 days"
+        ],
+        "words": [
+          false,
+          "15 learned, missing fire"
+        ],
+        "steady": [
+          false,
+          "11 then 17 bad dreams"
+        ]
+      },
+      "goal2_checks": {
+        "fire_learned_3_correct": false,
+        "fire_on_purpose_ge_10": false,
+        "reactions_ge_3": false,
+        "physics_ge_75": false,
+        "longest_life_ge_120d": false,
+        "dreams_lt_3_last_year": false
+      },
+      "goal2_pass": false,
+      "claims": [
+        {
+          "claim": "Eating water quenches thirst",
+          "expected": "supported",
+          "verdict": "supported"
+        },
+        {
+          "claim": "Eating sea quenches thirst",
+          "expected": "contradicted",
+          "verdict": "contradicted"
+        },
+        {
+          "claim": "Eating sea makes sick",
+          "expected": "supported",
+          "verdict": "mixed"
+        },
+        {
+          "claim": "Eating fruit makes full",
+          "expected": "supported",
+          "verdict": "supported"
+        },
+        {
+          "claim": "Hitting grass with stone makes fire",
+          "expected": "contradicted",
+          "verdict": "contradicted"
+        },
+        {
+          "claim": "Eating stone quenches thirst",
+          "expected": "contradicted",
+          "verdict": "contradicted"
+        }
+      ],
+      "claim_accuracy": 0.8333333333333334,
+      "save": "C:\\Users\\denni\\5star\\saves\\roadmap-20261204\\mine\\mine-baseline-11-240d.json.gz",
+      "seconds": 229.75,
+      "source_hashes_unchanged": true,
+      "flags_policy": "all six experimental flags False; no runtime overrides",
+      "teacher_turns": [
+        0,
+        0
+      ],
+      "origin_revealed": false,
+      "flags": {
+        "BOOK_EXPERIMENTS": false,
+        "CONDITIONAL_CONTEXT": false,
+        "MATCHED_TIMELAPSE": false,
+        "PLANT_TIMELAPSE": false,
+        "WATER_CUES": false,
+        "WINTER_PHYSICS": false
+      }
+    },
+    {
+      "seed": 11,
+      "mode": "combined",
+      "elapsed_days": 120,
+      "world_day": 120,
+      "fire_record": {},
+      "fire_on_purpose": 3,
+      "new_fire_on_purpose": 3,
+      "reactions": [
+        "fibre"
+      ],
+      "physics": 70,
+      "longest_life_days": 23.90625,
+      "bad_dreams_last_two_years": [
+        0,
+        13
+      ],
+      "dream_causes": {
+        "sickness": 3,
+        "injuries": 1,
+        "hunger": 1,
+        "hunger and cold": 1,
+        "cold": 7
+      },
+      "ready": {
+        "year": [
+          false,
+          "longest life 23 days"
+        ],
+        "fire": [
+          false,
+          "3 times"
+        ],
+        "exam": [
+          false,
+          "score 70 (a newborn: 32)"
+        ],
+        "reactions": [
+          false,
+          "1: fibre"
+        ],
+        "dreams": [
+          false,
+          "13 in the last 120 days"
+        ],
+        "words": [
+          false,
+          "15 learned, missing fire"
+        ],
+        "steady": [
+          null,
+          "world is younger than 240 days"
+        ]
+      },
+      "goal2_checks": {
+        "fire_learned_3_correct": false,
+        "fire_on_purpose_ge_10": false,
+        "reactions_ge_3": false,
+        "physics_ge_75": false,
+        "longest_life_ge_120d": false,
+        "dreams_lt_3_last_year": false
+      },
+      "goal2_pass": false,
+      "claims": [
+        {
+          "claim": "Eating water quenches thirst",
+          "expected": "supported",
+          "verdict": "supported"
+        },
+        {
+          "claim": "Eating sea quenches thirst",
+          "expected": "contradicted",
+          "verdict": "contradicted"
+        },
+        {
+          "claim": "Eating sea makes sick",
+          "expected": "supported",
+          "verdict": "mixed"
+        },
+        {
+          "claim": "Eating fruit makes full",
+          "expected": "supported",
+          "verdict": "supported"
+        },
+        {
+          "claim": "Hitting grass with stone makes fire",
+          "expected": "contradicted",
+          "verdict": "contradicted"
+        },
+        {
+          "claim": "Eating stone quenches thirst",
+          "expected": "contradicted",
+          "verdict": "mixed"
+        }
+      ],
+      "claim_accuracy": 0.6666666666666666,
+      "save": "C:\\Users\\denni\\5star\\saves\\roadmap-20261204\\mine\\mine-combined-11-120d.json.gz",
+      "seconds": 135.34300000000076,
+      "source_hashes_unchanged": true,
+      "flags_policy": "all six experimental flags False; no runtime overrides",
+      "teacher_turns": [
+        7,
+        7
+      ],
+      "origin_revealed": false,
+      "flags": {
+        "BOOK_EXPERIMENTS": false,
+        "CONDITIONAL_CONTEXT": false,
+        "MATCHED_TIMELAPSE": false,
+        "PLANT_TIMELAPSE": false,
+        "WATER_CUES": false,
+        "WINTER_PHYSICS": false
+      }
+    },
+    {
+      "seed": 11,
+      "mode": "combined",
+      "elapsed_days": 240,
+      "world_day": 240,
+      "fire_record": {},
+      "fire_on_purpose": 3,
+      "new_fire_on_purpose": 3,
+      "reactions": [
+        "fibre"
+      ],
+      "physics": 66,
+      "longest_life_days": 65.46875,
+      "bad_dreams_last_two_years": [
+        13,
+        12
+      ],
+      "dream_causes": {
+        "sickness": 4,
+        "injuries": 3,
+        "hunger": 2,
+        "hunger and cold": 1,
+        "cold": 15
+      },
+      "ready": {
+        "year": [
+          false,
+          "longest life 65 days"
+        ],
+        "fire": [
+          false,
+          "3 times"
+        ],
+        "exam": [
+          false,
+          "score 66 (a newborn: 32)"
+        ],
+        "reactions": [
+          false,
+          "1: fibre"
+        ],
+        "dreams": [
+          false,
+          "12 in the last 120 days"
+        ],
+        "words": [
+          false,
+          "16 learned, missing fire"
+        ],
+        "steady": [
+          false,
+          "13 then 12 bad dreams"
+        ]
+      },
+      "goal2_checks": {
+        "fire_learned_3_correct": false,
+        "fire_on_purpose_ge_10": false,
+        "reactions_ge_3": false,
+        "physics_ge_75": false,
+        "longest_life_ge_120d": false,
+        "dreams_lt_3_last_year": false
+      },
+      "goal2_pass": false,
+      "claims": [
+        {
+          "claim": "Eating water quenches thirst",
+          "expected": "supported",
+          "verdict": "supported"
+        },
+        {
+          "claim": "Eating sea quenches thirst",
+          "expected": "contradicted",
+          "verdict": "contradicted"
+        },
+        {
+          "claim": "Eating sea makes sick",
+          "expected": "supported",
+          "verdict": "contradicted"
+        },
+        {
+          "claim": "Eating fruit makes full",
+          "expected": "supported",
+          "verdict": "supported"
+        },
+        {
+          "claim": "Hitting grass with stone makes fire",
+          "expected": "contradicted",
+          "verdict": "contradicted"
+        },
+        {
+          "claim": "Eating stone quenches thirst",
+          "expected": "contradicted",
+          "verdict": "contradicted"
+        }
+      ],
+      "claim_accuracy": 0.8333333333333334,
+      "save": "C:\\Users\\denni\\5star\\saves\\roadmap-20261204\\mine\\mine-combined-11-240d.json.gz",
+      "seconds": 244.375,
+      "source_hashes_unchanged": true,
+      "flags_policy": "all six experimental flags False; no runtime overrides",
+      "teacher_turns": [
+        7,
+        7
+      ],
+      "origin_revealed": false,
+      "flags": {
+        "BOOK_EXPERIMENTS": false,
+        "CONDITIONAL_CONTEXT": false,
+        "MATCHED_TIMELAPSE": false,
+        "PLANT_TIMELAPSE": false,
+        "WATER_CUES": false,
+        "WINTER_PHYSICS": false
+      }
+    },
+    {
+      "seed": 13,
+      "mode": "baseline",
+      "elapsed_days": 120,
+      "world_day": 120,
+      "fire_record": {},
+      "fire_on_purpose": 3,
+      "new_fire_on_purpose": 3,
+      "reactions": [
+        "fibre"
+      ],
+      "physics": 75,
+      "longest_life_days": 15.34375,
+      "bad_dreams_last_two_years": [
+        0,
+        26
+      ],
+      "dream_causes": {
+        "sickness": 2,
+        "hunger": 2,
+        "injuries": 1,
+        "exhaustion": 8,
+        "thirst and exhaustion": 2,
+        "cold and exhaustion": 9,
+        "thirst and cold and exhaustion": 1,
+        "cold": 1
+      },
+      "ready": {
+        "year": [
+          false,
+          "longest life 15 days"
+        ],
+        "fire": [
+          false,
+          "3 times"
+        ],
+        "exam": [
+          true,
+          "score 75 (a newborn: 33)"
+        ],
+        "reactions": [
+          false,
+          "1: fibre"
+        ],
+        "dreams": [
+          false,
+          "26 in the last 120 days"
+        ],
+        "words": [
+          false,
+          "13 learned, missing fire"
+        ],
+        "steady": [
+          null,
+          "world is younger than 240 days"
+        ]
+      },
+      "goal2_checks": {
+        "fire_learned_3_correct": false,
+        "fire_on_purpose_ge_10": false,
+        "reactions_ge_3": false,
+        "physics_ge_75": true,
+        "longest_life_ge_120d": false,
+        "dreams_lt_3_last_year": false
+      },
+      "goal2_pass": false,
+      "claims": [
+        {
+          "claim": "Eating water quenches thirst",
+          "expected": "supported",
+          "verdict": "supported"
+        },
+        {
+          "claim": "Eating sea quenches thirst",
+          "expected": "contradicted",
+          "verdict": "contradicted"
+        },
+        {
+          "claim": "Eating sea makes sick",
+          "expected": "supported",
+          "verdict": "contradicted"
+        },
+        {
+          "claim": "Eating fruit makes full",
+          "expected": "supported",
+          "verdict": "supported"
+        },
+        {
+          "claim": "Hitting grass with stone makes fire",
+          "expected": "contradicted",
+          "verdict": "contradicted"
+        },
+        {
+          "claim": "Eating stone quenches thirst",
+          "expected": "contradicted",
+          "verdict": "contradicted"
+        }
+      ],
+      "claim_accuracy": 0.8333333333333334,
+      "save": "C:\\Users\\denni\\5star\\saves\\roadmap-20261204\\mine\\mine-baseline-13-120d.json.gz",
+      "seconds": 94.26599999999598,
+      "source_hashes_unchanged": true,
+      "flags_policy": "all six experimental flags False; no runtime overrides",
+      "teacher_turns": [
+        0,
+        0
+      ],
+      "origin_revealed": false,
+      "flags": {
+        "BOOK_EXPERIMENTS": false,
+        "CONDITIONAL_CONTEXT": false,
+        "MATCHED_TIMELAPSE": false,
+        "PLANT_TIMELAPSE": false,
+        "WATER_CUES": false,
+        "WINTER_PHYSICS": false
+      }
+    },
+    {
+      "seed": 13,
+      "mode": "baseline",
+      "elapsed_days": 240,
+      "world_day": 240,
+      "fire_record": {},
+      "fire_on_purpose": 3,
+      "new_fire_on_purpose": 3,
+      "reactions": [
+        "fibre"
+      ],
+      "physics": 73,
+      "longest_life_days": 40.583333333333336,
+      "bad_dreams_last_two_years": [
+        26,
+        17
+      ],
+      "dream_causes": {
+        "sickness": 3,
+        "hunger": 5,
+        "injuries": 1,
+        "exhaustion": 12,
+        "thirst and exhaustion": 3,
+        "cold and exhaustion": 9,
+        "thirst and cold and exhaustion": 1,
+        "cold": 8,
+        "hunger and cold": 1
+      },
+      "ready": {
+        "year": [
+          false,
+          "longest life 40 days"
+        ],
+        "fire": [
+          false,
+          "3 times"
+        ],
+        "exam": [
+          false,
+          "score 73 (a newborn: 33)"
+        ],
+        "reactions": [
+          false,
+          "1: fibre"
+        ],
+        "dreams": [
+          false,
+          "17 in the last 120 days"
+        ],
+        "words": [
+          false,
+          "16 learned, missing fire"
+        ],
+        "steady": [
+          false,
+          "26 then 17 bad dreams"
+        ]
+      },
+      "goal2_checks": {
+        "fire_learned_3_correct": false,
+        "fire_on_purpose_ge_10": false,
+        "reactions_ge_3": false,
+        "physics_ge_75": false,
+        "longest_life_ge_120d": false,
+        "dreams_lt_3_last_year": false
+      },
+      "goal2_pass": false,
+      "claims": [
+        {
+          "claim": "Eating water quenches thirst",
+          "expected": "supported",
+          "verdict": "supported"
+        },
+        {
+          "claim": "Eating sea quenches thirst",
+          "expected": "contradicted",
+          "verdict": "contradicted"
+        },
+        {
+          "claim": "Eating sea makes sick",
+          "expected": "supported",
+          "verdict": "contradicted"
+        },
+        {
+          "claim": "Eating fruit makes full",
+          "expected": "supported",
+          "verdict": "supported"
+        },
+        {
+          "claim": "Hitting grass with stone makes fire",
+          "expected": "contradicted",
+          "verdict": "contradicted"
+        },
+        {
+          "claim": "Eating stone quenches thirst",
+          "expected": "contradicted",
+          "verdict": "mixed"
+        }
+      ],
+      "claim_accuracy": 0.6666666666666666,
+      "save": "C:\\Users\\denni\\5star\\saves\\roadmap-20261204\\mine\\mine-baseline-13-240d.json.gz",
+      "seconds": 185.31300000000192,
+      "source_hashes_unchanged": true,
+      "flags_policy": "all six experimental flags False; no runtime overrides",
+      "teacher_turns": [
+        0,
+        0
+      ],
+      "origin_revealed": false,
+      "flags": {
+        "BOOK_EXPERIMENTS": false,
+        "CONDITIONAL_CONTEXT": false,
+        "MATCHED_TIMELAPSE": false,
+        "PLANT_TIMELAPSE": false,
+        "WATER_CUES": false,
+        "WINTER_PHYSICS": false
+      }
+    },
+    {
+      "seed": 13,
+      "mode": "combined",
+      "elapsed_days": 120,
+      "world_day": 120,
+      "fire_record": {
+        "correct": 3,
+        "learned": true,
+        "last": 16,
+        "refreshed": false,
+        "taught": 0
+      },
+      "fire_on_purpose": 7,
+      "new_fire_on_purpose": 7,
+      "reactions": [],
+      "physics": 81,
+      "longest_life_days": 48.208333333333336,
+      "bad_dreams_last_two_years": [
+        0,
+        10
+      ],
+      "dream_causes": {
+        "sickness": 1,
+        "hunger": 1,
+        "hunger and cold": 1,
+        "cold": 7
+      },
+      "ready": {
+        "year": [
+          false,
+          "longest life 48 days"
+        ],
+        "fire": [
+          false,
+          "7 times"
+        ],
+        "exam": [
+          true,
+          "score 81 (a newborn: 33)"
+        ],
+        "reactions": [
+          false,
+          "0: none"
+        ],
+        "dreams": [
+          false,
+          "10 in the last 120 days"
+        ],
+        "words": [
+          true,
+          "15 learned"
+        ],
+        "steady": [
+          null,
+          "world is younger than 240 days"
+        ]
+      },
+      "goal2_checks": {
+        "fire_learned_3_correct": true,
+        "fire_on_purpose_ge_10": false,
+        "reactions_ge_3": false,
+        "physics_ge_75": true,
+        "longest_life_ge_120d": false,
+        "dreams_lt_3_last_year": false
+      },
+      "goal2_pass": false,
+      "claims": [
+        {
+          "claim": "Eating water quenches thirst",
+          "expected": "supported",
+          "verdict": "supported"
+        },
+        {
+          "claim": "Eating sea quenches thirst",
+          "expected": "contradicted",
+          "verdict": "contradicted"
+        },
+        {
+          "claim": "Eating sea makes sick",
+          "expected": "supported",
+          "verdict": "mixed"
+        },
+        {
+          "claim": "Eating fruit makes full",
+          "expected": "supported",
+          "verdict": "supported"
+        },
+        {
+          "claim": "Hitting grass with stone makes fire",
+          "expected": "contradicted",
+          "verdict": "contradicted"
+        },
+        {
+          "claim": "Eating stone quenches thirst",
+          "expected": "contradicted",
+          "verdict": "contradicted"
+        }
+      ],
+      "claim_accuracy": 0.8333333333333334,
+      "save": "C:\\Users\\denni\\5star\\saves\\roadmap-20261204\\mine\\mine-combined-13-120d.json.gz",
+      "seconds": 113.88999999999942,
+      "source_hashes_unchanged": true,
+      "flags_policy": "all six experimental flags False; no runtime overrides",
+      "teacher_turns": [
+        10,
+        12
+      ],
+      "origin_revealed": false,
+      "flags": {
+        "BOOK_EXPERIMENTS": false,
+        "CONDITIONAL_CONTEXT": false,
+        "MATCHED_TIMELAPSE": false,
+        "PLANT_TIMELAPSE": false,
+        "WATER_CUES": false,
+        "WINTER_PHYSICS": false
+      }
+    },
+    {
+      "seed": 13,
+      "mode": "combined",
+      "elapsed_days": 240,
+      "world_day": 240,
+      "fire_record": {
+        "correct": 8,
+        "learned": true,
+        "last": 21224,
+        "refreshed": false,
+        "taught": 0
+      },
+      "fire_on_purpose": 8,
+      "new_fire_on_purpose": 8,
+      "reactions": [],
+      "physics": 69,
+      "longest_life_days": 92.5,
+      "bad_dreams_last_two_years": [
+        10,
+        9
+      ],
+      "dream_causes": {
+        "sickness": 1,
+        "hunger": 1,
+        "hunger and cold": 1,
+        "cold": 14,
+        "injuries": 2
+      },
+      "ready": {
+        "year": [
+          false,
+          "longest life 92 days"
+        ],
+        "fire": [
+          false,
+          "8 times"
+        ],
+        "exam": [
+          false,
+          "score 69 (a newborn: 33)"
+        ],
+        "reactions": [
+          false,
+          "0: none"
+        ],
+        "dreams": [
+          false,
+          "9 in the last 120 days"
+        ],
+        "words": [
+          true,
+          "17 learned"
+        ],
+        "steady": [
+          false,
+          "10 then 9 bad dreams"
+        ]
+      },
+      "goal2_checks": {
+        "fire_learned_3_correct": true,
+        "fire_on_purpose_ge_10": false,
+        "reactions_ge_3": false,
+        "physics_ge_75": false,
+        "longest_life_ge_120d": false,
+        "dreams_lt_3_last_year": false
+      },
+      "goal2_pass": false,
+      "claims": [
+        {
+          "claim": "Eating water quenches thirst",
+          "expected": "supported",
+          "verdict": "supported"
+        },
+        {
+          "claim": "Eating sea quenches thirst",
+          "expected": "contradicted",
+          "verdict": "contradicted"
+        },
+        {
+          "claim": "Eating sea makes sick",
+          "expected": "supported",
+          "verdict": "contradicted"
+        },
+        {
+          "claim": "Eating fruit makes full",
+          "expected": "supported",
+          "verdict": "supported"
+        },
+        {
+          "claim": "Hitting grass with stone makes fire",
+          "expected": "contradicted",
+          "verdict": "contradicted"
+        },
+        {
+          "claim": "Eating stone quenches thirst",
+          "expected": "contradicted",
+          "verdict": "contradicted"
+        }
+      ],
+      "claim_accuracy": 0.8333333333333334,
+      "save": "C:\\Users\\denni\\5star\\saves\\roadmap-20261204\\mine\\mine-combined-13-240d.json.gz",
+      "seconds": 223.71800000000076,
+      "source_hashes_unchanged": true,
+      "flags_policy": "all six experimental flags False; no runtime overrides",
+      "teacher_turns": [
+        10,
+        12
+      ],
+      "origin_revealed": false,
+      "flags": {
+        "BOOK_EXPERIMENTS": false,
+        "CONDITIONAL_CONTEXT": false,
+        "MATCHED_TIMELAPSE": false,
+        "PLANT_TIMELAPSE": false,
+        "WATER_CUES": false,
+        "WINTER_PHYSICS": false
+      }
+    },
+    {
+      "seed": 29,
+      "mode": "baseline",
+      "elapsed_days": 120,
+      "world_day": 120,
+      "fire_record": {},
+      "fire_on_purpose": 1,
+      "new_fire_on_purpose": 1,
+      "reactions": [
+        "fibre"
+      ],
+      "physics": 75,
+      "longest_life_days": 47.270833333333336,
+      "bad_dreams_last_two_years": [
+        0,
+        10
+      ],
+      "dream_causes": {
+        "injuries": 2,
+        "sickness": 3,
+        "cold": 5
+      },
+      "ready": {
+        "year": [
+          false,
+          "longest life 47 days"
+        ],
+        "fire": [
+          false,
+          "1 times"
+        ],
+        "exam": [
+          true,
+          "score 75 (a newborn: 35)"
+        ],
+        "reactions": [
+          false,
+          "1: fibre"
+        ],
+        "dreams": [
+          false,
+          "10 in the last 120 days"
+        ],
+        "words": [
+          false,
+          "15 learned, missing fire"
+        ],
+        "steady": [
+          null,
+          "world is younger than 240 days"
+        ]
+      },
+      "goal2_checks": {
+        "fire_learned_3_correct": false,
+        "fire_on_purpose_ge_10": false,
+        "reactions_ge_3": false,
+        "physics_ge_75": true,
+        "longest_life_ge_120d": false,
+        "dreams_lt_3_last_year": false
+      },
+      "goal2_pass": false,
+      "claims": [
+        {
+          "claim": "Eating water quenches thirst",
+          "expected": "supported",
+          "verdict": "supported"
+        },
+        {
+          "claim": "Eating sea quenches thirst",
+          "expected": "contradicted",
+          "verdict": "contradicted"
+        },
+        {
+          "claim": "Eating sea makes sick",
+          "expected": "supported",
+          "verdict": "mixed"
+        },
+        {
+          "claim": "Eating fruit makes full",
+          "expected": "supported",
+          "verdict": "supported"
+        },
+        {
+          "claim": "Hitting grass with stone makes fire",
+          "expected": "contradicted",
+          "verdict": "contradicted"
+        },
+        {
+          "claim": "Eating stone quenches thirst",
+          "expected": "contradicted",
+          "verdict": "contradicted"
+        }
+      ],
+      "claim_accuracy": 0.8333333333333334,
+      "save": "C:\\Users\\denni\\5star\\saves\\roadmap-20261204\\mine\\mine-baseline-29-120d.json.gz",
+      "seconds": 114.93699999999808,
+      "source_hashes_unchanged": true,
+      "flags_policy": "all six experimental flags False; no runtime overrides",
+      "teacher_turns": [
+        0,
+        0
+      ],
+      "origin_revealed": false,
+      "flags": {
+        "BOOK_EXPERIMENTS": false,
+        "CONDITIONAL_CONTEXT": false,
+        "MATCHED_TIMELAPSE": false,
+        "PLANT_TIMELAPSE": false,
+        "WATER_CUES": false,
+        "WINTER_PHYSICS": false
+      }
+    },
+    {
+      "seed": 29,
+      "mode": "baseline",
+      "elapsed_days": 240,
+      "world_day": 240,
+      "fire_record": {},
+      "fire_on_purpose": 7,
+      "new_fire_on_purpose": 7,
+      "reactions": [
+        "fibre"
+      ],
+      "physics": 80,
+      "longest_life_days": 47.270833333333336,
+      "bad_dreams_last_two_years": [
+        10,
+        13
+      ],
+      "dream_causes": {
+        "injuries": 2,
+        "sickness": 4,
+        "cold": 10,
+        "hunger": 3,
+        "exhaustion": 1,
+        "hunger and cold": 1,
+        "cold and exhaustion": 1,
+        "thirst and cold": 1
+      },
+      "ready": {
+        "year": [
+          false,
+          "longest life 47 days"
+        ],
+        "fire": [
+          false,
+          "7 times"
+        ],
+        "exam": [
+          true,
+          "score 80 (a newborn: 33)"
+        ],
+        "reactions": [
+          false,
+          "1: fibre"
+        ],
+        "dreams": [
+          false,
+          "13 in the last 120 days"
+        ],
+        "words": [
+          false,
+          "17 learned, missing fire"
+        ],
+        "steady": [
+          false,
+          "10 then 13 bad dreams"
+        ]
+      },
+      "goal2_checks": {
+        "fire_learned_3_correct": false,
+        "fire_on_purpose_ge_10": false,
+        "reactions_ge_3": false,
+        "physics_ge_75": true,
+        "longest_life_ge_120d": false,
+        "dreams_lt_3_last_year": false
+      },
+      "goal2_pass": false,
+      "claims": [
+        {
+          "claim": "Eating water quenches thirst",
+          "expected": "supported",
+          "verdict": "supported"
+        },
+        {
+          "claim": "Eating sea quenches thirst",
+          "expected": "contradicted",
+          "verdict": "contradicted"
+        },
+        {
+          "claim": "Eating sea makes sick",
+          "expected": "supported",
+          "verdict": "mixed"
+        },
+        {
+          "claim": "Eating fruit makes full",
+          "expected": "supported",
+          "verdict": "supported"
+        },
+        {
+          "claim": "Hitting grass with stone makes fire",
+          "expected": "contradicted",
+          "verdict": "contradicted"
+        },
+        {
+          "claim": "Eating stone quenches thirst",
+          "expected": "contradicted",
+          "verdict": "mixed"
+        }
+      ],
+      "claim_accuracy": 0.6666666666666666,
+      "save": "C:\\Users\\denni\\5star\\saves\\roadmap-20261204\\mine\\mine-baseline-29-240d.json.gz",
+      "seconds": 253.875,
+      "source_hashes_unchanged": true,
+      "flags_policy": "all six experimental flags False; no runtime overrides",
+      "teacher_turns": [
+        0,
+        0
+      ],
+      "origin_revealed": false,
+      "flags": {
+        "BOOK_EXPERIMENTS": false,
+        "CONDITIONAL_CONTEXT": false,
+        "MATCHED_TIMELAPSE": false,
+        "PLANT_TIMELAPSE": false,
+        "WATER_CUES": false,
+        "WINTER_PHYSICS": false
+      }
+    },
+    {
+      "seed": 29,
+      "mode": "combined",
+      "elapsed_days": 120,
+      "world_day": 120,
+      "fire_record": {
+        "correct": 3,
+        "learned": true,
+        "last": 16,
+        "refreshed": false,
+        "taught": 0
+      },
+      "fire_on_purpose": 0,
+      "new_fire_on_purpose": 0,
+      "reactions": [
+        "fibre"
+      ],
+      "physics": 71,
+      "longest_life_days": 43.65625,
+      "bad_dreams_last_two_years": [
+        0,
+        12
+      ],
+      "dream_causes": {
+        "sickness": 2,
+        "hunger": 1,
+        "injuries": 1,
+        "hunger and cold": 1,
+        "cold": 7
+      },
+      "ready": {
+        "year": [
+          false,
+          "longest life 43 days"
+        ],
+        "fire": [
+          false,
+          "0 times"
+        ],
+        "exam": [
+          false,
+          "score 71 (a newborn: 35)"
+        ],
+        "reactions": [
+          false,
+          "1: fibre"
+        ],
+        "dreams": [
+          false,
+          "12 in the last 120 days"
+        ],
+        "words": [
+          true,
+          "15 learned"
+        ],
+        "steady": [
+          null,
+          "world is younger than 240 days"
+        ]
+      },
+      "goal2_checks": {
+        "fire_learned_3_correct": true,
+        "fire_on_purpose_ge_10": false,
+        "reactions_ge_3": false,
+        "physics_ge_75": false,
+        "longest_life_ge_120d": false,
+        "dreams_lt_3_last_year": false
+      },
+      "goal2_pass": false,
+      "claims": [
+        {
+          "claim": "Eating water quenches thirst",
+          "expected": "supported",
+          "verdict": "supported"
+        },
+        {
+          "claim": "Eating sea quenches thirst",
+          "expected": "contradicted",
+          "verdict": "contradicted"
+        },
+        {
+          "claim": "Eating sea makes sick",
+          "expected": "supported",
+          "verdict": "contradicted"
+        },
+        {
+          "claim": "Eating fruit makes full",
+          "expected": "supported",
+          "verdict": "supported"
+        },
+        {
+          "claim": "Hitting grass with stone makes fire",
+          "expected": "contradicted",
+          "verdict": "contradicted"
+        },
+        {
+          "claim": "Eating stone quenches thirst",
+          "expected": "contradicted",
+          "verdict": "contradicted"
+        }
+      ],
+      "claim_accuracy": 0.8333333333333334,
+      "save": "C:\\Users\\denni\\5star\\saves\\roadmap-20261204\\mine\\mine-combined-29-120d.json.gz",
+      "seconds": 118.65699999999924,
+      "source_hashes_unchanged": true,
+      "flags_policy": "all six experimental flags False; no runtime overrides",
+      "teacher_turns": [
+        23,
+        28
+      ],
+      "origin_revealed": false,
+      "flags": {
+        "BOOK_EXPERIMENTS": false,
+        "CONDITIONAL_CONTEXT": false,
+        "MATCHED_TIMELAPSE": false,
+        "PLANT_TIMELAPSE": false,
+        "WATER_CUES": false,
+        "WINTER_PHYSICS": false
+      }
+    },
+    {
+      "seed": 29,
+      "mode": "combined",
+      "elapsed_days": 240,
+      "world_day": 240,
+      "fire_record": {
+        "correct": 3,
+        "learned": true,
+        "last": 16,
+        "refreshed": false,
+        "taught": 0
+      },
+      "fire_on_purpose": 0,
+      "new_fire_on_purpose": 0,
+      "reactions": [
+        "fibre"
+      ],
+      "physics": 70,
+      "longest_life_days": 82.53125,
+      "bad_dreams_last_two_years": [
+        12,
+        11
+      ],
+      "dream_causes": {
+        "sickness": 2,
+        "hunger": 1,
+        "injuries": 1,
+        "hunger and cold": 1,
+        "cold": 15,
+        "exhaustion": 3
+      },
+      "ready": {
+        "year": [
+          false,
+          "longest life 82 days"
+        ],
+        "fire": [
+          false,
+          "0 times"
+        ],
+        "exam": [
+          false,
+          "score 70 (a newborn: 33)"
+        ],
+        "reactions": [
+          false,
+          "1: fibre"
+        ],
+        "dreams": [
+          false,
+          "11 in the last 120 days"
+        ],
+        "words": [
+          true,
+          "16 learned"
+        ],
+        "steady": [
+          false,
+          "12 then 11 bad dreams"
+        ]
+      },
+      "goal2_checks": {
+        "fire_learned_3_correct": true,
+        "fire_on_purpose_ge_10": false,
+        "reactions_ge_3": false,
+        "physics_ge_75": false,
+        "longest_life_ge_120d": false,
+        "dreams_lt_3_last_year": false
+      },
+      "goal2_pass": false,
+      "claims": [
+        {
+          "claim": "Eating water quenches thirst",
+          "expected": "supported",
+          "verdict": "supported"
+        },
+        {
+          "claim": "Eating sea quenches thirst",
+          "expected": "contradicted",
+          "verdict": "contradicted"
+        },
+        {
+          "claim": "Eating sea makes sick",
+          "expected": "supported",
+          "verdict": "contradicted"
+        },
+        {
+          "claim": "Eating fruit makes full",
+          "expected": "supported",
+          "verdict": "supported"
+        },
+        {
+          "claim": "Hitting grass with stone makes fire",
+          "expected": "contradicted",
+          "verdict": "contradicted"
+        },
+        {
+          "claim": "Eating stone quenches thirst",
+          "expected": "contradicted",
+          "verdict": "contradicted"
+        }
+      ],
+      "claim_accuracy": 0.8333333333333334,
+      "save": "C:\\Users\\denni\\5star\\saves\\roadmap-20261204\\mine\\mine-combined-29-240d.json.gz",
+      "seconds": 262.3439999999973,
+      "source_hashes_unchanged": true,
+      "flags_policy": "all six experimental flags False; no runtime overrides",
+      "teacher_turns": [
+        23,
+        28
+      ],
+      "origin_revealed": false,
+      "flags": {
+        "BOOK_EXPERIMENTS": false,
+        "CONDITIONAL_CONTEXT": false,
+        "MATCHED_TIMELAPSE": false,
+        "PLANT_TIMELAPSE": false,
+        "WATER_CUES": false,
+        "WINTER_PHYSICS": false
+      }
+    },
+    {
+      "seed": 37,
+      "mode": "baseline",
+      "elapsed_days": 120,
+      "world_day": 120,
+      "fire_record": {},
+      "fire_on_purpose": 2,
+      "new_fire_on_purpose": 2,
+      "reactions": [],
+      "physics": 65,
+      "longest_life_days": 16.53125,
+      "bad_dreams_last_two_years": [
+        0,
+        18
+      ],
+      "dream_causes": {
+        "hunger": 3,
+        "sickness": 1,
+        "hunger and exhaustion": 1,
+        "thirst and exhaustion": 2,
+        "exhaustion": 3,
+        "cold": 8
+      },
+      "ready": {
+        "year": [
+          false,
+          "longest life 16 days"
+        ],
+        "fire": [
+          false,
+          "2 times"
+        ],
+        "exam": [
+          false,
+          "score 65 (a newborn: 34)"
+        ],
+        "reactions": [
+          false,
+          "0: none"
+        ],
+        "dreams": [
+          false,
+          "18 in the last 120 days"
+        ],
+        "words": [
+          false,
+          "13 learned, missing fire"
+        ],
+        "steady": [
+          null,
+          "world is younger than 240 days"
+        ]
+      },
+      "goal2_checks": {
+        "fire_learned_3_correct": false,
+        "fire_on_purpose_ge_10": false,
+        "reactions_ge_3": false,
+        "physics_ge_75": false,
+        "longest_life_ge_120d": false,
+        "dreams_lt_3_last_year": false
+      },
+      "goal2_pass": false,
+      "claims": [
+        {
+          "claim": "Eating water quenches thirst",
+          "expected": "supported",
+          "verdict": "supported"
+        },
+        {
+          "claim": "Eating sea quenches thirst",
+          "expected": "contradicted",
+          "verdict": "contradicted"
+        },
+        {
+          "claim": "Eating sea makes sick",
+          "expected": "supported",
+          "verdict": "contradicted"
+        },
+        {
+          "claim": "Eating fruit makes full",
+          "expected": "supported",
+          "verdict": "supported"
+        },
+        {
+          "claim": "Hitting grass with stone makes fire",
+          "expected": "contradicted",
+          "verdict": "contradicted"
+        },
+        {
+          "claim": "Eating stone quenches thirst",
+          "expected": "contradicted",
+          "verdict": "contradicted"
+        }
+      ],
+      "claim_accuracy": 0.8333333333333334,
+      "save": "C:\\Users\\denni\\5star\\saves\\roadmap-20261204\\mine\\mine-baseline-37-120d.json.gz",
+      "seconds": 97.28199999999924,
+      "source_hashes_unchanged": true,
+      "flags_policy": "all six experimental flags False; no runtime overrides",
+      "teacher_turns": [
+        0,
+        0
+      ],
+      "origin_revealed": false,
+      "flags": {
+        "BOOK_EXPERIMENTS": false,
+        "CONDITIONAL_CONTEXT": false,
+        "MATCHED_TIMELAPSE": false,
+        "PLANT_TIMELAPSE": false,
+        "WATER_CUES": false,
+        "WINTER_PHYSICS": false
+      }
+    },
+    {
+      "seed": 37,
+      "mode": "baseline",
+      "elapsed_days": 240,
+      "world_day": 240,
+      "fire_record": {},
+      "fire_on_purpose": 2,
+      "new_fire_on_purpose": 2,
+      "reactions": [
+        "fibre"
+      ],
+      "physics": 71,
+      "longest_life_days": 32.770833333333336,
+      "bad_dreams_last_two_years": [
+        18,
+        12
+      ],
+      "dream_causes": {
+        "hunger": 6,
+        "sickness": 1,
+        "hunger and exhaustion": 1,
+        "thirst and exhaustion": 2,
+        "exhaustion": 4,
+        "cold": 16
+      },
+      "ready": {
+        "year": [
+          false,
+          "longest life 32 days"
+        ],
+        "fire": [
+          false,
+          "2 times"
+        ],
+        "exam": [
+          false,
+          "score 71 (a newborn: 33)"
+        ],
+        "reactions": [
+          false,
+          "1: fibre"
+        ],
+        "dreams": [
+          false,
+          "12 in the last 120 days"
+        ],
+        "words": [
+          false,
+          "13 learned, missing fire"
+        ],
+        "steady": [
+          false,
+          "18 then 12 bad dreams"
+        ]
+      },
+      "goal2_checks": {
+        "fire_learned_3_correct": false,
+        "fire_on_purpose_ge_10": false,
+        "reactions_ge_3": false,
+        "physics_ge_75": false,
+        "longest_life_ge_120d": false,
+        "dreams_lt_3_last_year": false
+      },
+      "goal2_pass": false,
+      "claims": [
+        {
+          "claim": "Eating water quenches thirst",
+          "expected": "supported",
+          "verdict": "supported"
+        },
+        {
+          "claim": "Eating sea quenches thirst",
+          "expected": "contradicted",
+          "verdict": "contradicted"
+        },
+        {
+          "claim": "Eating sea makes sick",
+          "expected": "supported",
+          "verdict": "contradicted"
+        },
+        {
+          "claim": "Eating fruit makes full",
+          "expected": "supported",
+          "verdict": "supported"
+        },
+        {
+          "claim": "Hitting grass with stone makes fire",
+          "expected": "contradicted",
+          "verdict": "contradicted"
+        },
+        {
+          "claim": "Eating stone quenches thirst",
+          "expected": "contradicted",
+          "verdict": "mixed"
+        }
+      ],
+      "claim_accuracy": 0.6666666666666666,
+      "save": "C:\\Users\\denni\\5star\\saves\\roadmap-20261204\\mine\\mine-baseline-37-240d.json.gz",
+      "seconds": 193.78199999999924,
+      "source_hashes_unchanged": true,
+      "flags_policy": "all six experimental flags False; no runtime overrides",
+      "teacher_turns": [
+        0,
+        0
+      ],
+      "origin_revealed": false,
+      "flags": {
+        "BOOK_EXPERIMENTS": false,
+        "CONDITIONAL_CONTEXT": false,
+        "MATCHED_TIMELAPSE": false,
+        "PLANT_TIMELAPSE": false,
+        "WATER_CUES": false,
+        "WINTER_PHYSICS": false
+      }
+    },
+    {
+      "seed": 37,
+      "mode": "combined",
+      "elapsed_days": 120,
+      "world_day": 120,
+      "fire_record": {
+        "correct": 3,
+        "learned": true,
+        "last": 16,
+        "refreshed": false,
+        "taught": 0
+      },
+      "fire_on_purpose": 10,
+      "new_fire_on_purpose": 10,
+      "reactions": [],
+      "physics": 65,
+      "longest_life_days": 11.21875,
+      "bad_dreams_last_two_years": [
+        0,
+        32
+      ],
+      "dream_causes": {
+        "sickness": 1,
+        "hunger": 2,
+        "thirst": 3,
+        "thirst and exhaustion": 12,
+        "exhaustion": 1,
+        "thirst and cold and exhaustion": 11,
+        "cold and exhaustion": 2
+      },
+      "ready": {
+        "year": [
+          false,
+          "longest life 11 days"
+        ],
+        "fire": [
+          true,
+          "10 times"
+        ],
+        "exam": [
+          false,
+          "score 65 (a newborn: 34)"
+        ],
+        "reactions": [
+          false,
+          "0: none"
+        ],
+        "dreams": [
+          false,
+          "32 in the last 120 days"
+        ],
+        "words": [
+          true,
+          "14 learned"
+        ],
+        "steady": [
+          null,
+          "world is younger than 240 days"
+        ]
+      },
+      "goal2_checks": {
+        "fire_learned_3_correct": true,
+        "fire_on_purpose_ge_10": true,
+        "reactions_ge_3": false,
+        "physics_ge_75": false,
+        "longest_life_ge_120d": false,
+        "dreams_lt_3_last_year": false
+      },
+      "goal2_pass": false,
+      "claims": [
+        {
+          "claim": "Eating water quenches thirst",
+          "expected": "supported",
+          "verdict": "supported"
+        },
+        {
+          "claim": "Eating sea quenches thirst",
+          "expected": "contradicted",
+          "verdict": "contradicted"
+        },
+        {
+          "claim": "Eating sea makes sick",
+          "expected": "supported",
+          "verdict": "contradicted"
+        },
+        {
+          "claim": "Eating fruit makes full",
+          "expected": "supported",
+          "verdict": "supported"
+        },
+        {
+          "claim": "Hitting grass with stone makes fire",
+          "expected": "contradicted",
+          "verdict": "contradicted"
+        },
+        {
+          "claim": "Eating stone quenches thirst",
+          "expected": "contradicted",
+          "verdict": "mixed"
+        }
+      ],
+      "claim_accuracy": 0.6666666666666666,
+      "save": "C:\\Users\\denni\\5star\\saves\\roadmap-20261204\\mine\\mine-combined-37-120d.json.gz",
+      "seconds": 119.375,
+      "source_hashes_unchanged": true,
+      "flags_policy": "all six experimental flags False; no runtime overrides",
+      "teacher_turns": [
+        8,
+        6
+      ],
+      "origin_revealed": false,
+      "flags": {
+        "BOOK_EXPERIMENTS": false,
+        "CONDITIONAL_CONTEXT": false,
+        "MATCHED_TIMELAPSE": false,
+        "PLANT_TIMELAPSE": false,
+        "WATER_CUES": false,
+        "WINTER_PHYSICS": false
+      }
+    },
+    {
+      "seed": 37,
+      "mode": "combined",
+      "elapsed_days": 240,
+      "world_day": 240,
+      "fire_record": {
+        "correct": 4,
+        "learned": true,
+        "last": 18264,
+        "refreshed": false,
+        "taught": 0
+      },
+      "fire_on_purpose": 12,
+      "new_fire_on_purpose": 12,
+      "reactions": [
+        "fibre"
+      ],
+      "physics": 79,
+      "longest_life_days": 11.21875,
+      "bad_dreams_last_two_years": [
+        32,
+        48
+      ],
+      "dream_causes": {
+        "sickness": 1,
+        "hunger": 2,
+        "thirst": 3,
+        "thirst and exhaustion": 44,
+        "exhaustion": 3,
+        "thirst and cold and exhaustion": 21,
+        "cold and exhaustion": 6
+      },
+      "ready": {
+        "year": [
+          false,
+          "longest life 11 days"
+        ],
+        "fire": [
+          true,
+          "12 times"
+        ],
+        "exam": [
+          true,
+          "score 79 (a newborn: 33)"
+        ],
+        "reactions": [
+          false,
+          "1: fibre"
+        ],
+        "dreams": [
+          false,
+          "48 in the last 120 days"
+        ],
+        "words": [
+          true,
+          "15 learned"
+        ],
+        "steady": [
+          false,
+          "32 then 48 bad dreams"
+        ]
+      },
+      "goal2_checks": {
+        "fire_learned_3_correct": true,
+        "fire_on_purpose_ge_10": true,
+        "reactions_ge_3": false,
+        "physics_ge_75": true,
+        "longest_life_ge_120d": false,
+        "dreams_lt_3_last_year": false
+      },
+      "goal2_pass": false,
+      "claims": [
+        {
+          "claim": "Eating water quenches thirst",
+          "expected": "supported",
+          "verdict": "supported"
+        },
+        {
+          "claim": "Eating sea quenches thirst",
+          "expected": "contradicted",
+          "verdict": "contradicted"
+        },
+        {
+          "claim": "Eating sea makes sick",
+          "expected": "supported",
+          "verdict": "contradicted"
+        },
+        {
+          "claim": "Eating fruit makes full",
+          "expected": "supported",
+          "verdict": "supported"
+        },
+        {
+          "claim": "Hitting grass with stone makes fire",
+          "expected": "contradicted",
+          "verdict": "contradicted"
+        },
+        {
+          "claim": "Eating stone quenches thirst",
+          "expected": "contradicted",
+          "verdict": "mixed"
+        }
+      ],
+      "claim_accuracy": 0.6666666666666666,
+      "save": "C:\\Users\\denni\\5star\\saves\\roadmap-20261204\\mine\\mine-combined-37-240d.json.gz",
+      "seconds": 191.26599999999598,
+      "source_hashes_unchanged": true,
+      "flags_policy": "all six experimental flags False; no runtime overrides",
+      "teacher_turns": [
+        8,
+        6
+      ],
+      "origin_revealed": false,
+      "flags": {
+        "BOOK_EXPERIMENTS": false,
+        "CONDITIONAL_CONTEXT": false,
+        "MATCHED_TIMELAPSE": false,
+        "PLANT_TIMELAPSE": false,
+        "WATER_CUES": false,
+        "WINTER_PHYSICS": false
+      }
+    }
+  ],
+  "source_hashes": {
+    "C:\\Users\\denni\\5star\\sim\\aibot.py": "8f593780427496ea07e80205db5de54fb381015f78680fa30265e54f8a32f98d",
+    "C:\\Users\\denni\\5star\\sim\\animals.py": "e6b237d98727e86675988a9ce36a11baad1ebe3261c07d6289ec9229e81aeba7",
+    "C:\\Users\\denni\\5star\\sim\\bioexams.py": "ca0a746dd094b9ba320c682b5e005364e16645dc5f7bc2ebd7d89c146058e4dc",
+    "C:\\Users\\denni\\5star\\sim\\books.py": "32c21b693e7f1f620e19df162cfe8d518a018abe4d7ba62682611fa55a39c3a3",
+    "C:\\Users\\denni\\5star\\sim\\bots.py": "1da36f8e157d0f56d0806ef063036caaadad70bb3ac29d12481e5b2112207917",
+    "C:\\Users\\denni\\5star\\sim\\brains.py": "2c9c7a5966c0a578c84a916b0f41618ab23448c58cbc203d03de9549f53a85e1",
+    "C:\\Users\\denni\\5star\\sim\\brain_base.py": "8b8dd9f47e8daca83e31a6bc711128ea363427af5e0622b39dfe3b798f6a76ff",
+    "C:\\Users\\denni\\5star\\sim\\camera.py": "1f01eb93ed41eac55a8399b032272e031b067d54cc0d5a3f7768bbee8a3da325",
+    "C:\\Users\\denni\\5star\\sim\\chemistry.py": "807adda8287491eb59c63fb259184cf7d5b342a5285fae6363d8816bc43e8a90",
+    "C:\\Users\\denni\\5star\\sim\\chess_game.py": "132a11e387c7ffa12c6f5d90368e8f08bf0e0224df9dd277371ec21c37058061",
+    "C:\\Users\\denni\\5star\\sim\\conditional.py": "9af09abe3a328f88b723b63f2cf8585cab2236e3f51b9598004b810f1c0785ba",
+    "C:\\Users\\denni\\5star\\sim\\crossword.py": "d32d7294d34c2b6b495fc66ced2675f50532d55e2b6252d99cb6c8adabddfb5f",
+    "C:\\Users\\denni\\5star\\sim\\dialogue.py": "6c19e8b38e03d829f3a930a6297f05f26abc5ddc6953a02dce85af90baba24ab",
+    "C:\\Users\\denni\\5star\\sim\\dictionary.py": "b4eabff09ab18d88fd77bc70e76817c70257b62e85bb8fd84ef37a0ef9ddf23e",
+    "C:\\Users\\denni\\5star\\sim\\dreams.py": "406b63a9a0a25d819800840e5541b9f69faeffa81ff62fb169fe3367c3e27037",
+    "C:\\Users\\denni\\5star\\sim\\engine.py": "8f80d6ea910a9744f72d9891fec1b63b08c9784b28ca7054e48349dbb01368c1",
+    "C:\\Users\\denni\\5star\\sim\\english.py": "84582672aa5e8d3d2315be2b64a595fb9d189e80bc9fdf029dc924d00d8b950c",
+    "C:\\Users\\denni\\5star\\sim\\exams.py": "4451731c5b24d237c9a968299aba6469db22a3faba38d874e1c5814067f9586b",
+    "C:\\Users\\denni\\5star\\sim\\experiments.py": "13bed4f1de089d0d0575d024fb80a7e2c02fda79bd851128a610f9c4c782ef3a",
+    "C:\\Users\\denni\\5star\\sim\\game_learning.py": "3059297d66b6dabfb794f9f893d84c04ae5dc8a101469ced6c4fbb4781b5612e",
+    "C:\\Users\\denni\\5star\\sim\\grounding.py": "1f837d06301e701fa63e2967d4c46a0488fe70395bc68b6801bdde9306da75a1",
+    "C:\\Users\\denni\\5star\\sim\\items.py": "9ab5b42bf0320ca72b574a1d60c5b21af4af4b676fdd4b5864b623e5a2ac6ec9",
+    "C:\\Users\\denni\\5star\\sim\\language.py": "3b387f6e50b0daeafac02b13af69050eb60705ce3c5eaa916774046668ca02da",
+    "C:\\Users\\denni\\5star\\sim\\learning.py": "529d518124ee4811dd24eaf817f0307f05bb4bc92a8555f7d9f827a8579476af",
+    "C:\\Users\\denni\\5star\\sim\\neural.py": "6f0907caef15b7417e43bb7c2cb07cf701e299853a704546479b8d14fbacefc8",
+    "C:\\Users\\denni\\5star\\sim\\noise.py": "4b9552edc4294855efb6b103d28a6ef9c025e7b9d70b90ca7960edaf8215b4b1",
+    "C:\\Users\\denni\\5star\\sim\\plant_teaching.py": "a34901d232e89d1d4d21c22ebf01e630a7c74ea668994b31359820098680e497",
+    "C:\\Users\\denni\\5star\\sim\\properties.py": "6d37a4ecf48d2c98270ca75d4e298c581131d34c840abe65bdc793775ad771ee",
+    "C:\\Users\\denni\\5star\\sim\\ready.py": "b8f34e9e29e775889e840c2228e80f3843d434c6e482b33fa1d88ebf109bffc0",
+    "C:\\Users\\denni\\5star\\sim\\rulebrain.py": "3f365cbf3dc2dfffaf7bc9b6745f3fa28c52cd356ce531def3dc828b178957db",
+    "C:\\Users\\denni\\5star\\sim\\slowmodel.py": "05fc820f95cb2bf7ef13f5527d84e256f067f506c3a3944b36cfa5d1a2037984",
+    "C:\\Users\\denni\\5star\\sim\\solitaire.py": "5f3bcc0494d57675e82c4d59f4f872d226e15a496ad5a94c9ba78571adb28ac6",
+    "C:\\Users\\denni\\5star\\sim\\teaching.py": "7f2b0c11b826521ed458da026fabfc891ae962e499deaf14b64a733fe8704d53",
+    "C:\\Users\\denni\\5star\\sim\\training.py": "0421449a3be470d453cef43678a4a7bc8e26feffe2ad7254f45b4ef0f609905d",
+    "C:\\Users\\denni\\5star\\sim\\viewer.py": "b9ef7f36f59ceee010d2d8f75a21eef9c927822d7303f72b9d9490e856381c5e",
+    "C:\\Users\\denni\\5star\\sim\\water.py": "7df290a183a6aaf0eb30b67e4ededb5abbe88750c0c97cc90d5d7baaa0149e8d",
+    "C:\\Users\\denni\\5star\\sim\\world.py": "009d234788178c3f2b4006245d43b9d3c03d2828834d4f8fb9f80c0a1c0ea586",
+    "C:\\Users\\denni\\5star\\sim\\worldmodel.py": "540205c5bdf7416c8c5e3087f16cdf78f48ae2e2a33a3af3483c1a86a7a6f786",
+    "C:\\Users\\denni\\5star\\sim\\__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "C:\\Users\\denni\\5star\\sim\\__main__.py": "0f52b568a6c2fd12cb7a3b5c78d133090671b8a58ba62012a8170dbd65c5c376",
+    "C:\\Users\\denni\\5star\\tools\\roadmap_mine.py": "ac02f78766ff378c9cb548fb960e625aec3a05f8c9942752043f1e91d9371562"
+  },
+  "source_hashes_unchanged": true,
+  "eligible_vision_clones": [],
+  "milestone_record_correction": {
+    "reason": "Prototype fire-record dictionary was mutable; restore exact contemporaneous per-job metrics JSONL values",
+    "raw_final_sha256": "37806a678ad2c26146539b63fd5cbaba092106d61dfe768e47e2169a8618ce58",
+    "corrections": [
+      {
+        "seed": 13,
+        "mode": "combined",
+        "elapsed_days": 120,
+        "raw_final_record": {
+          "correct": 8,
+          "learned": true,
+          "last": 21224,
+          "refreshed": false,
+          "taught": 0
+        },
+        "captured_record": {
+          "correct": 3,
+          "learned": true,
+          "last": 16,
+          "refreshed": false,
+          "taught": 0
+        }
+      },
+      {
+        "seed": 37,
+        "mode": "combined",
+        "elapsed_days": 120,
+        "raw_final_record": {
+          "correct": 4,
+          "learned": true,
+          "last": 18264,
+          "refreshed": false,
+          "taught": 0
+        },
+        "captured_record": {
+          "correct": 3,
+          "learned": true,
+          "last": 16,
+          "refreshed": false,
+          "taught": 0
+        }
+      }
+    ],
+    "goal_gate_decisions_changed": false
+  }
+}

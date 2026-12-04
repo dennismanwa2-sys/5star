@@ -1,0 +1,77 @@
+{
+  "audit_integrity_pass": true,
+  "protected_sha256": {
+    "world.json.gz": "6b2429dd3b39f2fcdd0dcbca385896ac17310c70c7342fe46c2b949e73cf4a29",
+    "world.english.npz": "63bce9f34810c1b80716cb73b2abe0efaf8d73e8cc78a3307858f7c6672bd923"
+  },
+  "flags": {
+    "BOOK_EXPERIMENTS": false,
+    "CONDITIONAL_CONTEXT": false,
+    "MATCHED_TIMELAPSE": false,
+    "PLANT_TIMELAPSE": false,
+    "WATER_CUES": false,
+    "WINTER_PHYSICS": false
+  },
+  "english_gates": {
+    "valid_surprise_le_3_15": true,
+    "zero_unk_top_guesses": true,
+    "both_faraday_ge_94pct": true,
+    "tier1_solve_rate_ge_75pct": false
+  },
+  "english_gate_pass": false,
+  "goal1_guard_pass": true,
+  "goal1_guard_summary": {
+    "baseline": {
+      "mean_dreams": 10.5,
+      "mean_physics": 74.0,
+      "mean_biology": 63.0,
+      "mean_text_words": 445.0,
+      "mean_target_dict_trials": 1074.0,
+      "mean_hyp_resolved": 0.0,
+      "mean_claim_accuracy": 0.75
+    },
+    "book_experiments": {
+      "mean_dreams": 10.5,
+      "mean_physics": 72.5,
+      "mean_biology": 61.5,
+      "mean_text_words": 1595.0,
+      "mean_target_dict_trials": 1248.5,
+      "mean_hyp_resolved": 2.0,
+      "mean_claim_accuracy": 0.875
+    },
+    "random_curiosity": {
+      "mean_dreams": 11.5,
+      "mean_physics": 72.5,
+      "mean_biology": 60.75,
+      "mean_text_words": 597.5,
+      "mean_target_dict_trials": 1224.0,
+      "mean_hyp_resolved": 3.75,
+      "mean_claim_accuracy": 0.75
+    }
+  },
+  "mine_goal2_pass_count": 0,
+  "eligible_vision_clones": [],
+  "vision_fork_allowed": false,
+  "model_promoted": false,
+  "game_trace_replay": {
+    "solitaire": {
+      "games": 50,
+      "moves_replayed": 17548,
+      "wins_verified": 18
+    },
+    "chess": {
+      "games": 20,
+      "moves_replayed": 327,
+      "wins_verified": 3
+    }
+  },
+  "tests": {
+    "exit_code": 0,
+    "seconds": 62.53199999999924
+  },
+  "thread_environment": {
+    "OMP_NUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1"
+  }
+}
