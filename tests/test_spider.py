@@ -400,5 +400,66 @@ class SpiderProcessIsolationAndAuditTests(unittest.TestCase):
         self.assertTrue(all(v is False for v in flags.values()))
 
 
+class SpiderExperienceOnlyMasteryTests(unittest.TestCase):
+    def test_unseen_model_has_zero_hardcoded_spider_action_bias(self):
+        from sim.game_learning import LearnedGameModel
+        model = LearnedGameModel(seed=0, depth=4, epsilon=0.0)
+        game = SpiderGame(seed=10, tier='suit1_certified')
+        obs = game.observe()
+        legal = game.legal_actions()
+        self.assertGreaterEqual(len(legal), 2)
+        priors = [model._prior(obs, act) for act in legal]
+        self.assertTrue(all(p == 0.0 for p in priors), f'Expected zero priors on unseen model, got {priors}')
+
+    def test_sp_model_json_roundtrip_preserves_state(self):
+        from sim.game_learning import LearnedGameModel
+        model = LearnedGameModel(seed=100, depth=4, epsilon=0.2)
+        game = SpiderGame(seed=501, tier='suit1_certified')
+        for _ in range(15):
+            legal = game.legal_actions()
+            if not legal:
+                break
+            before = game.observe()
+            act = model.choose(before, legal)
+            r, d = game.step(act)
+            model.learn(before, act, r, game.observe(), d)
+            if d:
+                break
+        model._flush_episode(won=True)
+        restored = LearnedGameModel.from_dict(json.loads(json.dumps(model.to_dict())))
+        self.assertEqual(restored.episodes_done, model.episodes_done)
+        self.assertEqual(restored.ep_wins, model.ep_wins)
+        self.assertEqual(restored._has_sp, model._has_sp)
+        self.assertEqual(restored.feature_returns, model.feature_returns)
+
+    def test_experience_only_learner_promotes_on_suit1_certified(self):
+        from sim.game_learning import GameCurriculum, LearnedGameModel
+        for mseed in (100, 101, 102):
+            model = LearnedGameModel(seed=mseed, depth=4, epsilon=0.2)
+            curriculum = GameCurriculum(['suit1_certified', 'suit1_random'], window=20, threshold=0.75)
+            for ep in range(40):
+                game = SpiderGame(seed=6000 + mseed * 100 + ep, tier=curriculum.tier)
+                for _ in range(500):
+                    legal = game.legal_actions()
+                    if not legal:
+                        break
+                    before = game.observe()
+                    action = model.choose(before, legal)
+                    reward, done = game.step(action)
+                    model.learn(before, action, reward, game.observe(), done)
+                    if done:
+                        break
+                curriculum.record(game.won)
+                if curriculum.tier == 'suit1_random':
+                    break
+            self.assertEqual(
+                curriculum.tier,
+                'suit1_random',
+                f'Failed Spider suit1_certified promotion for mseed={mseed}: {curriculum.findings}',
+            )
+            self.assertTrue(curriculum.findings)
+            self.assertGreaterEqual(curriculum.findings[0]['win_rate'], 0.75)
+
+
 if __name__ == '__main__':
     unittest.main()

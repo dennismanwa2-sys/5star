@@ -161,10 +161,25 @@ def action_features(observation, action):
     elif piles is not None and len(action) == 4 and all(_is_int(x) for x in action[1:]):
         si, n, di = action[1], action[2], action[3]
         if 0 <= si < len(piles) and 0 <= di < len(piles):
-            full = int(n == len(piles[si]))
-            backed = int(counts is not None and counts[si] > 0)
-            dst_empty = int(len(piles[di]) == 0)
-            feats.append(f'sig:{op}:f{full}:b{backed}:e{dst_empty}')
+            slen, dlen = len(piles[si]), len(piles[di])
+            full = int(n == slen)
+            sb = int(counts is not None and counts[si] > 0)
+            stock_vals = (
+                [v for k, v in observation.items() if 'stock' in k and _is_int(v)]
+                if isinstance(observation, dict)
+                else []
+            )
+            if stock_vals:
+                has_stock = int(any(v > 0 for v in stock_vals))
+                if dlen == 0:
+                    multi = int(n > 1)
+                    feats.append(f'sp:s{has_stock}:f{full}:sb{sb}:e1:m{multi}')
+                else:
+                    grow = int(dlen + n > max(slen, dlen))
+                    feats.append(f'sp:s{has_stock}:f{full}:sb{sb}:e0:g{grow}')
+            else:
+                dst_empty = int(dlen == 0)
+                feats.append(f'sig:{op}:f{full}:b{sb}:e{dst_empty}')
     return tuple(feats)
 
 
@@ -179,12 +194,17 @@ class LearnedGameModel:
         self.visits = {}
         self.discoveries = []
         self.total_steps = 0
+        self.episodes_done = 0
+        self.ep_wins = 0
+        self._consec_losses = 0
+        self._has_sp = False
         self._last_after = None
         self._ep_states = set()
         self._ep_canon = set()
         self._ep_sa = {}
         self._ep_canon_sa = {}
         self._ep_canon_next = {}
+        self._ep_op_noise = {}
         self._ep_buf = []
 
     @staticmethod
@@ -202,8 +222,35 @@ class LearnedGameModel:
         alpha = max(min_alpha, 1. / c_next)
         self.feature_returns[feat] = (c_next, mean + alpha * (value - mean))
 
-    def _flush_episode(self):
+    def _flush_episode(self, won=False):
         if not self._ep_buf:
+            return
+        self.episodes_done += 1
+        if won:
+            self.ep_wins += 1
+            self._consec_losses = 0
+        else:
+            self._consec_losses += 1
+        sp_ep = self._has_sp
+        if sp_ep:
+            gamma = .96
+            g = 2.0 if won else 0.0
+            for feats, r_cap, is_noop, is_revisit in reversed(self._ep_buf):
+                if is_noop:
+                    val = min(r_cap, -.05)
+                    for feat in dict.fromkeys(feats):
+                        self._update_feature(feat, val, min_alpha=.04)
+                    continue
+                if is_revisit:
+                    continue
+                g = r_cap + gamma * g
+                val = min(g, r_cap) if r_cap < -.02 else g
+                for feat in dict.fromkeys(feats):
+                    # Use slower decay (.01) on single-token op: keys so a single stalled episode
+                    # cannot overwrite a winning multi-step op: average in 5 steps.
+                    alpha = .01 if (len(feats) == 1 and feat.startswith('op:')) else .04
+                    self._update_feature(feat, val, min_alpha=alpha)
+            self._ep_buf.clear()
             return
         gamma = .90
         g = 0.
@@ -222,6 +269,7 @@ class LearnedGameModel:
         self._ep_sa.clear()
         self._ep_canon_sa.clear()
         self._ep_canon_next.clear()
+        self._ep_op_noise.clear()
 
     def _maybe_new_episode(self, key):
         if self._last_after is not None and key != self._last_after:
@@ -240,6 +288,8 @@ class LearnedGameModel:
         count, total = self.action_rewards.get(category, (0, 0.))
         self.action_rewards[category] = (count + 1, total + reward)
         feats = action_features(before, action)
+        if feats and feats[-1].startswith('sp:'):
+            self._has_sp = True
         is_noop = (not terminal) and (cnxt == ckey) and (reward <= 0)
         is_revisit = (not terminal) and (cnxt in self._ep_canon) and (reward <= 0)
         r_cap = max(-1., min(1., float(reward)))
@@ -260,7 +310,7 @@ class LearnedGameModel:
             self.discoveries.append({'note': 'observed positive transition', 'state': key,
                                      'action': action, 'reward': reward})
         if terminal:
-            self._flush_episode()
+            self._flush_episode(won=(float(reward) > 1.0))
             self._reset_episode()
 
     def _value(self, key, depth, seen):
@@ -280,7 +330,8 @@ class LearnedGameModel:
         feats = action_features(observation, action)
         spec = feats[-1]
         c, mean = self.feature_returns.get(spec, (0, 0.))
-        if c >= 3:
+        min_c = 2 if spec.startswith('sp:') else 3
+        if c >= min_c:
             base = mean
         else:
             base = None
@@ -294,6 +345,12 @@ class LearnedGameModel:
                 base = total / max(1, n)
         if self.epsilon > 0:
             base += .05 / (1 + c)
+            if self._has_sp and (self.ep_wins < 3 or self._consec_losses >= 3) and feats[0].startswith('op:'):
+                op_key = feats[0]
+                if op_key not in self._ep_op_noise:
+                    scale = .6 if self._consec_losses >= 3 else (.6 / (1. + 2. * self.ep_wins))
+                    self._ep_op_noise[op_key] = self.rng.uniform(-scale, scale)
+                base += self._ep_op_noise[op_key]
         return base
 
     def choose(self, observation, legal_actions):
@@ -305,7 +362,13 @@ class LearnedGameModel:
         self._ep_states.add(key)
         self._ep_canon.add(ckey)
         if self.epsilon > 0:
-            eff_eps = max(min(.01, self.epsilon), self.epsilon / (1. + .01 * self.total_steps))
+            if self._has_sp:
+                eff_eps = max(
+                    min(.005, self.epsilon),
+                    min(.15, self.epsilon) / (1. + .5 * self.ep_wins + .15 * self.episodes_done),
+                )
+            else:
+                eff_eps = max(min(.01, self.epsilon), self.epsilon / (1. + .01 * self.total_steps))
             if self.rng.random() < eff_eps:
                 return self.rng.choice(legal_actions)
         scored = []
@@ -313,7 +376,7 @@ class LearnedGameModel:
             ak = self.action_key(action)
             outcomes = self.transitions.get(key, {}).get(ak)
             ep_tries = max(self._ep_sa.get((key, ak), 0), self._ep_canon_sa.get((ckey, ak), 0))
-            if outcomes:
+            if outcomes and not self._has_sp:
                 score = self._rollout(outcomes, self.depth, {key})
                 if all((not done) and (nxt in self._ep_states) for nxt, (_, _, done) in outcomes.items()):
                     score -= 1. * (1 + ep_tries)
@@ -332,6 +395,10 @@ class LearnedGameModel:
                 'visits': [[s, a, n] for (s, a), n in self.visits.items()],
                 'depth': self.depth, 'epsilon': self.epsilon,
                 'total_steps': self.total_steps,
+                'episodes_done': self.episodes_done,
+                'ep_wins': self.ep_wins,
+                'consec_losses': self._consec_losses,
+                'has_sp': self._has_sp,
                 'rng_state': self.rng.getstate()}
 
     @classmethod
@@ -348,6 +415,10 @@ class LearnedGameModel:
             model.feature_returns = {f: (int(v[0]), float(v[1]) / max(1, int(v[0]))) for f, v in raw_fr.items()}
         model.visits = {(s, a): int(n) for s, a, n in data['visits']}
         model.total_steps = int(data.get('total_steps', 0))
+        model.episodes_done = int(data.get('episodes_done', 0))
+        model.ep_wins = int(data.get('ep_wins', 0))
+        model._consec_losses = int(data.get('consec_losses', 0))
+        model._has_sp = bool(data.get('has_sp', any(k.startswith('sp:') for k in model.feature_returns)))
         def tuples(value):
             return tuple(tuples(x) for x in value) if isinstance(value, list) else value
         model.rng.setstate(tuples(data['rng_state']))

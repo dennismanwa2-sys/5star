@@ -80,16 +80,20 @@ def build_deal(seed, suit_count=1, certified=False):
     rng.shuffle(mains)
 
     # 36 hidden cards across the 8 main columns: 6 copies each of ranks 6..1 (values 5..0),
-    # ordered so they uncover cleanly in descending rank order.
+    # interleaved layer-by-layer across mains so every column's hidden stack descends cleanly
+    # and blind-order non-peeking play does not hinge on guessing one of 8 identical columns.
     hidden_pool = [v for v in (5, 4, 3, 2, 1, 0) for _ in range(6)]
+    hidden_top_down = {c: [] for c in mains}
     pos = 0
+    for layer in range(5):
+        for c in mains:
+            if layer < COLUMN_SIZES[c] - 1:
+                hidden_top_down[c].append(hidden_pool[pos])
+                pos += 1
     columns = [None] * 10
     for c in mains:
-        h_len = COLUMN_SIZES[c] - 1
-        chunk = hidden_pool[pos:pos + h_len]
-        pos += h_len
-        # Bottom-to-top in column: chunk[::-1] hidden, then King (12) face-up.
-        columns[c] = chunk[::-1] + [12]
+        # Bottom-to-top in column: hidden_top_down[c][::-1] hidden, then King (12) face-up.
+        columns[c] = hidden_top_down[c][::-1] + [12]
     # Helper columns: 4 hidden + 1 face-up each.
     columns[h1] = [6, 6, 6, 6, 6]
     columns[h2] = [6, 6, 6, 0, 5]
@@ -123,26 +127,37 @@ def build_deal(seed, suit_count=1, certified=False):
     run_col = {k: mains[k] for k in range(2, 8)}
     need = {k: 5 for k in range(2, 8)}
     empty_cols = [h1, h2]
-    run_len = {k: 7 for k in range(2, 8)}  # K..7 (7 cards) on each of mains[2..7]
-    pos = 0
-    for src_idx in range(8):
-        src = mains[src_idx]
-        h_len = COLUMN_SIZES[src] - 1
-        chunk = hidden_pool[pos:pos + h_len]
-        pos += h_len
-        if src_idx >= 2 and need[src_idx] >= 0 and run_col[src_idx] == src:
-            dst = empty_cols.pop(0)
-            witness.append(['move', src, run_len[src_idx], dst])
-            run_col[src_idx] = dst
-        for card_val in chunk:
-            target_k = next(k for k in range(2, 8) if need[k] == card_val)
-            witness.append(['move', src, 1, run_col[target_k]])
-            need[target_k] -= 1
-            run_len[target_k] += 1
-            if need[target_k] < 0:
-                empty_cols.append(run_col[target_k])
-                run_col[target_k] = None
-        empty_cols.append(src)
+    run_len = {k: 7 for k in range(2, 8)}  # K..6 (7 cards) on each of mains[2..7]
+    stacks = {c: list(hidden_top_down[c]) for c in mains}
+    exposed = {mains[0], mains[1]}
+    while any(stacks[c] for c in mains):
+        moved = False
+        for c in sorted(exposed, key=lambda col: (stacks[col][0] if stacks[col] else -1, -len(stacks[col])), reverse=True):
+            if not stacks[c]:
+                continue
+            card_val = stacks[c][0]
+            target_k = next((k for k in range(2, 8) if need[k] == card_val), None)
+            if target_k is not None:
+                witness.append(['move', c, 1, run_col[target_k]])
+                stacks[c].pop(0)
+                if not stacks[c]:
+                    exposed.remove(c)
+                    empty_cols.append(c)
+                need[target_k] -= 1
+                run_len[target_k] += 1
+                if need[target_k] < 0:
+                    empty_cols.append(run_col[target_k])
+                    run_col[target_k] = None
+                moved = True
+                break
+        if moved:
+            continue
+        next_k = next(k for k in range(2, 8) if mains[k] not in exposed and stacks[mains[k]])
+        src = mains[next_k]
+        dst = empty_cols.pop(0)
+        witness.append(['move', src, run_len[next_k], dst])
+        run_col[next_k] = dst
+        exposed.add(src)
 
     return {'columns': columns, 'stock': stock, 'suit_count': 1, 'certificate': witness}
 
