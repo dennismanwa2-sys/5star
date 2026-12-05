@@ -93,5 +93,35 @@ class T2TeacherCompanionAndHeatTrialTests(unittest.TestCase):
         self.assertEqual(gpt.brain.plan[0][0], 'eat')
 
 
+    def test_teacher_companion_rests_when_tired_and_detours_around_water(self):
+        w = engine.new_world(11, size=24, brain='neural')
+        adam = next(b for b in w.bots if b.is_main)
+        adam.brain = make_brain(adam)
+        gpt = engine.add_ai_bot(w, name='GPT')
+        gpt.brain = make_brain(gpt)
+        # Low energy -> teacher plans native rest instead of exhausting to death.
+        gpt.hunger = gpt.thirst = gpt.warmth = gpt.health = 0.9
+        gpt.energy = 0.3
+        _guide_teacher_companion(w, gpt, adam)
+        self.assertEqual(gpt.brain.plan, [('rest',)])
+
+        # Water barrier directly between GPT and Adam -> BFS detour still finds a walkable move.
+        gpt.brain.plan.clear()
+        gpt.energy = 0.9
+        # Clear a clean 9x9 soil patch around (10, 10), put Adam at (14, 10) and GPT at (9, 10)
+        # with a vertical lake wall at x=10, y in 8..12 (gap at y=7 and y=13).
+        for y in range(6, 15):
+            for x in range(6, 16):
+                w.ground[w.idx(x, y)] = world_mod.SOIL
+        for y in range(8, 13):
+            w.ground[w.idx(10, y)] = world_mod.LAKE
+        adam.x, adam.y = 14, 10
+        gpt.x, gpt.y = 9, 10
+        # Direct E/NE/SE steps (x=10, y=9..11) are all blocked by LAKE; BFS must detour N/S/NW/SW.
+        _guide_teacher_companion(w, gpt, adam)
+        self.assertTrue(gpt.brain.plan)
+        self.assertEqual(gpt.brain.plan[0][0], 'move')
+
+
 if __name__ == '__main__':
     unittest.main()

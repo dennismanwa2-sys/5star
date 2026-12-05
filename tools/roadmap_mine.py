@@ -107,15 +107,49 @@ def eligible_vision_row(row):
 
 
 def _step_toward(w, body, tx, ty):
-    best_dir, best_d = None, max(abs(body.x - tx), abs(body.y - ty))
-    for d_idx, (dx, dy) in enumerate(((0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1))):
-        nx, ny = body.x + dx, body.y + dy
+    sx, sy = body.x, body.y
+    cur_d = max(abs(sx - tx), abs(sy - ty))
+    if cur_d == 0:
+        return
+    dirs = ((0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1))
+    # Fast greedy check first when a direct step strictly reduces distance.
+    best_dir, best_d = None, cur_d
+    for d_idx, (dx, dy) in enumerate(dirs):
+        nx, ny = sx + dx, sy + dy
         if w.inside(nx, ny) and w.walkable(w.idx(nx, ny)):
             nd = max(abs(nx - tx), abs(ny - ty))
             if nd < best_d:
                 best_d, best_dir = nd, d_idx
     if best_dir is not None:
         body.brain.plan.append(('move', best_dir))
+        return
+    # Bounded BFS detour around water/rock obstacles (max radius 12) so teachers don't get stranded.
+    from collections import deque
+    q = deque()
+    seen = {(sx, sy)}
+    closest = (cur_d, None)
+    for d_idx, (dx, dy) in enumerate(dirs):
+        nx, ny = sx + dx, sy + dy
+        if w.inside(nx, ny) and w.walkable(w.idx(nx, ny)):
+            seen.add((nx, ny))
+            q.append((nx, ny, d_idx, 1))
+    while q:
+        cx, cy, first_dir, depth = q.popleft()
+        d = max(abs(cx - tx), abs(cy - ty))
+        if d < closest[0]:
+            closest = (d, first_dir)
+            if d == 0:
+                break
+        if depth >= 12:
+            continue
+        for dx, dy in dirs:
+            nx, ny = cx + dx, cy + dy
+            if (nx, ny) not in seen and w.inside(nx, ny) and max(abs(nx - sx), abs(ny - sy)) <= 12:
+                if w.walkable(w.idx(nx, ny)):
+                    seen.add((nx, ny))
+                    q.append((nx, ny, first_dir, depth + 1))
+    if closest[1] is not None:
+        body.brain.plan.append(('move', closest[1]))
 
 
 def _guide_teacher_companion(w, body, adam):
@@ -192,7 +226,11 @@ def _guide_teacher_companion(w, body, adam):
             else:
                 _step_toward(w, body, best[1], best[2])
             return
-    # 4. Stay within hearing range of Adam.
+    # 4. Energy / recovery: rest when tired or healing so teacher companions don't die of exhaustion.
+    if body.energy < 0.45 or (body.health < 0.75 and body.thirst >= 0.65 and body.hunger >= 0.65 and body.warmth >= 0.55):
+        body.brain.plan.append(('rest',))
+        return
+    # 5. Stay within hearing range of Adam.
     if max(abs(body.x - adam.x), abs(body.y - adam.y)) > 4:
         _step_toward(w, body, adam.x, adam.y)
 

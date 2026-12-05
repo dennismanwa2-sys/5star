@@ -452,5 +452,25 @@ class VerifyClaimTests(unittest.TestCase):
         self.assertEqual(restored.heard_chat[-1]["text"], forza_sandbox.FORZA_INTRO)
 
 
+    def test_zero_gain_need_claim_contradicted_and_latched_sick_supported(self):
+        w, adam = _world_with_brain()
+        d = adam.brain.dictionary
+        # 1. Eating stone 20 times with zero thirst gain contradicts "eating stone quenches thirst".
+        y_none = [0.0] * len(wm.OUTCOMES)
+        for step in range(20):
+            d.note("stone", "eat", y_none, step)
+        self.assertEqual(dialogue.verify_claim(w, "eating stone quenches thirst")["verdict"], "contradicted")
+        # False sick claim with 0 hits remains contradicted.
+        self.assertEqual(dialogue.verify_claim(w, "eating stone makes sick")["verdict"], "contradicted")
+
+        # 2. Drinking sea water 30 times across 2 bouts (2 sick onsets) supports "eating sea makes sick"
+        # because sickness is a latched multi-tick state.
+        y_sick = [0.0] * len(wm.OUTCOMES)
+        y_sick[wm.OUTCOMES.index("sick")] = 1.0
+        for step in range(30):
+            d.note("sea", "eat", y_sick if step in (0, 15) else y_none, 100 + step)
+        self.assertEqual(dialogue.verify_claim(w, "eating sea makes sick")["verdict"], "supported")
+
+
 if __name__ == "__main__":
     unittest.main()
