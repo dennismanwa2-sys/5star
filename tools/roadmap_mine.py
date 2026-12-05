@@ -112,22 +112,11 @@ def _step_toward(w, body, tx, ty):
     if cur_d == 0:
         return
     dirs = ((0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1))
-    # Fast greedy check first when a direct step strictly reduces distance.
-    best_dir, best_d = None, cur_d
-    for d_idx, (dx, dy) in enumerate(dirs):
-        nx, ny = sx + dx, sy + dy
-        if w.inside(nx, ny) and w.walkable(w.idx(nx, ny)):
-            nd = max(abs(nx - tx), abs(ny - ty))
-            if nd < best_d:
-                best_d, best_dir = nd, d_idx
-    if best_dir is not None:
-        body.brain.plan.append(('move', best_dir))
-        return
-    # Bounded BFS detour around water/rock obstacles (max radius 12) so teachers don't get stranded.
+    # Run bounded radius-12 BFS FIRST to pick the true shortest detour step (avoiding U-pocket ping-pong).
     from collections import deque
     q = deque()
     seen = {(sx, sy)}
-    closest = (cur_d, None)
+    closest = (cur_d, 10**9, None)
     for d_idx, (dx, dy) in enumerate(dirs):
         nx, ny = sx + dx, sy + dy
         if w.inside(nx, ny) and w.walkable(w.idx(nx, ny)):
@@ -136,8 +125,8 @@ def _step_toward(w, body, tx, ty):
     while q:
         cx, cy, first_dir, depth = q.popleft()
         d = max(abs(cx - tx), abs(cy - ty))
-        if d < closest[0]:
-            closest = (d, first_dir)
+        if (d, depth) < (closest[0], closest[1]):
+            closest = (d, depth, first_dir)
             if d == 0:
                 break
         if depth >= 12:
@@ -148,8 +137,19 @@ def _step_toward(w, body, tx, ty):
                 if w.walkable(w.idx(nx, ny)):
                     seen.add((nx, ny))
                     q.append((nx, ny, first_dir, depth + 1))
-    if closest[1] is not None:
-        body.brain.plan.append(('move', closest[1]))
+    if closest[2] is not None:
+        body.brain.plan.append(('move', closest[2]))
+        return
+    # Fallback to 1-step greedy only if BFS could not reduce distance within radius 12.
+    best_dir, best_d = None, cur_d
+    for d_idx, (dx, dy) in enumerate(dirs):
+        nx, ny = sx + dx, sy + dy
+        if w.inside(nx, ny) and w.walkable(w.idx(nx, ny)):
+            nd = max(abs(nx - tx), abs(ny - ty))
+            if nd < best_d:
+                best_d, best_dir = nd, d_idx
+    if best_dir is not None:
+        body.brain.plan.append(('move', best_dir))
 
 
 def _guide_teacher_companion(w, body, adam):

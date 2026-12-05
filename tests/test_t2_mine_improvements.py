@@ -123,5 +123,37 @@ class T2TeacherCompanionAndHeatTrialTests(unittest.TestCase):
         self.assertEqual(gpt.brain.plan[0][0], 'move')
 
 
+    def test_teacher_companion_escapes_deep_u_shaped_lake_pocket(self):
+        from sim import bots
+        w = engine.new_world(11, size=24, brain='neural')
+        adam = next(b for b in w.bots if b.is_main)
+        adam.brain = make_brain(adam)
+        gpt = engine.add_ai_bot(w, name='GPT')
+        gpt.brain = make_brain(gpt)
+        # Deep U-shaped lake pocket opening west; GPT at (9,8), Adam outside right wall at (14,8).
+        for y in range(4, 20):
+            for x in range(4, 20):
+                w.ground[w.idx(x, y)] = world_mod.SOIL
+        for x in range(7, 12):
+            w.ground[w.idx(x, 6)] = world_mod.LAKE
+            w.ground[w.idx(x, 10)] = world_mod.LAKE
+        for y in range(6, 11):
+            w.ground[w.idx(11, y)] = world_mod.LAKE
+        gpt.x, gpt.y = 9, 8
+        adam.x, adam.y = 14, 8
+        gpt.hunger = gpt.thirst = gpt.warmth = gpt.energy = gpt.health = 0.95
+        visited = [(gpt.x, gpt.y)]
+        for _ in range(20):
+            gpt.brain.plan.clear()
+            _guide_teacher_companion(w, gpt, adam)
+            if gpt.brain.plan:
+                bots.apply_action(w, gpt, gpt.brain.plan.pop(0))
+            visited.append((gpt.x, gpt.y))
+            if max(abs(gpt.x - adam.x), abs(gpt.y - adam.y)) <= 4:
+                break
+        self.assertLessEqual(max(abs(gpt.x - adam.x), abs(gpt.y - adam.y)), 4,
+                             f'Failed to escape U-pocket; path={visited}')
+
+
 if __name__ == '__main__':
     unittest.main()

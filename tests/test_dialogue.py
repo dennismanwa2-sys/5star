@@ -455,21 +455,30 @@ class VerifyClaimTests(unittest.TestCase):
     def test_zero_gain_need_claim_contradicted_and_latched_sick_supported(self):
         w, adam = _world_with_brain()
         d = adam.brain.dictionary
-        # 1. Eating stone 20 times with zero thirst gain contradicts "eating stone quenches thirst".
+        # 1. Eating stone 20 times with zero thirst gain contradicts positive and supports negated claim.
         y_none = [0.0] * len(wm.OUTCOMES)
         for step in range(20):
             d.note("stone", "eat", y_none, step)
         self.assertEqual(dialogue.verify_claim(w, "eating stone quenches thirst")["verdict"], "contradicted")
+        self.assertEqual(dialogue.verify_claim(w, "eating stone does not quench thirst")["verdict"], "supported")
         # False sick claim with 0 hits remains contradicted.
         self.assertEqual(dialogue.verify_claim(w, "eating stone makes sick")["verdict"], "contradicted")
 
-        # 2. Drinking sea water 30 times across 2 bouts (2 sick onsets) supports "eating sea makes sick"
-        # because sickness is a latched multi-tick state.
+        # 2. Drinking sea water 30 times across 2 bouts (2 sick onsets, no thirst/hunger gain)
+        # supports "eating sea makes sick" because sickness is a latched multi-tick state.
         y_sick = [0.0] * len(wm.OUTCOMES)
         y_sick[wm.OUTCOMES.index("sick")] = 1.0
         for step in range(30):
             d.note("sea", "eat", y_sick if step in (0, 15) else y_none, 100 + step)
         self.assertEqual(dialogue.verify_claim(w, "eating sea makes sick")["verdict"], "supported")
+
+        # 3. Mostly healthy fruit (33/35 hunger better, 2/35 rotten sick) must NOT mark
+        # "eating fruit makes sick" as supported.
+        y_food = [0.0] * len(wm.OUTCOMES)
+        y_food[wm.OUTCOMES.index("hunger")] = 0.8
+        for step in range(35):
+            d.note("fruit", "eat", y_sick if step in (5, 25) else y_food, 200 + step)
+        self.assertEqual(dialogue.verify_claim(w, "eating fruit makes sick")["verdict"], "contradicted")
 
 
 if __name__ == "__main__":

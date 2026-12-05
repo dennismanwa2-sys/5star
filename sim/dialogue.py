@@ -312,17 +312,21 @@ def _outcome_score(outcome_name, positive, row_dict):
         # Slight positive bias when rare high-salience events happen repeatedly (e.g. spark 30%)
         if hits >= 2 and rate >= 0.25:
             raw = max(raw, 0.45)
-        elif outcome_name == "sick" and hits >= 2 and rate >= 0.04:
+        elif (outcome_name == "sick" and hits >= 2 and rate >= 0.04
+              and row_dict.get("hunger better", 0) <= hits * 2
+              and row_dict.get("thirst better", 0) <= hits * 2):
             # Sickness lasts 20-60 ticks once triggered, so repeated actions while already sick
-            # cannot re-trigger the 0->1 onset counter in worldmodel.outcome.
+            # cannot re-trigger the 0->1 onset counter in worldmodel.outcome. Guard against
+            # mostly-healthy foods (e.g. 33/35 nutritious fruit + 2/35 rotten).
             raw = max(raw, 0.35)
         return raw if positive else -raw
     better = row_dict.get(f"{outcome_name} better", 0) / n
     worse = row_dict.get(f"{outcome_name} worse", 0) / n
     net = better - worse
-    # Repeated attempts with zero positive gain contradict a positive claim for that need.
-    if positive and better == 0.0 and n >= 5:
-        return max(-1.0, min(2.0 * net, -min(0.7, 0.25 + 0.05 * n)))
+    # Repeated attempts with zero positive gain symmetrically contradict positive / support negated need claims.
+    if better == 0.0 and n >= 5:
+        zero_ev = max(-1.0, min(2.0 * net, -min(0.7, 0.25 + 0.05 * n)))
+        return zero_ev if positive else -zero_ev
     return max(-1.0, min(1.0, 2.0 * net)) if positive else max(-1.0, min(1.0, -2.0 * net))
 
 
