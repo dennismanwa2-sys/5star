@@ -285,6 +285,80 @@ def build_concept_head_dataset(wiki_bytes, model, heldout, rng, max_len=24, extr
     return ctx_ids, ctx_wts, tgt_ids, candidate_ids
 
 
+def clue_ranker_examples(model, definitions, heldout):
+    """Positive, clue and negative pools all exclude held-out inflection families."""
+    forbidden = holdout_forms(heldout)
+    vectors = model.concept_targets()
+    eligible = [(i, word) for i, word in enumerate(model.words) if i > 1 and word.isalpha()
+                and word not in forbidden and word not in crossword._STOPWORDS and model.knows(word, 50)]
+    examples = []
+    for word, clue in sorted(definitions.items()):
+        word = word.lower()
+        tokens = english.tokenize(clue)
+        if word in forbidden or set(tokens) & forbidden or not model.knows(word, 50):
+            continue
+        clue_ids = [model.index[t] for t in tokens if t in model.index and len(t) >= 3
+                    and t not in crossword._STOPWORDS and model.knows(t, 50) and model.index[t] > 1]
+        if not clue_ids:
+            continue
+        pool = [i for i, candidate in eligible if len(candidate) == len(word) and candidate not in set(tokens)]
+        if model.index[word] not in pool or len(pool) < 2:
+            continue
+        features = crossword.clue_ranker_features(model, clue_ids, pool, vectors)
+        examples.append((word, features, pool.index(model.index[word]), tuple(pool), tuple(clue_ids)))
+    return examples
+
+
+def fit_clue_ranker(model, definitions, heldout, steps=600, regularization=.01, learning_rate=.05):
+    """Fit seven shared coefficients only. Never update language weights/counts.
+
+    This is an optional research decoder, not a passing qualification claim.
+    Its defaults were studied on training-family development data only.
+    """
+    if not isinstance(steps, int) or steps <= 0 or not np.isfinite(regularization) or regularization < 0:
+        raise ValueError('Invalid clue-ranker optimization settings')
+    if not np.isfinite(learning_rate) or learning_rate <= 0:
+        raise ValueError('Invalid clue-ranker learning rate')
+    examples = clue_ranker_examples(model, definitions, heldout)
+    if len(examples) < 2:
+        raise ValueError('Insufficient clean clue-ranker examples')
+    weights = np.zeros(7, dtype=np.float64)
+    moment, variance = np.zeros(7), np.zeros(7)
+    loss = None
+    for step in range(1, steps + 1):
+        gradient = np.zeros(7)
+        loss = 0.
+        for _, features, target, _, _ in examples:
+            scores = features @ weights
+            scores -= scores.max()
+            probabilities = np.exp(scores)
+            probabilities /= probabilities.sum()
+            loss -= float(np.log(probabilities[target] + 1e-9)) / len(examples)
+            gradient += (probabilities @ features - features[target]) / len(examples)
+        gradient += regularization * weights
+        moment = .9 * moment + .1 * gradient
+        variance = .999 * variance + .001 * gradient * gradient
+        weights -= learning_rate * (moment / (1 - .9 ** step)) / (np.sqrt(variance / (1 - .999 ** step)) + 1e-8)
+        if not np.isfinite(weights).all() or not np.isfinite(loss):
+            raise ValueError('Nonfinite clue-ranker optimization; no coefficients installed')
+    model.clue_ranker_weights = weights
+    return {'decoder': 'shared-seven-signal-ranker-v1', 'examples': len(examples), 'steps': steps,
+            'regularization': regularization, 'learning_rate': learning_rate, 'training_loss': loss,
+            'official_test_clues_used': False}
+
+
+def finish_training(model, output, definitions, heldout, started, clue_ranker=False):
+    """Freeze the language-phase clock before optional decoder fitting or saving."""
+    language_end = time.monotonic()
+    language_seconds = language_end - started
+    ranker_report = fit_clue_ranker(model, definitions, heldout) if clue_ranker else None
+    decoder_seconds = time.monotonic() - language_end if clue_ranker else 0.
+    model, digest = save_final_snapshot(model, output)
+    timing = {'training_seconds': language_seconds, 'decoder_training_seconds': decoder_seconds,
+              'two_hour_training_complete': language_seconds >= 7200}
+    return model, digest, ranker_report, timing
+
+
 def heldout_text_windows(tokens, model, heldout, complete_start=True, complete_end=True):
     """Drop whole sentences containing a held-out answer; never join across drops.
 
@@ -538,11 +612,16 @@ def run(args):
                         raise ValueError('Nonfinite concept head loss; candidate not promoted')
                     counts['concept_head'] += b_size
                 windows_seen += 1
-        model, candidate_hash = save_final_snapshot(model, out)
-        final = {'stage': 'final', 'training_seconds': time.monotonic() - started,
+        model, candidate_hash, ranker_report, timing = finish_training(
+            model, out, train, set(test), started, bool(getattr(args, 'clue_ranker', False)))
+        final = {'stage': 'final', 'training_seconds': timing['training_seconds'],
+                 'decoder_training_seconds': timing['decoder_training_seconds'],
                  'batches': batches, 'source_examples': counts, **evaluate(model, valid, test, full=True, book_tokens=book_tokens)}
         final['candidate_sha256'] = candidate_hash
-        final['gates']['two_hour_training_complete'] = final['training_seconds'] >= 7200
+        final['decoder_training'] = ranker_report
+        final['training_config'] = {'hours': args.hours, 'lr': args.lr, 'every_minutes': args.every,
+                                    'clue_ranker': bool(getattr(args, 'clue_ranker', False))}
+        final['gates']['two_hour_training_complete'] = timing['two_hour_training_complete']
         final['starting_candidate_sha256'] = initial_digest
         final['provenance'] = provenance
         final['holdout_protocol'] = ('Inflection-family-disjoint definition/concept labels; general-text sentences '
@@ -572,4 +651,6 @@ if __name__ == '__main__':
     ap.add_argument('--hours', type=float, default=2)
     ap.add_argument('--every', type=float, default=10)
     ap.add_argument('--lr', type=float, default=1e-4)
+    ap.add_argument('--clue-ranker', action='store_true',
+                    help='Fit the experimental shared ranker on clean training definitions; gates unchanged')
     run(ap.parse_args())

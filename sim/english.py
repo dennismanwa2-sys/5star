@@ -56,6 +56,7 @@ class English:
         self.concept_U = None
         self._concept_adam = None
         self.concept_step = 0
+        self.clue_ranker_weights = None
 
     # ---------- vocabulary ----------
     @classmethod
@@ -367,6 +368,11 @@ class English:
         }
         if getattr(self, "concept_U", None) is not None:
             payload["concept_U"] = self.concept_U.astype(np.float32, copy=False)
+        if getattr(self, 'clue_ranker_weights', None) is not None:
+            weights = np.asarray(self.clue_ranker_weights, dtype=np.float64)
+            if weights.shape != (7,) or not np.isfinite(weights).all():
+                raise ValueError('Invalid shared clue-ranker coefficients')
+            payload['clue_ranker_weights'] = weights
         np.savez_compressed(tmp, **payload)
         os.replace(tmp, path)
 
@@ -385,6 +391,10 @@ class English:
             m.concept_U = d["concept_U"] if "concept_U" in d else None
             m._concept_adam = None
             m.concept_step = 0
+            m.clue_ranker_weights = d['clue_ranker_weights'] if 'clue_ranker_weights' in d else None
+            if m.clue_ranker_weights is not None and (
+                    m.clue_ranker_weights.shape != (7,) or not np.isfinite(m.clue_ranker_weights).all()):
+                raise ValueError('Invalid shared clue-ranker coefficients')
         return m
 
 

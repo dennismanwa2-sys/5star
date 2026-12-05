@@ -423,6 +423,42 @@ def _clue_query_tokens(clue, english_model):
     return toks[-eng_mod.CONTEXT:]
 
 
+def clue_ranker_features(model, clue_ids, pool_ids, targets_mat=None):
+    """Seven public, label-free signals for a shared learned clue ranker.
+
+    No clue/answer lookup is stored. Frozen English parameters provide semantic
+    and language features; fitting the seven shared coefficients is separate.
+    """
+    pool = np.asarray(pool_ids, dtype=np.int64)
+    if not len(pool):
+        return np.empty((0, 7), dtype=np.float64)
+    ids = np.asarray(clue_ids, dtype=np.int64)
+    vectors = model.concept_targets() if targets_mat is None else targets_mat
+    width = model.E.shape[1]
+    e, output = vectors[:, :width], vectors[:, width:]
+    e = e / (np.linalg.norm(e, axis=1, keepdims=True) + 1e-9)
+    output = output / (np.linalg.norm(output, axis=1, keepdims=True) + 1e-9)
+    seen = np.maximum(model.seen.astype(np.float64), 1.)
+    idf = np.maximum(np.log((seen.max() + 10.) / (seen[ids] + 10.)), .05)
+
+    def cosine(space, selected, weights=None):
+        if not len(selected):
+            return np.zeros(len(pool))
+        query = (space[selected].mean(axis=0) if weights is None else
+                 (space[selected] * weights[:, None]).sum(axis=0) / weights.sum())
+        query /= np.linalg.norm(query) + 1e-9
+        return space[pool] @ query
+
+    context = np.full((1, eng_mod.CONTEXT), model.index[eng_mod.BOS], dtype=np.int64)
+    if len(ids):
+        context[0, -min(len(ids), eng_mod.CONTEXT):] = ids[-eng_mod.CONTEXT:]
+    probabilities = model._forward(context)[2][0, pool]
+    maximum = ((e[pool] @ e[ids].T).max(axis=1) if len(ids) else np.zeros(len(pool)))
+    return np.stack((cosine(e, ids), cosine(e, ids, idf), cosine(e, ids[:3]), maximum,
+                     cosine(output, ids, idf), np.log(probabilities + 1e-9) / 10.,
+                     np.log1p(model.seen[pool]) / 10.), axis=1).astype(np.float64)
+
+
 def _rank_candidates(slot, pattern, english_model, world_words, E_norm=None, W2_norm=None, top_n=40, concept_V=None):
     """Score vocab words matching `pattern` using clue-concept + semantic + generative window scoring."""
     pat_re = re.compile("^" + pattern.replace("_", "[a-z]") + "$")
@@ -436,6 +472,20 @@ def _rank_candidates(slot, pattern, english_model, world_words, E_norm=None, W2_
         and (not trained or english_model.knows(t, 50))
     ]
     clue_ids = [english_model.index[t] for t in clue_toks if english_model.index[t] > 1]
+    calibration = getattr(english_model, 'clue_ranker_weights', None)
+    if calibration is not None:
+        calibration = np.asarray(calibration, dtype=np.float64)
+        if calibration.shape != (7,) or not np.isfinite(calibration).all():
+            raise ValueError('Invalid shared clue-ranker coefficients')
+        pool = [(i, w) for i, w in enumerate(english_model.words) if i > 1
+                and len(w) == slot['length'] and w.isalpha() and pat_re.match(w)
+                and w not in _STOPWORDS and w not in set(raw_clue)
+                and (not trained or english_model.knows(w, 50) or w in world_words)]
+        if not pool:
+            return []
+        features = clue_ranker_features(english_model, clue_ids, [i for i, _ in pool], concept_V)
+        scores = features @ calibration
+        return sorted(((float(score), w) for score, (_, w) in zip(scores, pool)), reverse=True)[:top_n]
     query_toks = _clue_query_tokens(slot["clue"], english_model)
     has_concept_head = getattr(english_model, "concept_U", None) is not None
 
