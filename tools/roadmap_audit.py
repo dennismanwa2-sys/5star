@@ -92,9 +92,7 @@ def audit_english(run):
     return report
 
 
-def replay_games(directory):
-    from sim.solitaire import SolitaireGame
-    from sim.chess_game import ChessGame
+def replay_games(directory, names=None):
     result = {}
     private = load(directory / 'private-replay-keys.json')
     assert private['saved_after_player_exit'] and private['player_exit_code'] == 0
@@ -112,7 +110,19 @@ def replay_games(directory):
             for item in value:
                 public(item)
 
-    for name in ('solitaire', 'chess'):
+    if names is None:
+        names = ['solitaire', 'chess']
+        if (directory / 'spider-traces.jsonl').exists():
+            names.append('spider')
+    for name in names:
+        if name == 'solitaire':
+            from sim.solitaire import SolitaireGame as Game
+        elif name == 'spider':
+            from sim.spider import SpiderGame as Game
+        elif name == 'chess':
+            from sim.chess_game import ChessGame as Game
+        else:
+            raise ValueError(f'Unknown game: {name}')
         game, games, moves, wins = None, 0, 0, 0
         for line in (directory / (name + '-traces.jsonl')).read_text(encoding='utf-8').splitlines():
             row = json.loads(line)
@@ -121,7 +131,7 @@ def replay_games(directory):
                 if game is not None:
                     raise ValueError('Missing game end trace')
                 private_seed = keys[(name, row['deal_id'])]
-                game = SolitaireGame(private_seed, row['tier']) if name == 'solitaire' else ChessGame(private_seed, row['tier'])
+                game = Game(private_seed, row['tier'])
                 assert game.observe() == row['view'], 'Start-view mismatch'
             elif row['event'] == 'move':
                 assert game.observe() == row['before'], 'Pre-move view mismatch'
@@ -131,7 +141,7 @@ def replay_games(directory):
                 assert game.observe() == row['after'], 'Post-move view mismatch'
                 moves += 1
             elif row['event'] == 'end':
-                won = game.won if name == 'solitaire' else game.won()
+                won = game.won if name in ('solitaire', 'spider') else game.won()
                 assert won == row['won'], 'Win claim mismatch'
                 assert game.observe() == row['final_view'], 'Final-view mismatch'
                 games += 1; wins += won; game = None
@@ -178,6 +188,9 @@ def main():
     assert all(r['flags'] == flags for r in mine['rows'])
     assert all(r['controlled_trials_enabled'] for r in mine['rows'])
     assert all(r['controlled_trial_stats']['pairs'] > 0 for r in mine['rows'] if r['mode'] == 'combined')
+    from tools.roadmap_mine import eligible_vision_row
+    expected_eligible = [r['save'] for r in mine['rows'] if eligible_vision_row(r)]
+    assert mine['eligible_vision_clones'] == expected_eligible, 'Vision eligibility gates do not reproduce'
     selected = load(mine_dir / 'selection.json')
     from sim.english import path_for
     selected_hash = sha(run / selected['english_selected'])

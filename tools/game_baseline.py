@@ -53,12 +53,22 @@ def player_worker(conn):
 
 def referee_worker(conn, game_name, seed, tier):
     # Only this process owns private game state and seeds.
-    if game_name == 'solitaire':
-        from sim.solitaire import SolitaireGame
-        game = SolitaireGame(seed, tier)
-    else:
-        from sim.chess_game import ChessGame
-        game = ChessGame(seed, tier)
+    def _make_game(name):
+        if name == 'solitaire':
+            from sim.solitaire import SolitaireGame
+            return SolitaireGame(seed, tier)
+        if name == 'spider':
+            from sim.spider import SpiderGame
+            return SpiderGame(seed, tier)
+        if name == 'chess':
+            from sim.chess_game import ChessGame
+            return ChessGame(seed, tier)
+        raise ValueError(f'Unknown game: {name}')
+
+    builders = {'solitaire': _make_game, 'spider': _make_game, 'chess': _make_game}
+    if game_name not in builders:
+        raise ValueError(f'Unknown game: {game_name}')
+    game = builders[game_name](game_name)
     try:
         while True:
             req = recv(conn)
@@ -74,7 +84,7 @@ def referee_worker(conn, game_name, seed, tier):
                 send(conn, {'view': game.observe(), 'legal': game.legal_actions(), 'reward': reward,
                             'done': done, 'opponent_action': action})
             elif cmd == 'result':
-                send(conn, {'won': game.won if game_name == 'solitaire' else game.won()})
+                send(conn, {'won': game.won if game_name in ('solitaire', 'spider') else game.won()})
             elif cmd == 'stop':
                 send(conn, {'stopped': True}); return
             else:
@@ -150,6 +160,7 @@ def main():
     ap.add_argument('--output', required=True)
     ap.add_argument('--solitaire', type=int, default=50)
     ap.add_argument('--chess', type=int, default=20)
+    ap.add_argument('--spider', type=int, default=0)
     ap.add_argument('--max-moves', type=int, default=500)
     args = ap.parse_args()
     out = Path(args.output); out.mkdir(parents=True, exist_ok=False)
@@ -160,6 +171,9 @@ def main():
     if args.chess > 0:
         from sim import chess_game
         games.append(('chess', args.chess, chess_game.TIERS))
+    if args.spider > 0:
+        from sim import spider
+        games.append(('spider', args.spider, spider.TIERS))
     from sim.game_learning import GameCurriculum
     ctx = mp.get_context('spawn')
     parent, child = ctx.Pipe()

@@ -47,8 +47,8 @@ def check(world):
     else:
         out["exam"] = (None, "no exam yet (first one on day 30)")
 
-    made = sorted({e["text"].split("the first ")[1].split(" in this world")[0]
-                   for e in world.history if e.get("kind") == "chemistry" and e.get("who") == bot.id})
+    from .chemistry import materials_made
+    made = materials_made(world, bot.id)
     out["reactions"] = (len(made) >= 3, f"{len(made)}: {', '.join(made) or 'none'}")
 
     if world.tick >= year:

@@ -17,6 +17,19 @@ SAMPLE_PROSE = (
 
 
 class CrosswordAndMeaningTests(unittest.TestCase):
+    def test_equal_score_domains_finish_without_breadth_first_starvation(self):
+        words = ['aaa' + chr(97 + i) for i in range(26)]
+        model = eng_mod.English.from_text(words)
+        slots = [{'id': i, 'row': i * 2, 'col': 0, 'dir': 'across', 'length': 4, 'clue': 'fixture'}
+                 for i in range(6)]
+        board = [list('____########') if i % 2 == 0 else list('############') for i in range(12)]
+        view = crossword.CrosswordView(12, board, slots, board)
+        with patch.object(crossword, '_rank_candidates', return_value=[(0., word) for word in words]):
+            result = crossword.solve_crossword(view, model)
+        self.assertTrue(result['completed'])
+        self.assertLess(result['search_nodes'], 100)
+        self.assertEqual(len({''.join(result['board'][i * 2][:4]) for i in range(6)}), 6)
+
     def test_corpus_case_evidence_excludes_named_places(self):
         raw = (b'fire water ' * 20 + b'Fire Water ' * 3 +
                b'Mexico Colombia Jordan Oman Iraq Queens Cleveland Williams ' * 20 +

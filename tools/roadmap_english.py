@@ -465,6 +465,8 @@ def run(args):
             wiki_bytes, model, set(test), rng, extra_signals=signals
         )
         del wiki_bytes
+        forbidden = holdout_forms(test)
+        excluded_outputs = np.asarray([i for i, word in enumerate(model.words) if word in forbidden], dtype=np.int64)
         if not len(cy):
             append(directory / 'english-reports.jsonl', {'finding': 'No correct training crossword slots; concept arm has no eligible labels'})
         sizes = [wiki_size, stories_size]
@@ -505,7 +507,7 @@ def run(args):
                         bx.append(x[ids]); by.append(y[ids]); counts[name] += count
                     x, y = np.concatenate(bx), np.concatenate(by)
                     perm = rng.permutation(len(y))
-                    loss = model.train_batch(x[perm], y[perm], lr=args.lr)
+                    loss = model.train_batch(x[perm], y[perm], lr=args.lr, excluded_output_ids=excluded_outputs)
                     if not np.isfinite(loss):
                         raise ValueError('Nonfinite training loss; candidate not promoted')
                     batches += 1

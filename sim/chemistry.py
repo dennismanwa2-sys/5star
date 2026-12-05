@@ -101,15 +101,34 @@ def name_for(item, w):
 NOTABLE = ("charcoal", "ash", "dried clay", "pottery", "metal-bearing lump", "metal")
 
 
+def materials_made(world, bot_id):
+    """Actual held-item transformations, including legacy world-first evidence."""
+    made = set()
+    for event in world.history:
+        if event.get('who') != bot_id:
+            continue
+        if event.get('kind') == 'chemistry_personal' and event.get('material'):
+            made.add(event['material'])
+        elif event.get('kind') == 'chemistry' and 'the first ' in event.get('text', ''):
+            made.add(event['text'].split('the first ', 1)[1].split(' in this world', 1)[0])
+    return sorted(made)
+
+
 def _note_first(world, item, before):
     """The first time a material ever exists in this world goes in the history log."""
     kind = item["kind"]
     seen = getattr(world, "chem_firsts", None)
-    if seen is None or kind == before or kind in seen:
+    if seen is None or kind == before:
         return
     if kind in NOTABLE or kind.startswith("cooked"):
-        seen.append(kind)
         holder = next((b for b in world.bots for h in b.hands if h is item), None)
+        if holder is not None and kind not in materials_made(world, holder.id):
+            world.log(f"Chemistry: {holder.name} made {kind} in their own hands (from {item['was']}).",
+                      who=holder.id, kind='chemistry_personal')
+            world.history[-1]['material'] = kind
+        if kind in seen:
+            return
+        seen.append(kind)
         how = f", in {holder.name}'s hand" if holder else ""
         world.log(f"Chemistry: the first {kind} in this world formed (from {item['was']}{how}).",
                   who=holder.id if holder else None, kind="chemistry")

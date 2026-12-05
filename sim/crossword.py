@@ -528,123 +528,140 @@ def _rank_candidates(slot, pattern, english_model, world_words, E_norm=None, W2_
 
 
 def solve_crossword(view, english_model, world=None):
-    """Solve a fair-play CrosswordView via clue scoring + best-total-score intersection search."""
+    """Fair-play best-first search with fixed clue scores and crossing propagation.
+
+    Scores are computed once per slot, so the objective cannot change with the
+    order of crossing assignments. An admissible score bound prioritizes all
+    branches; one depth-first root choice cannot consume the entire budget.
+    """
+    import heapq
+    import itertools
+
     world_words = set()
     if world is not None:
         adam = next((b for b in world.bots if b.is_main), None)
-        brain = getattr(adam, "brain", None) if adam else None
+        brain = getattr(adam, 'brain', None) if adam else None
         if brain is not None:
             world_words = set(brain.words.words) | set(brain.dictionary.entries)
+    concept_v = english_model.concept_targets() if hasattr(english_model, 'concept_targets') else None
+    e_norm = None
+    if concept_v is None:
+        e = english_model.E
+        e_norm = e / (np.linalg.norm(e, axis=1, keepdims=True) + 1e-9)
+    slots = view.slots
+    cells = []
+    domains = []
+    for slot in slots:
+        dr, dc = (0, 1) if slot['dir'] == 'across' else (1, 0)
+        cells.append([(slot['row'] + k * dr, slot['col'] + k * dc) for k in range(slot['length'])])
+        pattern = view.pattern_for(slot)
+        ranked = _rank_candidates(slot, pattern, english_model, world_words,
+                                  E_norm=e_norm, concept_V=concept_v, top_n=120)
+        unique = {}
+        for score, word in ranked:
+            if len(word) == len(pattern) and all(a == '_' or a == b for a, b in zip(pattern, word)):
+                unique[word] = max(float(score), unique.get(word, float('-inf')))
+        domains.append(tuple(sorted(((s, w) for w, s in unique.items()), reverse=True)))
+    crossings = [[] for _ in slots]
+    for i in range(len(slots)):
+        for j in range(i):
+            lookup = {cell: k for k, cell in enumerate(cells[j])}
+            for k, cell in enumerate(cells[i]):
+                if cell in lookup:
+                    q = lookup[cell]
+                    crossings[i].append((j, k, q))
+                    crossings[j].append((i, q, k))
 
-    concept_V = english_model.concept_targets() if hasattr(english_model, "concept_targets") else None
-    E_norm = None
-    if concept_V is None:
-        E = english_model.E
-        E_norm = E / (np.linalg.norm(E, axis=1, keepdims=True) + 1e-9)
-    board = [list(row) for row in view.board]
-    cand_cache = {}
-    best_board = None
-    best_score = float("-inf")
+    def propagate(current):
+        current = list(current)
+        changed = True
+        while changed:
+            changed = False
+            if any(not d for d in current):
+                return None
+            for i in range(len(slots)):
+                for j, a, b in crossings[i]:
+                    support = {word[b] for _, word in current[j]}
+                    kept = tuple((s, w) for s, w in current[i] if w[a] in support)
+                    if len(kept) != len(current[i]):
+                        current[i] = kept
+                        changed = True
+                        if not kept:
+                            return None
+        return tuple(current)
+
+    def board_for(assigned):
+        board = [list(row) for row in view.board]
+        for i, (_, word) in assigned.items():
+            for (r, c), ch in zip(cells[i], word):
+                board[r][c] = ch
+        return board
+
+    def bound(current, assigned):
+        return sum(assigned[i][0] if i in assigned else current[i][0][0] for i in range(len(slots)))
+
+    sequence = itertools.count()
+    queue = []
+    initial = propagate(tuple(domains))
+    if initial is not None:
+        heapq.heappush(queue, (-bound(initial, {}), 0, next(sequence), initial, {}, set(), []))
+    best = None
+    best_score = float('-inf')
+    partial = {}
+    partial_score = float('-inf')
+    nodes = backtracks = 0
     best_rescues = []
-    best_partial_board = None
-    best_partial_count = -1
-    best_partial_score = float("-inf")
-    best_partial_rescues = []
-    backtracks = 0
-    nodes = 0
-
-    def backtrack(total_score, assigned, used, path_rescues):
-        nonlocal backtracks, nodes, best_board, best_score, best_rescues
-        nonlocal best_partial_board, best_partial_count, best_partial_score, best_partial_rescues
-        if nodes >= 500:
-            return False
+    while queue and nodes < 4000:
+        negative_bound, _, _, current, assigned, used, rescues = heapq.heappop(queue)
+        if -negative_bound <= best_score:
+            break
         nodes += 1
-        if len(assigned) > best_partial_count or (
-            len(assigned) == best_partial_count and total_score > best_partial_score
-        ):
-            best_partial_count = len(assigned)
-            best_partial_score = total_score
-            best_partial_board = [list(r) for r in board]
-            best_partial_rescues = list(path_rescues)
-        unfilled = []
-        cur_view = CrosswordView(view.size, view.mask, view.slots, board)
-        for slot_index, s in enumerate(view.slots):
-            if slot_index in assigned:
+        score = sum(s for s, _ in assigned.values())
+        if (len(assigned), score) > (len(partial), partial_score):
+            partial, partial_score = assigned, score
+        if len(assigned) == len(slots):
+            best, best_score, best_rescues = assigned, score, rescues
+            continue
+        remaining = [i for i in range(len(slots)) if i not in assigned]
+        i = min(remaining, key=lambda n: (len(current[n]),
+                    -(current[n][0][0] - current[n][1][0] if len(current[n]) > 1 else 1.0)))
+        for s, word in current[i]:
+            if word in used:
                 continue
-            pat = cur_view.pattern_for(s)
-            ck = (s["id"], pat)
-            cands = cand_cache.get(ck)
-            if cands is None:
-                cands = cand_cache[ck] = _rank_candidates(
-                    s, pat, english_model, world_words, E_norm=E_norm, concept_V=concept_V
-                )
-            filtered = [
-                (score, word) for score, word in cands
-                if word not in used and len(word) == len(pat)
-                and all(a == "_" or a == b for a, b in zip(pat, word))
-            ]
-            gap = (filtered[0][0] - filtered[1][0]) if len(filtered) > 1 else (1.0 if filtered else -1.0)
-            unfilled.append((len(filtered), -gap, s, pat, filtered, slot_index))
-        if not unfilled:
-            if total_score > best_score:
-                best_score = total_score
-                best_board = [list(r) for r in board]
-                best_rescues = list(path_rescues)
-            return True
-        _, _, slot, pat, cands, slot_index = min(unfilled, key=lambda x: (x[0], x[1]))
-        if not cands:
-            return False
-        dr, dc = (0, 1) if slot["dir"] == "across" else (1, 0)
-        next_rescues = path_rescues
-        if pat.count("_") < slot["length"] and len(cands) <= 2:
-            next_rescues = path_rescues + [{"slot": slot["id"], "pattern": pat, "top": cands[0][1]}]
-        found_any = False
-        branch_limit = 10 if len(assigned) < 2 else 6
-        for cscore, word in cands[:branch_limit]:
-            saved = [board[slot["row"] + k * dr][slot["col"] + k * dc] for k in range(slot["length"])]
-            for k, ch in enumerate(word):
-                board[slot["row"] + k * dr][slot["col"] + k * dc] = ch
-            if backtrack(total_score + cscore, assigned | {slot_index}, used | {word}, next_rescues):
-                found_any = True
-            else:
+            chosen = {**assigned, i: (s, word)}
+            next_used = used | {word}
+            child = [((s, word),) if j == i else d if j in assigned else
+                     tuple((cs, cw) for cs, cw in d if cw not in next_used)
+                     for j, d in enumerate(current)]
+            child = propagate(child)
+            if child is None:
                 backtracks += 1
-            for k, ch in enumerate(saved):
-                board[slot["row"] + k * dr][slot["col"] + k * dc] = ch
-        return found_any
-
-    solved_all = backtrack(0.0, set(), set(), [])
-    out_board = best_board or best_partial_board or board
-    out_rescues = best_rescues if solved_all else best_partial_rescues
-    if not solved_all and best_partial_count <= 0:
-        # Fallback greedy partial fill when one unsolvable slot caused MRV to abort at depth 0.
-        greedy_board = [list(row) for row in view.board]
-        greedy_used = set()
-        for s in view.slots:
-            pat = CrosswordView(view.size, view.mask, view.slots, greedy_board).pattern_for(s)
-            cands = cand_cache.get((s["id"], pat))
-            if cands is None:
-                cands = _rank_candidates(
-                    s, pat, english_model, world_words, E_norm=E_norm, concept_V=concept_V
-                )
-            filtered = [
-                (score, word) for score, word in cands
-                if word not in greedy_used and len(word) == len(pat)
-                and all(a == "_" or a == b for a, b in zip(pat, word))
-            ]
-            if filtered:
-                word = filtered[0][1]
-                greedy_used.add(word)
-                dr, dc = (0, 1) if s["dir"] == "across" else (1, 0)
-                for k, ch in enumerate(word):
-                    greedy_board[s["row"] + k * dr][s["col"] + k * dc] = ch
-        if greedy_used:
-            out_board = greedy_board
-    return {
-        "board": out_board,
-        "completed": solved_all,
-        "backtracks": backtracks,
-        "constraint_rescues": out_rescues,
-    }
+                continue
+            child_rescues = rescues
+            pattern = CrosswordView(view.size, view.mask, slots, board_for(assigned)).pattern_for(slots[i])
+            if pattern.count('_') < len(pattern) and len(current[i]) <= 2:
+                child_rescues = rescues + [{'slot': slots[i]['id'], 'pattern': pattern,
+                                           'top': current[i][0][1], 'chosen': word}]
+            heapq.heappush(queue, (-bound(child, chosen), -len(chosen), next(sequence), child, chosen, next_used, child_rescues))
+    if best is not None:
+        board = board_for(best)
+    else:
+        # Preserve honest partial guesses when no complete domain assignment exists.
+        board = board_for(partial)
+        used = {word for _, word in partial.values()}
+        for i, slot in enumerate(slots):
+            if i in partial:
+                continue
+            pattern = CrosswordView(view.size, view.mask, slots, board).pattern_for(slot)
+            for _, word in domains[i]:
+                if word not in used and all(a == '_' or a == b for a, b in zip(pattern, word)):
+                    for (r, c), ch in zip(cells[i], word):
+                        board[r][c] = ch
+                    used.add(word)
+                    break
+    return {'board': board, 'completed': best is not None, 'backtracks': backtracks,
+            'constraint_rescues': best_rescues, 'search_nodes': nodes,
+            'search_budget_exhausted': bool(queue) and nodes >= 4000}
 
 
 def clue_to_concept_signals(grade):

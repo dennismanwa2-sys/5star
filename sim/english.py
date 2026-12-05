@@ -129,19 +129,33 @@ class English:
         return np.array([self.index.get(t, unk) for t in tokens], np.int64)
 
     # ---------- the network ----------
-    def _forward(self, ctx):
+    def _forward(self, ctx, excluded_output_ids=None):
         x = self.E[ctx].reshape(len(ctx), -1)
         h = np.tanh(x @ self.W1 + self.b1)
         logits = h @ self.W2 + self.b2
+        if excluded_output_ids is not None:
+            logits[:, excluded_output_ids] = -np.inf
         logits -= logits.max(axis=1, keepdims=True)
         p = np.exp(logits, out=logits)
         p /= p.sum(axis=1, keepdims=True)
         return x, h, p
 
-    def train_batch(self, ctx, target, lr=1e-3):
-        """One step of guess-the-next-word on a batch. Returns the average loss."""
+    def train_batch(self, ctx, target, lr=1e-3, excluded_output_ids=None):
+        """Train on allowed outputs only; held-out output rows and Adam state stay frozen."""
+        frozen = None
+        if excluded_output_ids is not None:
+            frozen = np.asarray(excluded_output_ids)
+            if frozen.ndim != 1 or (frozen.size and not np.issubdtype(frozen.dtype, np.integer)):
+                raise ValueError('Excluded output IDs must be a one-dimensional integer array')
+            frozen = np.unique(frozen)
+            if len(frozen) and (frozen[0] < 0 or frozen[-1] >= len(self.words)):
+                raise ValueError('Excluded output ID outside vocabulary')
+            if len(frozen) >= len(self.words) or np.isin(target, frozen).any():
+                raise ValueError('Training targets must belong to the allowed output vocabulary')
+            if not len(frozen):
+                frozen = None
         n = len(ctx)
-        x, h, p = self._forward(ctx)
+        x, h, p = self._forward(ctx) if frozen is None else self._forward(ctx, frozen)
         row = np.arange(n)
         loss = float(-np.log(p[row, target] + np.float32(1e-9)).mean())
         d = p
@@ -156,7 +170,21 @@ class English:
         u, inv = np.unique(ctx.ravel(), return_inverse=True)
         gE_u = np.zeros((len(u), DIM), np.float32)
         np.add.at(gE_u, inv, dx.reshape(-1, DIM))
+        saved = None
+        if frozen is not None:
+            saved = (self.W2[:, frozen].copy(), self.b2[frozen].copy())
+            if self._adam is not None:
+                saved += tuple(a[:, frozen].copy() for a in self._adam[3])
+                saved += tuple(a[frozen].copy() for a in self._adam[4])
         self._adam_step_sparse(u, gE_u, [(self.W1, gW1), (self.b1, gb1), (self.W2, gW2), (self.b2, gb2)], lr)
+        if saved is not None:
+            self.W2[:, frozen], self.b2[frozen] = saved[:2]
+            if len(saved) > 2:
+                for a, value in zip((*self._adam[3], *self._adam[4]), saved[2:]):
+                    if a.ndim == 2:
+                        a[:, frozen] = value
+                    else:
+                        a[frozen] = value
         np.add.at(self.seen, target, 1)
         self.tokens += n
         self.loss = loss if self.loss is None else 0.99 * self.loss + 0.01 * loss
