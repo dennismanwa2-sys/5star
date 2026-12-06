@@ -38,6 +38,7 @@ from . import slowmodel
 from . import dictionary
 from . import grounding
 from . import properties
+from . import survival_planner
 from . import worldmodel as wm
 from .brain_base import Brain
 
@@ -74,6 +75,9 @@ STONE_SPOTS = 6                 # places where such things lay
 # Off: on 4 islands 66 vs 57 bad dreams, fire with a skill 25 vs 40; on 2 of them it never
 # changed anything (he was hardly ever cold next to a fire with fuel at hand).
 FEED_PULL = False
+# Experience-only Brain v2 multi-step survival, fire, and chemistry planner (Forza, Dec 5).
+# Default False so production LearningBrain/NeuralBrain behavior stays bit-identical to 4f7135f.
+SURVIVAL_PLANNER = False
 # Slow-change memory (Nov 23, slowmodel.py): spots he stood on are remembered; coming back
 # a day or more later he guesses how they've changed, then sees. A wrong guess is
 # interesting (curiosity), like the fast world model.
@@ -304,6 +308,7 @@ class LearningBrain(Brain):
         self.steps = 0
         self.pending = None      # [features, head rewards, terminal] waiting for the next guess
         self.last = None         # [features, obs, action, target type, target, tool]
+        self.planner = None      # lazily initialized only when SURVIVAL_PLANNER is True
 
     def hear(self, speaker, text):
         """Record a spoken conversational utterance heard from a nearby bot."""
@@ -334,6 +339,8 @@ class LearningBrain(Brain):
              "trace": [{str(k): v for k, v in t.items()} for t in self.trace]}
         if getattr(self, "heard_chat", None):
             d["heard_chat"] = list(self.heard_chat)
+        if getattr(self, "planner", None) is not None:
+            d["planner"] = self.planner.to_dict()
         return d
 
     @classmethod
@@ -376,6 +383,8 @@ class LearningBrain(Brain):
             b.hypotheses = [dict(h) for h in d.get("hypotheses", [])]
             if d.get("heard_chat"):
                 b.heard_chat = [dict(m) for m in d["heard_chat"]]
+            if d.get("planner"):
+                b.planner = survival_planner.SurvivalPlanner.from_dict(d["planner"])
             for wk in b.w:                         # saves from before new blocks existed
                 wk.extend([0.0] * (N_WEIGHTS - len(wk)))
             b.visits = d.get("visits", {})
@@ -746,6 +755,8 @@ class LearningBrain(Brain):
         return best
 
     def _remember_fire_look(self, f):
+        if SURVIVAL_PLANNER and (not f or f[0] <= 0.5):
+            return
         if not f or any(abs(f[6] - g[6]) < 0.02 and abs(f[0] - g[0]) < 0.1 for g in self.fire_looks):
             return
         self.fire_looks.append(list(f[:7]))
@@ -875,13 +886,25 @@ class LearningBrain(Brain):
         totals = [sum(map(operator.mul, urges, col)) for col in zip(*q)]
         self._instinct(obs, cands, totals)
         explore = 0.02 + 0.08 * obs["curiosity"]
-        a = self._next_step(cands) if self.plan else None
+        planner = None
+        if SURVIVAL_PLANNER:
+            if getattr(self, "planner", None) is None:
+                self.planner = survival_planner.SurvivalPlanner()
+            planner = self.planner
+        plan_a = planner.choose_action(self, obs, cands, totals, n_plain, rng) if planner is not None else None
+        a = None
+        if self.plan and not (plan_a is not None and cands[plan_a][0][0] != "skill"):
+            a = self._next_step(cands)
+        if a is None:
+            a = plan_a
         if a is None:
             if rng.random() < explore:
                 a = rng.randrange(len(cands))
             else:
                 best = max(totals)
                 a = rng.choice([i for i, v in enumerate(totals) if v >= best - 1e-9])
+        elif a == plan_a and cands[a][0][0] != "skill" and self.plan:
+            self.plan, self.plan_key = [], None
         if self.pending is not None:
             # Each head checks its last guess against the action he actually takes now
             # (not the best imaginable one, which makes guesses inflate).
@@ -916,6 +939,8 @@ class LearningBrain(Brain):
         feats, before, action, ttype, target, tool = self.last
         if terminal:
             # The bad dream: only the health head feels it; nothing else is comparable.
+            if getattr(self, "planner", None) is not None:
+                self.planner.on_dream()
             rewards = [0.0] * len(HEADS)
             rewards[4] = reward
             self._learn_heads(feats, rewards, True)
@@ -935,6 +960,8 @@ class LearningBrain(Brain):
         progress = self._check_skill()
         self._track_skill()
         self._bigger_skill()
+        if SURVIVAL_PLANNER and getattr(self, "planner", None) is not None:
+            self.planner.observe_feedback(self, before, action, target, tool, obs, self.last_y)
         region = self._region(*obs["pos"])
         v = self.visits.get(region, 0) + 1
         self.visits[region] = v
@@ -957,7 +984,12 @@ class LearningBrain(Brain):
     def _check_guess(self, act, target, tool, before, after):
         x = model_inputs(act, target, tool, obs=before)
         y = wm.outcome(before, after)
+        fk = wm.OUTCOMES.index("flash")
+        pre_p = self.model.predict(act, x)[fk] if (SURVIVAL_PLANNER and act == "hit") else None
         surprise = self.model.learn(act, x, y)
+        if pre_p is not None and y[fk] < 0.5 and pre_p > 0.5:
+            for _ in range(2):
+                self.model.learn(act, x, y, replay=True)
         self.last_y = y
         tname = wm.describe(target[0], target[1]) if target else None
         toolname = wm.describe("item", tool) if tool else None
@@ -1007,7 +1039,9 @@ class LearningBrain(Brain):
         if a[-1] is None or b[-1] is None:
             return a[-1] is b[-1]
         d = abs(a[-1] - b[-1]) % 1.0
-        return min(d, 1 - d) < 0.06
+        is_hard = (len(a) == 4 and a[1] is True and b[1] is True) or (len(a) == 3 and a[0] is True and b[0] is True)
+        tol = 0.15 if (SURVIVAL_PLANNER and is_hard) else 0.06
+        return min(d, 1 - d) < tol
 
     def _remember_skill(self, act, target, tool, tname, toolname, y):
         step = act + (f" {tname}" if tname else "") + (f" with {toolname}" if toolname else "")
@@ -1083,7 +1117,7 @@ class LearningBrain(Brain):
             return
         self.tracking[1] -= 1
         for k in range(NEEDS):
-            self.tracking[2][k] += y[wm.BINARY + k]
+            self.tracking[2][k] += y[wm.BINARY + k] - (self.need_trend[k] if SURVIVAL_PLANNER else 0.0)
         if self.tracking[1] <= 0:
             self._finish_tracking()
 

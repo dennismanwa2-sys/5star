@@ -19,7 +19,7 @@ for _key in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS'):
     os.environ[_key] = '1'
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from sim import aibot, bioexams, books, bots, chemistry, dialogue, engine, english, plant_teaching, ready, slowmodel, world, worldmodel
+from sim import aibot, bioexams, books, bots, chemistry, dialogue, engine, english, learning as learning_mod, plant_teaching, ready, slowmodel, world, worldmodel
 from sim.learning import act_name, action_parts, model_inputs
 from tools.forza_sandbox import ForzaTeacher, GPTTeacher, clone_adam_into_sandbox
 
@@ -238,11 +238,25 @@ def _guide_teacher_companion(w, body, adam):
 def run_one(job):
     src, out_dir, seed, mode, maximum_days, *options = job
     controlled_trials = bool(options[0]) if options else False
+    use_survival_planner = bool(options[1]) if len(options) > 1 else False
     out = Path(out_dir)
     name = f'mine-{mode}-{seed}'
     trace = out / (name + '-teacher.jsonl')
     source_hashes = {p: digest(p) for p in (src, english.path_for(src))}
     flags_off()
+    prev_survival_planner = learning_mod.SURVIVAL_PLANNER
+    learning_mod.SURVIVAL_PLANNER = use_survival_planner
+    try:
+        return _run_one_sim(src, out_dir, seed, mode, maximum_days, controlled_trials, use_survival_planner)
+    finally:
+        learning_mod.SURVIVAL_PLANNER = prev_survival_planner
+
+
+def _run_one_sim(src, out_dir, seed, mode, maximum_days, controlled_trials, use_survival_planner):
+    out = Path(out_dir)
+    name = f'mine-{mode}-{seed}'
+    trace = out / (name + '-teacher.jsonl')
+    source_hashes = {p: digest(p) for p in (src, english.path_for(src))}
     aibot.set_budget(0)
     w = clone_adam_into_sandbox(src, mine_island=True, seed=seed)
     adam = next(b for b in w.bots if b.is_main)
@@ -339,6 +353,7 @@ def run_one(job):
                         'teacher_turns': [t.lessons_given for t in teachers],
                         'origin_revealed': any(t.origin_revealed for t in teachers)})
             row['flags'] = flags_off()
+            row['survival_planner'] = use_survival_planner
             row['teacher_privilege_policy'] = 'terrain/water/poison truth steers teacher bodies only in both arms; never passed to Adam'
             row['controlled_trials_enabled'] = controlled_trials
             row['controlled_trial_stats'] = dict(trial_stats)
@@ -358,6 +373,8 @@ def main():
     ap.add_argument('--days', type=int, default=240)
     ap.add_argument('--controlled-trials', action='store_true',
                     help='add one safety/hearing-gated matched wet/dry demonstration per day on combined clones')
+    ap.add_argument('--survival-planner', action='store_true',
+                    help='enable default-False SURVIVAL_PLANNER Brain v2 controller inside worker clones')
     args = ap.parse_args()
     out = Path(args.output).resolve(); out.mkdir(parents=True, exist_ok=True)
     # First copy inputs to the run directory. Workers never write either original.
@@ -367,7 +384,7 @@ def main():
         raise FileExistsError('Refusing to overwrite an existing mine input snapshot')
     shutil.copy2(source, clone)
     shutil.copy2(english.path_for(str(source)), english.path_for(str(clone)))
-    jobs = [(str(clone), str(out), s, mode, args.days, args.controlled_trials)
+    jobs = [(str(clone), str(out), s, mode, args.days, args.controlled_trials, args.survival_planner)
             for s in args.seeds for mode in ('baseline', 'combined')]
     source_files = list((Path(__file__).resolve().parents[1] / 'sim').glob('*.py')) + [
         Path(__file__).resolve(), Path(__file__).with_name('forza_sandbox.py').resolve(),
