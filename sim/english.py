@@ -57,6 +57,7 @@ class English:
         self._concept_adam = None
         self.concept_step = 0
         self.clue_ranker_weights = None
+        self.clue_bridge_centers = None
 
     # ---------- vocabulary ----------
     @classmethod
@@ -356,6 +357,25 @@ class English:
             return (v_pool @ q_u) * np.float32(12.0) + (v_pool @ q_v) * np.float32(2.5)
         return (v_pool @ q_v) * np.float32(4.0)
 
+    def clue_hidden_vectors(self, ids):
+        """Frozen single-word hidden representations, averaged across all positions."""
+        result = []
+        for start in range(0, len(ids), 128):
+            batch = np.asarray(ids[start:start + 128], dtype=np.int64)
+            ctx = np.full((len(batch), CONTEXT, CONTEXT), self.index[BOS], dtype=np.int64)
+            for position in range(CONTEXT):
+                ctx[:, position, position] = batch
+            hidden = np.tanh(self.E[ctx].reshape(len(batch) * CONTEXT, -1) @ self.W1 + self.b1)
+            result.append(hidden.reshape(len(batch), CONTEXT, -1).mean(axis=1))
+        return np.concatenate(result) if result else np.empty((0, self.W2.shape[0]))
+
+    def validate_clue_bridge(self):
+        centers = getattr(self, 'clue_bridge_centers', None)
+        if centers is not None and (np.asarray(centers).shape != (2, self.W2.shape[0])
+                                    or not np.isfinite(centers).all()
+                                    or self.clue_ranker_weights is None):
+            raise ValueError('Invalid bidirectional clue-bridge state')
+
     # ---------- saving ----------
     def save(self, path):
         tmp = path + ".tmp.npz"
@@ -373,6 +393,9 @@ class English:
             if weights.shape != (7,) or not np.isfinite(weights).all():
                 raise ValueError('Invalid shared clue-ranker coefficients')
             payload['clue_ranker_weights'] = weights
+        self.validate_clue_bridge()
+        if getattr(self, 'clue_bridge_centers', None) is not None:
+            payload['clue_bridge_centers'] = self.clue_bridge_centers
         np.savez_compressed(tmp, **payload)
         os.replace(tmp, path)
 
@@ -395,6 +418,8 @@ class English:
             if m.clue_ranker_weights is not None and (
                     m.clue_ranker_weights.shape != (7,) or not np.isfinite(m.clue_ranker_weights).all()):
                 raise ValueError('Invalid shared clue-ranker coefficients')
+            m.clue_bridge_centers = d['clue_bridge_centers'] if 'clue_bridge_centers' in d else None
+            m.validate_clue_bridge()
         return m
 
 

@@ -6,11 +6,80 @@ from pathlib import Path
 from unittest.mock import patch
 import numpy as np
 from sim import crossword, english
-from tools.roadmap_english import clue_ranker_examples, fit_clue_ranker, finish_training, holdout_forms
-from tools.crossword_decoder_study import development_split, development_tier1_bank, language_digest
+from tools.roadmap_english import clue_ranker_examples, fit_clue_ranker, fit_clue_bridge, finish_training, holdout_forms
+from tools.crossword_decoder_study import development_split, development_tier1_bank, evaluate_retrieval, language_digest
 
 
 class SharedClueRankerTests(unittest.TestCase):
+    def test_bridge_uses_only_allowed_references_and_preserves_language(self):
+        model = self.model()
+        fit_clue_ranker(model, self.definitions(), {'flame'}, steps=3)
+        before = language_digest(model)
+        with patch.object(model, 'clue_hidden_vectors', wraps=model.clue_hidden_vectors) as hidden:
+            fit_clue_bridge(model, {'flame'})
+        reference = {model.words[i] for i in hidden.call_args.args[0]}
+        self.assertFalse(reference & holdout_forms({'flame'}))
+        self.assertEqual(before, language_digest(model))
+
+    def test_bridge_roundtrip_pattern_scores_and_no_corpus_access(self):
+        model = self.model()
+        fit_clue_ranker(model, self.definitions(), set(), steps=3)
+        fit_clue_bridge(model, {'flame'})
+        slot = {'length': 5, 'clue': '____ is hard solid mineral.'}
+        with tempfile.TemporaryDirectory() as temp:
+            path = str(Path(temp) / 'copy.npz')
+            model.save(path)
+            restored = english.English.load(path)
+        np.testing.assert_array_equal(restored.clue_bridge_centers, model.clue_bridge_centers)
+        with patch('builtins.open', side_effect=AssertionError('No corpus access')):
+            full = crossword._rank_candidates(slot, '_____', model, set(), top_n=120)
+            filtered = crossword._rank_candidates(slot, 's____', model, set(), top_n=120)
+            replay = crossword._rank_candidates(slot, '_____', restored, set(), top_n=120)
+        self.assertEqual(full, replay)
+        self.assertEqual(filtered, [(score, word) for score, word in full if word.startswith('s')])
+
+    def test_bridge_rejects_malformed_state_on_save_and_load(self):
+        model = self.model()
+        fit_clue_ranker(model, self.definitions(), set(), steps=3)
+        for centers in (np.zeros((2, 1)), np.full((2, model.W2.shape[0]), np.nan)):
+            model.clue_bridge_centers = centers
+            with tempfile.TemporaryDirectory() as temp:
+                with self.assertRaises(ValueError):
+                    model.save(str(Path(temp) / 'bad.npz'))
+        model.clue_bridge_centers = None
+        with tempfile.TemporaryDirectory() as temp:
+            path = str(Path(temp) / 'bad.npz')
+            model.save(path)
+            with np.load(path) as archive:
+                payload = dict(archive)
+            payload['clue_bridge_centers'] = np.zeros((2, 1))
+            np.savez(path, **payload)
+            with self.assertRaises(ValueError):
+                english.English.load(path)
+
+    def test_retrieval_counts_unique_clues_and_hides_answers_from_ranker(self):
+        calls = []
+        def rank(slot, pattern, model, world_words, top_n):
+            self.assertEqual(set(slot), {'clue', 'length'})
+            self.assertEqual(pattern, '_' * slot['length'])
+            self.assertEqual(top_n, 120)
+            calls.append(slot['clue'])
+            return [(1., 'water')]
+        with patch.object(crossword, '_rank_candidates', side_effect=rank):
+            result = evaluate_retrieval(self.model(), {'stone': 'first clue', 'water': 'second clue'})
+        self.assertEqual(len(calls), 2)
+        self.assertEqual((result['hits'], result['count'], result['recall_at_120']), (1, 2, .5))
+        self.assertEqual([row['rank'] for row in result['rows']], [None, 1])
+
+    def test_retrieval_rejects_empty_banks_duplicates_and_oversized_domains(self):
+        model = self.model()
+        with self.assertRaises(ValueError):
+            evaluate_retrieval(model, {})
+        for ranked in ([(1., 'stone'), (0., 'stone')], [(float(i), str(i)) for i in range(121)]):
+            with patch.object(crossword, '_rank_candidates', return_value=ranked):
+                with self.assertRaises(ValueError):
+                    evaluate_retrieval(model, {'stone': 'test clue'})
+
     def model(self):
         model = english.English.from_text(english.tokenize(
             'stone water flame ember river stream liquid mineral rock heat hot burn hard solid.'))

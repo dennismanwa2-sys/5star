@@ -459,6 +459,24 @@ def clue_ranker_features(model, clue_ids, pool_ids, targets_mat=None):
                      np.log1p(model.seen[pool]) / 10.), axis=1).astype(np.float64)
 
 
+def clue_bridge_scores(model, clue_ids, pool_ids):
+    """Bidirectional frozen-LM association; no definition/answer list at inference."""
+    model.validate_clue_bridge()
+    if not clue_ids or not pool_ids:
+        return np.zeros(len(pool_ids))
+    hc, oc = model.clue_bridge_centers
+    ids = list(clue_ids) + list(pool_ids)
+    hidden = model.clue_hidden_vectors(ids) - hc
+    output = model.W2.T[ids] - oc
+    hidden /= np.linalg.norm(hidden, axis=1, keepdims=True) + 1e-9
+    output /= np.linalg.norm(output, axis=1, keepdims=True) + 1e-9
+    n = len(clue_ids)
+    idf = np.maximum(np.log((model.seen.max() + 10) / (model.seen[clue_ids] + 10)), .05)
+    idf /= idf.sum()
+    return (hidden[n:] @ (output[:n] * idf[:, None]).sum(0)
+            + output[n:] @ (hidden[:n] * idf[:, None]).sum(0))
+
+
 def _rank_candidates(slot, pattern, english_model, world_words, E_norm=None, W2_norm=None, top_n=40, concept_V=None):
     """Score vocab words matching `pattern` using clue-concept + semantic + generative window scoring."""
     pat_re = re.compile("^" + pattern.replace("_", "[a-z]") + "$")
@@ -477,15 +495,22 @@ def _rank_candidates(slot, pattern, english_model, world_words, E_norm=None, W2_
         calibration = np.asarray(calibration, dtype=np.float64)
         if calibration.shape != (7,) or not np.isfinite(calibration).all():
             raise ValueError('Invalid shared clue-ranker coefficients')
+        bridge = getattr(english_model, 'clue_bridge_centers', None) is not None
         pool = [(i, w) for i, w in enumerate(english_model.words) if i > 1
-                and len(w) == slot['length'] and w.isalpha() and pat_re.match(w)
+                and len(w) == slot['length'] and w.isalpha() and (bridge or pat_re.match(w))
                 and w not in _STOPWORDS and w not in set(raw_clue)
                 and (not trained or english_model.knows(w, 50) or w in world_words)]
         if not pool:
             return []
         features = clue_ranker_features(english_model, clue_ids, [i for i, _ in pool], concept_V)
         scores = features @ calibration
-        return sorted(((float(score), w) for score, (_, w) in zip(scores, pool)), reverse=True)[:top_n]
+        if bridge:
+            association = clue_bridge_scores(english_model, clue_ids, [i for i, _ in pool])
+            standardize = lambda values: (values - values.mean()) / (values.std() + 1e-9)
+            scores = standardize(scores) + standardize(association)
+        # Normalize over the full slot-length universe before crossing filters.
+        return sorted(((float(score), w) for score, (_, w) in zip(scores, pool)
+                       if pat_re.match(w)), reverse=True)[:top_n]
     query_toks = _clue_query_tokens(slot["clue"], english_model)
     has_concept_head = getattr(english_model, "concept_U", None) is not None
 

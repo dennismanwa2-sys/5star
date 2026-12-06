@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import numpy as np
 from sim import crossword, english
 from tools.roadmap_english import (ORIGINAL_ENGLISH_SHA256, definition_families,
-                                   fit_clue_ranker, holdout_forms, sha, source_identity)
+                                   fit_clue_ranker, fit_clue_bridge, holdout_forms, sha, source_identity)
 
 
 def development_split(training, official_heldout, fold=0, folds=3):
@@ -77,6 +77,29 @@ def evaluate_development(model, bank, seeds=range(201, 213)):
     return {'solve_rate': sum(row['solved'] for row in rows) / len(rows), 'rows': rows}
 
 
+def evaluate_retrieval(model, bank):
+    """Measure every unique development clue, independent of puzzle sampling.
+
+    Candidate generation sees only a public clue and slot length. Expected
+    answers are inspected after ranking, never supplied to the retriever.
+    """
+    if not bank:
+        raise ValueError('Empty retrieval bank')
+    rows = []
+    for expected, clue in sorted(bank.items()):
+        slot = {'length': len(expected), 'clue': clue}
+        ranked = crossword._rank_candidates(slot, '_' * slot['length'], model, set(), top_n=120)
+        words = [word for _, word in ranked]
+        if len(words) > 120 or len(set(words)) != len(words):
+            raise ValueError('Retriever exceeded the unique top-120 domain budget')
+        rows.append({'word': expected, 'length': slot['length'],
+                     'clue_sha256': hashlib.sha256(clue.encode()).hexdigest(),
+                     'domain_size': len(words), 'hit': expected in words,
+                     'rank': words.index(expected) + 1 if expected in words else None})
+    hits = sum(row['hit'] for row in rows)
+    return {'hits': hits, 'count': len(rows), 'recall_at_120': hits / len(rows), 'rows': rows}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--baseline', required=True)
@@ -84,6 +107,7 @@ def main():
     parser.add_argument('--output', required=True)
     parser.add_argument('--fold', type=int, default=0)
     parser.add_argument('--folds', type=int, default=3)
+    parser.add_argument('--clue-bridge', action='store_true')
     args = parser.parse_args()
     baseline, definitions = Path(args.baseline).resolve(), Path(args.definitions).resolve()
     output = Path(args.output).resolve()
@@ -101,8 +125,12 @@ def main():
     language_before = language_digest(model)
     output.mkdir(parents=True, exist_ok=False)
     before = evaluate_development(model, frozen_bank)
+    before_retrieval = evaluate_retrieval(model, frozen_bank)
     training = fit_clue_ranker(model, fit, forbidden)
+    if args.clue_bridge:
+        training['bridge'] = fit_clue_bridge(model, forbidden)
     after = evaluate_development(model, frozen_bank)
+    after_retrieval = evaluate_retrieval(model, frozen_bank)
     if (language_digest(model) != language_before or sha(baseline) != baseline_sha
             or sha(definitions) != hashlib.sha256(definition_bytes).hexdigest()
             or before_source != source_identity() or own_source != sha(Path(__file__))):
@@ -116,7 +144,10 @@ def main():
               'source': before_source, 'study_source_sha256': own_source,
               'language_parameters_unchanged': True, 'input_files_unchanged': True,
               'training': training, 'before': before, 'after': after,
-              'ready_for_two_hour_qualification': after['solve_rate'] >= .75,
+              'before_retrieval': before_retrieval, 'after_retrieval': after_retrieval,
+              'retrieval_gate_ge_75pct': after_retrieval['recall_at_120'] >= .75,
+              'ready_for_two_hour_qualification': (after['solve_rate'] >= .75
+                                                   and after_retrieval['recall_at_120'] >= .75),
               'development_candidate_sha256': sha(output / 'development-candidate.npz')}
     (output / 'development-banks.json').write_text(json.dumps({'fit': fit, 'development': frozen_bank}, indent=2))
     (output / 'study.json').write_text(json.dumps(report, indent=2))

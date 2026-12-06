@@ -347,12 +347,36 @@ def fit_clue_ranker(model, definitions, heldout, steps=600, regularization=.01, 
             'official_test_clues_used': False}
 
 
-def finish_training(model, output, definitions, heldout, started, clue_ranker=False):
+def fit_clue_bridge(model, heldout):
+    """Fit centering statistics on allowed TRAIN-family vocabulary only.
+
+    No clue labels, candidate eligibility bank, or per-word learned table is saved.
+    The fixed equal blend was selected on TRAIN-family development folds.
+    """
+    if model.clue_ranker_weights is None:
+        raise ValueError('Bidirectional bridge requires the shared clue ranker')
+    forbidden = holdout_forms(heldout)
+    allowed = [i for i, word in enumerate(model.words) if i > 1 and word.isalpha()
+               and word not in forbidden and model.knows(word, 50)]
+    if len(allowed) < 2:
+        raise ValueError('Insufficient allowed bridge reference vocabulary')
+    centers = np.stack((model.clue_hidden_vectors(allowed).mean(0), model.W2.T[allowed].mean(0)))
+    if not np.isfinite(centers).all():
+        raise ValueError('Nonfinite clue-bridge centers')
+    model.clue_bridge_centers = centers
+    return {'decoder': 'bidirectional-frozen-lm-v1', 'reference_count': len(allowed),
+            'reference_words_sha256': hashlib.sha256('\n'.join(model.words[i] for i in allowed).encode()).hexdigest(),
+            'blend': 1., 'official_test_clues_used': False}
+
+
+def finish_training(model, output, definitions, heldout, started, clue_ranker=False, clue_bridge=False):
     """Freeze the language-phase clock before optional decoder fitting or saving."""
     language_end = time.monotonic()
     language_seconds = language_end - started
-    ranker_report = fit_clue_ranker(model, definitions, heldout) if clue_ranker else None
-    decoder_seconds = time.monotonic() - language_end if clue_ranker else 0.
+    ranker_report = fit_clue_ranker(model, definitions, heldout) if clue_ranker or clue_bridge else None
+    if clue_bridge:
+        ranker_report['bridge'] = fit_clue_bridge(model, heldout)
+    decoder_seconds = time.monotonic() - language_end if clue_ranker or clue_bridge else 0.
     model, digest = save_final_snapshot(model, output)
     timing = {'training_seconds': language_seconds, 'decoder_training_seconds': decoder_seconds,
               'two_hour_training_complete': language_seconds >= 7200}
@@ -613,14 +637,16 @@ def run(args):
                     counts['concept_head'] += b_size
                 windows_seen += 1
         model, candidate_hash, ranker_report, timing = finish_training(
-            model, out, train, set(test), started, bool(getattr(args, 'clue_ranker', False)))
+            model, out, train, set(test), started, bool(getattr(args, 'clue_ranker', False)),
+            bool(getattr(args, 'clue_bridge', False)))
         final = {'stage': 'final', 'training_seconds': timing['training_seconds'],
                  'decoder_training_seconds': timing['decoder_training_seconds'],
                  'batches': batches, 'source_examples': counts, **evaluate(model, valid, test, full=True, book_tokens=book_tokens)}
         final['candidate_sha256'] = candidate_hash
         final['decoder_training'] = ranker_report
         final['training_config'] = {'hours': args.hours, 'lr': args.lr, 'every_minutes': args.every,
-                                    'clue_ranker': bool(getattr(args, 'clue_ranker', False))}
+                                    'clue_ranker': bool(getattr(args, 'clue_ranker', False)),
+                                    'clue_bridge': bool(getattr(args, 'clue_bridge', False))}
         final['gates']['two_hour_training_complete'] = timing['two_hour_training_complete']
         final['starting_candidate_sha256'] = initial_digest
         final['provenance'] = provenance
@@ -651,6 +677,7 @@ if __name__ == '__main__':
     ap.add_argument('--hours', type=float, default=2)
     ap.add_argument('--every', type=float, default=10)
     ap.add_argument('--lr', type=float, default=1e-4)
+    ap.add_argument('--clue-bridge', action='store_true', help='Opt-in bidirectional frozen-LM decoder (implies clue-ranker)')
     ap.add_argument('--clue-ranker', action='store_true',
                     help='Fit the experimental shared ranker on clean training definitions; gates unchanged')
     run(ap.parse_args())
