@@ -429,7 +429,8 @@ class SpiderExperienceOnlyMasteryTests(unittest.TestCase):
         restored = LearnedGameModel.from_dict(json.loads(json.dumps(model.to_dict())))
         self.assertEqual(restored.episodes_done, model.episodes_done)
         self.assertEqual(restored.ep_wins, model.ep_wins)
-        self.assertEqual(restored._has_sp, model._has_sp)
+        self.assertEqual(restored._ep_has_sp, model._ep_has_sp)
+        self.assertEqual(restored._consec_losses, model._consec_losses)
         self.assertEqual(restored.feature_returns, model.feature_returns)
 
     def test_experience_only_learner_promotes_on_suit1_certified(self):

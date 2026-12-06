@@ -99,5 +99,34 @@ class ChessPlannerTests(unittest.TestCase):
         self.assertGreaterEqual(curriculum.findings[0]['win_rate'], 0.75)
 
 
+    def test_experience_only_learner_promotes_reliably_across_chess_seeds(self):
+        from sim.chess_game import ChessGame, TIERS
+        for mseed in (100, 101, 102):
+            model = LearnedGameModel(seed=mseed, depth=4, epsilon=0.2)
+            curriculum = GameCurriculum(TIERS, window=20, threshold=0.75)
+            for idx in range(45):
+                if curriculum.tier != 'puzzles':
+                    break
+                game = ChessGame(seed=10000 + mseed * 100 + idx, tier='puzzles')
+                for _ in range(80):
+                    obs = game.observe()
+                    legal = game.legal_actions()
+                    if not legal:
+                        break
+                    action = model.choose(obs, legal)
+                    reward, done = game.step(action)
+                    if not done:
+                        opp = game.opponent_action()
+                        if opp:
+                            r2, done = game.step(opp)
+                            reward += r2
+                    model.learn(obs, action, reward, game.observe(), done)
+                    if done:
+                        break
+                curriculum.record(game.won())
+            self.assertEqual(curriculum.tier, 'greedy', f'Chess promotion failed for mseed={mseed}')
+            self.assertGreaterEqual(model.ep_wins, 15)
+
+
 if __name__ == '__main__':
     unittest.main()
