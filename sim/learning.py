@@ -1040,7 +1040,7 @@ class LearningBrain(Brain):
             return a[-1] is b[-1]
         d = abs(a[-1] - b[-1]) % 1.0
         is_hard = (len(a) == 4 and a[1] is True and b[1] is True) or (len(a) == 3 and a[0] is True and b[0] is True)
-        tol = 0.15 if (SURVIVAL_PLANNER and is_hard) else 0.06
+        tol = 0.095 if (SURVIVAL_PLANNER and is_hard) else 0.06
         return min(d, 1 - d) < tol
 
     def _remember_skill(self, act, target, tool, tname, toolname, y):

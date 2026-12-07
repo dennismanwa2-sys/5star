@@ -14,7 +14,7 @@ MAX_BLOCKED = 400
 MAX_SPOTS = 16
 MAX_BAD_SPOTS = 64
 MAX_LOOKS = 24
-MAX_RECENT_POS = 24
+MAX_RECENT_POS = 48
 
 
 def _act_name(action):
@@ -150,10 +150,12 @@ class SurvivalPlanner:
         self._recent_pos = []
         self._pos_history = []
         self._empty_food_spots = []
+        self._empty_water_spots = []
         self._empty_stone_spots = []
         self._wet_fuel_spots = []
         self._no_fuel_tiles = []
         self._dug_chem = []
+        self._strike_misses = 0
 
     def to_dict(self):
         return {
@@ -179,7 +181,11 @@ class SurvivalPlanner:
             "stone_pair_hits": {str(k): list(v) for k, v in self.stone_pair_hits.items()},
             "recent_puts": [list(p) for p in self.recent_puts],
             "resting": bool(self._resting),
+            "crit_rest": bool(self._crit_rest),
             "pounded_reed": bool(self._pounded_reed),
+            "fire_talks": int(self._fire_talks),
+            "last_fire_talk": int(self._last_fire_talk),
+            "reed_hits": int(self._reed_hits),
         }
 
     @classmethod
@@ -209,7 +215,11 @@ class SurvivalPlanner:
         p.stone_pair_hits = {str(k): [int(v[0]), int(v[1])] for k, v in d.get("stone_pair_hits", {}).items() if len(v) >= 2}
         p.recent_puts = [list(x) for x in d.get("recent_puts", [])]
         p._resting = bool(d.get("resting", False))
+        p._crit_rest = bool(d.get("crit_rest", False))
         p._pounded_reed = bool(d.get("pounded_reed", False))
+        p._fire_talks = int(d.get("fire_talks", 0))
+        p._last_fire_talk = int(d.get("last_fire_talk", -999))
+        p._reed_hits = int(d.get("reed_hits", 0))
         return p
 
     @staticmethod
@@ -245,10 +255,12 @@ class SurvivalPlanner:
         self._recent_pos.clear()
         self._pos_history.clear()
         self._empty_food_spots.clear()
+        self._empty_water_spots.clear()
         self._empty_stone_spots.clear()
         self._wet_fuel_spots.clear()
         self._no_fuel_tiles.clear()
         self._dug_chem.clear()
+        self._strike_misses = 0
 
     def observe_state(self, obs, fire_looks=None):
         """Update purely local visual memories from current ``obs``."""
@@ -260,7 +272,7 @@ class SurvivalPlanner:
             del self._recent_pos[:-MAX_RECENT_POS]
         if not self._pos_history or self._pos_history[-1] != pt_now:
             self._pos_history.append(pt_now)
-            del self._pos_history[:-6]
+            del self._pos_history[:-20]
         if _has_dry_fuel_in_reach(obs):
             self._wet_fuel_spots.clear()
             self._no_fuel_tiles.clear()
@@ -315,6 +327,7 @@ class SurvivalPlanner:
                     self._drop_spot(self.water_spots, pt)
                 elif waves < 0.2 and pt not in self.bad_water_spots:
                     self._add_spot(self.water_spots, pt)
+                    self._drop_spot(self._empty_water_spots, pt)
         # Drop visited fuel/food/wear spots across ALL 9 tiles in reach (empty bare rock/sand omits obs["reach"]).
         reach_tiles = {(px + dx, py + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)}
         has_fuel_at = {(px + r["dx"], py + r["dy"]) for r in obs["reach"]
@@ -356,8 +369,10 @@ class SurvivalPlanner:
                 if tgt not in self._blocked:
                     self._blocked.append(tgt)
                     del self._blocked[:-MAX_BLOCKED]
-            elif (ax, ay) in self._blocked:
-                self._blocked.remove((ax, ay))
+            else:
+                self._strike_misses = 0
+                if (ax, ay) in self._blocked:
+                    self._blocked.remove((ax, ay))
 
         # Sickness / safe food / water discrimination strictly from personal eating results.
         sick_hit = y[wm.OUTCOMES.index("sick")] > 0.5
@@ -433,6 +448,10 @@ class SurvivalPlanner:
             h1, h2 = sorted((round(tool[6], 2), round(target[1][6], 2)))
             pk = f"{h1:.2f}:{h2:.2f}"
             flashed = (y[wm.OUTCOMES.index("flash")] > 0.5) or (y[wm.OUTCOMES.index("fire")] > 0.5)
+            if y[wm.OUTCOMES.index("fire")] > 0.5:
+                self._strike_misses = 0
+            else:
+                self._strike_misses += 1
             prev = self.stone_pair_hits.get(pk, [0, 0])
             hits_now = prev[0] + 1
             flashes_now = prev[1] + (1 if flashed else 0)
@@ -498,11 +517,17 @@ class SurvivalPlanner:
                         del self.danger_bot_hues[:-8]
 
     def _is_oscillating(self):
-        return (
+        if (
             len(self._pos_history) >= 4
             and self._pos_history[-1] == self._pos_history[-3]
             and self._pos_history[-2] == self._pos_history[-4]
-        )
+        ):
+            return True
+        if len(self._pos_history) >= 14:
+            uniq = {tuple(p) for p in self._pos_history[-14:]}
+            if len(uniq) <= 5:
+                return True
+        return False
 
     def _bfs_move_idx(self, obs, cands, tx, ty, stop_dist=0):
         """Return candidate index of bounded BFS step toward within `stop_dist` of `(tx, ty)`."""
@@ -560,7 +585,7 @@ class SurvivalPlanner:
                     best_d, best_i = nd, ci
         return best_i
 
-    def _explore_move_idx(self, obs, cands):
+    def _explore_move_idx(self, obs, cands, brain=None):
         """Pick an unblocked non-fire move avoiding recent tiles and bad water (inland bias)."""
         px, py = obs["pos"]
         fire_coords = {(px + v["dx"], py + v["dy"]) for v in obs["view"] if v.get("fire", 0.0) > 0.5}
@@ -584,6 +609,9 @@ class SurvivalPlanner:
             if recent_bad:
                 min_bw = min(_dist(nx, ny, bx, by) for bx, by in recent_bad)
                 score += min(6, min_bw) * 0.5
+            if brain is not None and hasattr(brain, "_region") and hasattr(brain, "visits"):
+                v_cnt = brain.visits.get(brain._region(nx, ny), 0)
+                score += max(0.0, 4.0 - 0.05 * v_cnt)
             if score > best_score:
                 best_score, best_i = score, i
         return best_i
@@ -810,7 +838,23 @@ class SurvivalPlanner:
                 if not (t and len(t) >= 2 and t[0] in ("hand", "item") and t[1] is True and tool and tool[0] is True):
                     valid = False
                     break
+                if self.dud_stone_hues:
+                    t_hue = t[-1] if isinstance(t[-1], (int, float)) and not isinstance(t[-1], bool) else None
+                    tool_hue = tool[-1] if isinstance(tool[-1], (int, float)) and not isinstance(tool[-1], bool) else None
+                    if (
+                        (t_hue is not None and any(_hue_dist(t_hue, d) <= 0.03 for d in self.dud_stone_hues))
+                        or (tool_hue is not None and any(_hue_dist(tool_hue, d) <= 0.03 for d in self.dud_stone_hues))
+                    ):
+                        valid = False
+                        break
             if not valid:
+                continue
+            if (
+                hasattr(brain, "_match")
+                and recipe
+                and any(c[0][0] == "hit" for c in cands[:n_plain])
+                and brain._match(recipe[0], cands) is None
+            ):
                 continue
             rank = 2 if out == "fire" else 1
             if len(recipe) == 1 and recipe[0].get("t", [None])[0] == "hand":
@@ -849,6 +893,16 @@ class SurvivalPlanner:
             )
             if grab_fuel is not None:
                 return grab_fuel
+        # Prefer 100%-yield grass (f[0]~0.2) or reeds (f[0]~0.7) (dry first) over 10%-yield trees (f[0]>=0.9).
+        for dry_only in (True, False):
+            grab_soft = self._find_cand(
+                cands,
+                lambda c, d=dry_only: c[0][0] == "grab" and c[3] and c[3][0] == "plant" and c[3][1]
+                and (abs(c[3][1][0] - 0.2) < 0.05 or abs(c[3][1][0] - 0.7) < 0.05)
+                and (not d or c[3][1][2] < 0.5),
+            )
+            if grab_soft is not None:
+                return grab_soft
         grab_tree = self._find_cand(
             cands,
             lambda c: c[0][0] == "grab" and c[3] and c[3][0] == "plant" and c[3][1] and c[3][1][0] >= 0.9,
@@ -857,7 +911,7 @@ class SurvivalPlanner:
             return grab_tree
         if allow_drop and all(h is not None for h in obs["hands"]) and any(
             (r["type"] == "item" and _is_burnable_fuel(r["f"]) and _not_hot_item(r["f"]))
-            or (r["type"] == "plant" and r["f"] and r["f"][0] >= 0.9)
+            or (r["type"] == "plant" and r["f"] and (r["f"][0] >= 0.9 or abs(r["f"][0] - 0.2) < 0.05 or abs(r["f"][0] - 0.7) < 0.05))
             for r in obs["reach"]
         ):
             return self._drop_spare_hand(obs, cands, fire_looks)
@@ -1056,6 +1110,7 @@ class SurvivalPlanner:
         cold_active = (
             (ambient < 15.0 and warmth < 0.48)
             or (ambient < 1.0 and warmth < 0.82)
+            or (not fire_in_reach and obs["felt_temp"] < 3.0 and warmth < 0.82)
             or (ambient < 0.0 and warmth < 0.92 and min(hunger, thirst) >= 0.45)
         )
         if fire_in_reach and (cold_active or winter_hearth):
@@ -1075,7 +1130,15 @@ class SurvivalPlanner:
             if fi is not None:
                 return fi
 
-        # 1b. Rest hysteresis BEFORE walking so energy never drains to 0 or stutters around 0.24.
+        # 1b. Feed a dying winter hearth before resting so rest hysteresis never lets the fire go out.
+        if fire_in_reach and (cold_active or winter_hearth) and energy >= 0.14 and min(thirst, hunger) >= 0.20:
+            max_fire_now = max(r["f"][0] for r in fire_in_reach)
+            if max_fire_now < (0.80 if winter_hearth else 0.50):
+                feed_now = self._feed_fire_in_reach(obs, cands, brain.fire_looks, allow_drop=(winter_hearth or max_fire_now < 0.55))
+                if feed_now is not None:
+                    return feed_now
+
+        # Rest hysteresis BEFORE walking so energy never drains to 0 or stutters around 0.24.
         if (
             (self._crit_rest and min(thirst, hunger) >= 0.15)
             or (obs["sick"] > 0.5 and min(hunger, thirst, warmth) >= 0.35)
@@ -1099,7 +1162,7 @@ class SurvivalPlanner:
         ):
             max_fire_dep = max(r["f"][0] for r in fire_in_reach)
             if max_fire_dep < 0.95:
-                feed_i = self._feed_fire_in_reach(obs, cands, brain.fire_looks, allow_drop=False)
+                feed_i = self._feed_fire_in_reach(obs, cands, brain.fire_looks, allow_drop=(winter_hearth or max_fire_dep < 0.55))
                 if feed_i is not None:
                     return feed_i
 
@@ -1107,12 +1170,12 @@ class SurvivalPlanner:
             wi = self._pick_water_in_reach(obs, cands)
             if wi is not None:
                 return wi
-            # No safe drinkable water is in reach here: evict nearby water spots and mark stale place memory.
+            # No safe drinkable water is in reach here: evict nearby water spots and mark transient empty shore.
             self.water_spots = [p for p in self.water_spots if _dist(px, py, p[0], p[1]) > 1]
             for p in brain.places[1]:
-                if _dist(px, py, p[0], p[1]) <= 1 and list(p) not in self.bad_water_spots:
-                    self._add_spot(self.bad_water_spots, p, limit=MAX_BAD_SPOTS)
-            bad_set = {tuple(p) for p in self.bad_water_spots}
+                if _dist(px, py, p[0], p[1]) <= 1 and list(p) not in self._empty_water_spots:
+                    self._add_spot(self._empty_water_spots, p, limit=32)
+            bad_set = {tuple(p) for p in self.bad_water_spots} | {tuple(p) for p in self._empty_water_spots}
             calm_view = [
                 [px + v["dx"], py + v["dy"]]
                 for v in obs["view"]
@@ -1176,7 +1239,7 @@ class SurvivalPlanner:
             self._fetching_fuel = False
 
         # 2. Clothing & Fire / Winter Warmth Management.
-        if cold_active and obs.get("worn") is None:
+        if cold_active and not _is_wearable_item(obs.get("worn")):
             for h in (0, 1):
                 hf = obs["hands"][h]
                 if _is_wearable_item(hf):
@@ -1190,6 +1253,14 @@ class SurvivalPlanner:
             )
             if grab_wear is not None:
                 return grab_wear
+            grab_wear_plant = self._find_cand(
+                cands,
+                lambda c: c[0][0] == "grab" and c[3] and c[3][0] == "plant" and c[3][1]
+                and abs(c[3][1][0] - 0.2) < 0.05
+                and c[3][1][2] < 0.5,
+            )
+            if grab_wear_plant is not None:
+                return grab_wear_plant
             if all(h is not None for h in obs["hands"]) and any(
                 r["type"] == "item" and _is_wearable_item(r["f"]) and _not_hot_item(r["f"]) for r in obs["reach"]
             ):
@@ -1208,17 +1279,41 @@ class SurvivalPlanner:
             if ortho is not None:
                 return ortho
             max_fire = max(r["f"][0] for r in fire_in_reach)
+            # Dig wind-shielded hollow beside warm winter fire BEFORE chemistry so soil lumps get dropped and hollow completes.
+            if (cold_active or winter_hearth) and max_fire >= 0.70 and warmth >= 0.65 and energy >= 0.50:
+                here_ground = next(
+                    (r for r in obs["reach"] if r["type"] == "ground" and r["dx"] == 0 and r["dy"] == 0),
+                    None,
+                )
+                if here_ground and here_ground["f"] and len(here_ground["f"]) > 3 and here_ground["f"][3] < 0.99:
+                    for h in (0, 1):
+                        hf = obs["hands"][h]
+                        if hf is not None and hf[0] <= 0.45 and hf[2] <= 0.35 and hf[4] <= 0.20:
+                            drop_l = self._find_cand(cands, lambda c, hh=h: c[0] == ("drop", hh))
+                            if drop_l is not None:
+                                return drop_l
+                    if winter_hearth and max_fire >= 0.82 and all(h is not None for h in obs["hands"]):
+                        drop_h = self._drop_spare_hand(obs, cands, brain.fire_looks)
+                        if drop_h is not None:
+                            return drop_h
+                    if any(h is None for h in obs["hands"]):
+                        grab_g = self._find_cand(
+                            cands,
+                            lambda c: c[0][0] == "grab" and c[3] and c[3][0] == "ground",
+                        )
+                        if grab_g is not None:
+                            return grab_g
             # Run chemistry promptly on a hot strong hearth (>= 0.92) before topping fire up.
             if max_fire >= 0.92:
                 chem_i = self._chem_by_fire_idx(brain, obs, cands, allow_drop=(not winter_hearth))
                 if chem_i is not None:
                     return chem_i
-            # Keep fire strong (< 0.96) using dry fuel first, then damp burnable sticks (rain-safe).
+            # Keep fire strong (< 0.96) using dry fuel first, then damp burnable sticks/grass/reeds (rain-safe).
             if max_fire < 0.96:
                 feed_i = self._feed_fire_in_reach(obs, cands, brain.fire_looks, allow_drop=True)
                 if feed_i is not None:
                     return feed_i
-                if max_fire < 0.84 and warmth >= 0.50 and energy >= 0.40 and min(hunger, thirst) >= 0.30:
+                if (0.45 if winter_hearth else 0.30) <= max_fire < 0.84 and warmth >= 0.50 and energy >= 0.40 and min(hunger, thirst) >= 0.30:
                     fire_coords = {(px + v["dx"], py + v["dy"]) for v in obs["view"] if v.get("fire", 0.0) > 0.5}
                     cand_fuel = (
                         list(self.burnable_spots)
@@ -1245,26 +1340,7 @@ class SurvivalPlanner:
                         if mi is not None:
                             self._fetching_fuel = True
                             return mi
-            # Dig wind-shielded hollow beside warm fire only if a hand is ALREADY free (or holding soil lump).
-            if (cold_active or winter_hearth) and max_fire >= 0.70 and warmth >= 0.65 and energy >= 0.50:
-                here_ground = next(
-                    (r for r in obs["reach"] if r["type"] == "ground" and r["dx"] == 0 and r["dy"] == 0),
-                    None,
-                )
-                if here_ground and here_ground["f"] and len(here_ground["f"]) > 3 and here_ground["f"][3] < 0.99:
-                    for h in (0, 1):
-                        hf = obs["hands"][h]
-                        if hf is not None and hf[0] <= 0.45 and hf[2] <= 0.10:
-                            drop_l = self._find_cand(cands, lambda c, hh=h: c[0] == ("drop", hh))
-                            if drop_l is not None:
-                                return drop_l
-                    if any(h is None for h in obs["hands"]):
-                        grab_g = self._find_cand(
-                            cands,
-                            lambda c: c[0][0] == "grab" and c[3] and c[3][0] == "ground",
-                        )
-                        if grab_g is not None:
-                            return grab_g
+
             # Run safe personal chemistry beside the strong fire before settling in to rest.
             if max_fire >= 0.60:
                 chem_i = self._chem_by_fire_idx(brain, obs, cands, allow_drop=(not winter_hearth))
@@ -1274,7 +1350,7 @@ class SurvivalPlanner:
             if winter_hearth and max_fire >= 0.84 and warmth >= 0.65 and energy >= 0.50:
                 for h in (0, 1):
                     hf = obs["hands"][h]
-                    if hf and _is_burnable_fuel(hf) and hf[4] >= 0.6 and hf[3] <= 0.65 and hf[7] <= 0.0:
+                    if hf and _is_burnable_fuel(hf) and hf[4] >= 0.6 and hf[3] <= 0.65 and (len(hf) <= 7 or hf[7] <= 0.0):
                         heat_i = self._find_cand(
                             cands,
                             lambda c, hh=h: c[0][0] == "hit" and c[0][1] == hh and c[3] and c[3][0] == "fire",
@@ -1282,7 +1358,7 @@ class SurvivalPlanner:
                         if heat_i is not None:
                             return heat_i
                 if any(h is None for h in obs["hands"]) and not any(
-                    _is_dry_fuel_item(h) or (h is not None and h[7] > 0.0) for h in obs["hands"]
+                    _is_dry_fuel_item(h) or (h is not None and len(h) > 7 and h[7] > 0.0) for h in obs["hands"]
                 ):
                     grab_bk = self._find_cand(
                         cands,
@@ -1444,6 +1520,20 @@ class SurvivalPlanner:
                     return ei
             else:
                 if _has_dry_fuel_in_reach(obs):
+                    # If stuck missing >= 10 strikes on a lone corner dry tile, step 1 tile closer to center the 3x3 zone.
+                    dry_pts = [
+                        (px + r["dx"], py + r["dy"])
+                        for r in obs["reach"]
+                        if (r["type"] == "item" and r["f"] and r["f"][2] > 0.5 and r["f"][3] > 0.6)
+                        or (r["type"] == "plant" and r["f"] and r["f"][2] < 0.5 and r["f"][1] > 0)
+                    ]
+                    if self._strike_misses >= 10 and len(dry_pts) <= 2:
+                        tx, ty = dry_pts[0]
+                        if (tx, ty) != (px, py):
+                            mi = self._bfs_move_idx(obs, cands, tx, ty, stop_dist=0)
+                            if mi is not None:
+                                self._strike_misses = 0
+                                return mi
                     sk_i = self._fire_skill_index(brain, cands, n_plain)
                     if sk_i is not None:
                         return sk_i
@@ -1451,12 +1541,12 @@ class SurvivalPlanner:
                     if hit_i is not None:
                         return hit_i
                 else:
-                    for dx in (-1, 0, 1):
-                        for dy in (-1, 0, 1):
-                            self._add_spot(self._no_fuel_tiles, [px + dx, py + dy], limit=24)
+                    self._add_spot(self._no_fuel_tiles, [px, py], limit=192)
                     for r in obs["reach"]:
                         if r["type"] == "plant":
-                            self._add_spot(self._wet_fuel_spots, [px + r["dx"], py + r["dy"]], limit=24)
+                            self._add_spot(self._wet_fuel_spots, [px + r["dx"], py + r["dy"]], limit=192)
+                        elif r["type"] == "item":
+                            self._add_spot(self._no_fuel_tiles, [px + r["dx"], py + r["dy"]], limit=192)
                     wet_set = {tuple(p) for p in self._wet_fuel_spots}
                     no_fuel_set = {tuple(p) for p in self._no_fuel_tiles}
                     self.item_fuel_spots = [p for p in self.item_fuel_spots if _dist(px, py, p[0], p[1]) > 1]
@@ -1493,7 +1583,36 @@ class SurvivalPlanner:
                         mi = self._bfs_move_idx(obs, cands, tx, ty, stop_dist=1)
                         if mi is not None:
                             return mi
-                    ei = self._explore_move_idx(obs, cands)
+                    # Emergency wet-winter wind-shielded hollow when freezing with no dry fuel found.
+                    if cold_active and warmth < 0.30 and len(self._no_fuel_tiles) >= 30 and min(hunger, thirst) >= 0.25:
+                        here_g = next(
+                            (r for r in obs["reach"] if r["type"] == "ground" and r["dx"] == 0 and r["dy"] == 0),
+                            None,
+                        )
+                        if here_g and here_g["f"] and len(here_g["f"]) > 3:
+                            if here_g["f"][3] >= 0.99:
+                                ri = self._find_cand(cands, lambda c: c[0] == ("rest",))
+                                if ri is not None:
+                                    return ri
+                            else:
+                                for h in (0, 1):
+                                    hf = obs["hands"][h]
+                                    if hf is not None and hf[0] <= 0.45 and hf[2] <= 0.35 and hf[4] <= 0.20:
+                                        drop_l = self._find_cand(cands, lambda c, hh=h: c[0] == ("drop", hh))
+                                        if drop_l is not None:
+                                            return drop_l
+                                if all(h is not None for h in obs["hands"]):
+                                    drop_sp = self._drop_spare_hand(obs, cands, brain.fire_looks)
+                                    if drop_sp is not None:
+                                        return drop_sp
+                                if any(h is None for h in obs["hands"]):
+                                    grab_g = self._find_cand(
+                                        cands,
+                                        lambda c: c[0][0] == "grab" and c[3] and c[3][0] == "ground",
+                                    )
+                                    if grab_g is not None:
+                                        return grab_g
+                    ei = self._explore_move_idx(obs, cands, brain=brain)
                     if ei is not None:
                         return ei
 

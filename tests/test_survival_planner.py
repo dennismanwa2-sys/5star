@@ -1045,5 +1045,191 @@ class SurvivalPlannerTests(unittest.TestCase):
             self.assertIn([7, 8], p.food_spots)
 
 
+    def test_n1_p1_7elem_hand_vector_and_p2_stone_hue_tolerance(self):
+        brain = learning.LearningBrain()
+        p = survival_planner.SurvivalPlanner()
+        obs7 = {
+            "pos": (5, 5), "felt_temp": -5.0, "sick": 0.0, "fear": 0.0, "worn": None,
+            "needs": [0.8, 0.8, 0.8, 0.8, 0.9],
+            "hands": [[0.2, 0.1, 0.8, 0.4, 0.8, 0.1, 0.1], None],
+            "reach": [{"type": "fire", "dx": 1, "dy": 0, "f": [0.90]}],
+            "view": [{"dx": 1, "dy": 0, "fire": 0.90}],
+        }
+        cands = [(("rest",), None, None, None, None)]
+        p.choose_action(brain, obs7, cands, [0.0], 1, None)
+
+        prev = learning.SURVIVAL_PLANNER
+        learning.SURVIVAL_PLANNER = True
+        try:
+            self.assertFalse(learning.LearningBrain._same([True, False, 0.15], [True, False, 0.30]))
+            self.assertFalse(learning.LearningBrain._same([True, False, 0.15], [True, False, 0.02]))
+            self.assertTrue(learning.LearningBrain._same([True, False, 0.15], [True, False, 0.24]))
+        finally:
+            learning.SURVIVAL_PLANNER = prev
+
+    def test_n1_p2_soil_hollow_dig_empty_water_fire_skill_and_persistence(self):
+        w = engine.new_world(seed=2, size=24, brain="learning")
+        adam = next(b for b in w.bots if b.is_main)
+        brain = learning.LearningBrain()
+        p = survival_planner.SurvivalPlanner()
+
+        # 1. SOIL lump (burn ~0.211) is dropped and hollow dig runs BEFORE chemistry at max_fire >= 0.92.
+        soil = items.lump(w, "soil")
+        adam.hands[1] = soil
+        sf = bots.observe(w, adam)["hands"][1]
+        self.assertGreater(sf[2], 0.10)
+        obs_soil = {
+            "pos": (6, 6), "felt_temp": 18.0, "sick": 0.0, "fear": 0.0, "worn": [0.1, 0.1, 0.8, 0.8, 0.5, 0.1, 0.3],
+            "needs": [0.85, 0.85, 0.80, 0.80, 0.95],
+            "hands": [[0.8, 0.0, 0.0, 1.0, 0.3, 0.0, 0.15, 0.0, 20.0], sf],
+            "reach": [
+                {"type": "fire", "dx": 1, "dy": 0, "f": [0.95]},
+                {"type": "ground", "dx": 0, "dy": 0, "f": [0.2, 0.3, 0.1, 0.2]},
+            ],
+            "view": [{"dx": 1, "dy": 0, "fire": 0.95}],
+        }
+        cands_soil = [
+            (("drop", 1), None, None, None, None),
+            (("hit", 1, 0), None, None, ("fire", [0.95]), sf),
+            (("rest",), None, None, None, None),
+        ]
+        idx = p.choose_action(brain, obs_soil, cands_soil, [0.0, 0.0, 0.0], 3, None)
+        self.assertEqual(cands_soil[idx][0], ("drop", 1))
+
+        # 2. Transient empty shore goes to _empty_water_spots, NOT permanent bad_water_spots.
+        brain.places[1] = [[6, 7]]
+        obs_dry = {
+            "pos": (6, 6), "felt_temp": 18.0, "sick": 0.0, "fear": 0.0, "worn": None,
+            "needs": [0.8, 0.2, 0.8, 0.8, 0.9],
+            "hands": [None, None], "reach": [], "view": [],
+        }
+        p.choose_action(brain, obs_dry, [(("move", 0), None, None, None, None)], [0.0], 1, None)
+        self.assertIn([6, 7], p._empty_water_spots)
+        self.assertNotIn([6, 7], p.bad_water_spots)
+
+        # 3. _fire_skill_index rejects dud_stone_hues and unmatched recipes.
+        p.dud_stone_hues = [0.35]
+        brain.skills = {
+            "dud_sk": {"outcome": "fire", "recipe": [{"act": "hit", "t": ["hand", True, False, 0.35], "tool": [True, False, 0.35]}]},
+        }
+        brain._skill_keys = ["dud_sk"]
+        cands_sk = [
+            (("hit", 0, 1), None, None, ("hand", [0.8, 0.0, 0.0, 1.0, 0.3, 0.0, 0.15]), [0.8, 0.0, 0.0, 1.0, 0.3, 0.0, 0.15]),
+            (("skill", 0), None, None, None, None),
+        ]
+        self.assertIsNone(p._fire_skill_index(brain, cands_sk, 1))
+
+        # 4. Persistence of _fire_talks, _last_fire_talk, _reed_hits, _crit_rest.
+        p._fire_talks = 7
+        p._last_fire_talk = 123
+        p._reed_hits = 15
+        p._crit_rest = True
+        p2 = survival_planner.SurvivalPlanner.from_dict(p.to_dict())
+        self.assertEqual(p2._fire_talks, 7)
+        self.assertEqual(p2._last_fire_talk, 123)
+        self.assertEqual(p2._reed_hits, 15)
+        self.assertTrue(p2._crit_rest)
+
+    def test_n1_winter_dying_hearth_preempts_rest_and_replaces_hard_worn(self):
+        brain = learning.LearningBrain()
+        p = survival_planner.SurvivalPlanner()
+        p._resting = True
+        stick_f = [0.2, 0.1, 0.8, 0.8, 0.8, 0.1, 0.1, 0.0, 20.0]
+        obs_die = {
+            "pos": (5, 5), "felt_temp": 18.0, "sick": 0.0, "fear": 0.0,
+            "worn": [0.8, 0.0, 0.0, 1.0, 0.3, 0.0, 0.15],
+            "needs": [0.6, 0.6, 0.7, 0.45, 0.9],
+            "hands": [stick_f, None],
+            "reach": [{"type": "fire", "dx": 1, "dy": 0, "f": [0.40]}],
+            "view": [{"dx": 1, "dy": 0, "fire": 0.40}],
+        }
+        cands_die = [
+            (("rest",), None, None, None, None),
+            (("drop", 0, 1), None, None, ("fire", [0.40]), stick_f),
+        ]
+        idx = p.choose_action(brain, obs_die, cands_die, [0.0, 0.0], 2, None)
+        self.assertEqual(cands_die[idx][0], ("drop", 0, 1))
+
+        p._resting = False
+        soft_f = [0.1, 0.1, 0.8, 0.8, 0.5, 0.1, 0.3, 0.0, 20.0]
+        obs_wear = {
+            "pos": (5, 5), "felt_temp": -5.0, "sick": 0.0, "fear": 0.0,
+            "worn": [0.8, 0.0, 0.0, 1.0, 0.3, 0.0, 0.15],
+            "needs": [0.8, 0.8, 0.4, 0.8, 0.9],
+            "hands": [soft_f, None], "reach": [], "view": [],
+        }
+        cands_wear = [
+            (("rest",), None, None, None, None),
+            (("wear", 0), None, None, None, soft_f),
+        ]
+        idx2 = p.choose_action(brain, obs_wear, cands_wear, [0.0, 0.0], 2, None)
+        self.assertEqual(cands_wear[idx2][0], ("wear", 0))
+
+
+
+    def test_cold_wear_grab_ignores_non_wearable_dry_reed_plant(self):
+        """Regression for P1: dry reed (0.7, length=1.2) is not wearable and must not trigger grab/drop thrash."""
+        planner = survival_planner.SurvivalPlanner()
+        brain = learning.LearningBrain()
+        flint = [0.95, 0.2, 0.0, 0.0, 0.2, 0.2, 0.15, 0.0]
+        reed_plant = [0.7, 0.5, 0.1, 0.0]   # dry reed plant -> produces length 1.2 item (not wearable)
+        grass_plant = [0.2, 0.5, 0.1, 0.0]  # dry grass plant -> produces length 0.30 bundle (wearable)
+        base_obs = {
+            "pos": (10, 10),
+            "needs": [0.8, 0.8, 0.30, 0.70, 0.9],
+            "felt_temp": -4.0,
+            "sun": 0.5,
+            "rain": 0.0,
+            "sick": 0.0,
+            "fear": 0.0,
+            "heard": [],
+            "hands": [flint, None],
+            "worn": None,
+            "view": [],
+            "reach": [{"type": "plant", "dx": 1, "dy": 0, "f": reed_plant}],
+        }
+        cands_reed = [
+            (("grab", (1, 0), 0), None, None, ("plant", reed_plant), None),
+            (("rest",), None, None, None, None),
+        ]
+        # Must NOT grab dry reed (length=1.2, non-wearable) for clothing even with flint in hand
+        idx = planner.choose_action(brain, base_obs, cands_reed, [0.0, 0.0], 2, random.Random(0))
+        self.assertNotEqual(idx, 0)
+
+        # Dry grass plant IS grabbed for clothing when cold & unclothed
+        obs_grass = dict(base_obs, reach=[{"type": "plant", "dx": 1, "dy": 0, "f": grass_plant}])
+        cands_grass = [
+            (("grab", (1, 0), 0), None, None, ("plant", grass_plant), None),
+            (("rest",), None, None, None, None),
+        ]
+        self.assertEqual(planner.choose_action(brain, obs_grass, cands_grass, [0.0, 0.0], 2, random.Random(0)), 0)
+
+
+    def test_no_fuel_item_tiles_marked_to_prevent_stone_circling(self):
+        """Non-fuel items in reach when _has_dry_fuel_in_reach is False must be added to _no_fuel_tiles."""
+        planner = survival_planner.SurvivalPlanner()
+        brain = learning.LearningBrain()
+        flint = [0.95, 0.2, 0.0, 0.0, 0.2, 0.2, 0.15, 0.0]
+        obs = {
+            "pos": (10, 10),
+            "needs": [0.8, 0.8, 0.25, 0.70, 0.9],
+            "felt_temp": -5.0,
+            "sun": 0.5,
+            "rain": 0.0,
+            "sick": 0.0,
+            "fear": 0.0,
+            "heard": [],
+            "hands": [flint, flint],
+            "worn": [0.1, 0.0, 0.8, 0.9, 0.3, 0.1, 0.2, 0.0],
+            "view": [{"dx": 1, "dy": 0, "things": 1.0, "plant": 0.0, "fire": 0.0, "water": 0.0, "passable": True}],
+            "reach": [{"type": "item", "dx": 1, "dy": 0, "f": flint}],
+        }
+        cands = [
+            (("move", 0), None, None, None, None),
+            (("rest",), None, None, None, None),
+        ]
+        planner.choose_action(brain, obs, cands, [0.0, 0.0], 2, random.Random(0))
+        self.assertIn([11, 10], planner._no_fuel_tiles)
+
 if __name__ == "__main__":
     unittest.main()
