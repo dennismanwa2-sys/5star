@@ -347,14 +347,44 @@ def fit_clue_ranker(model, definitions, heldout, steps=600, regularization=.01, 
             'official_test_clues_used': False}
 
 
-def fit_clue_bridge(model, heldout):
-    """Fit centering statistics on allowed TRAIN-family vocabulary only.
+def clue_bridge_examples(model, definitions, heldout):
+    """Joint bridge+cloze training examples; positives, clues, and negatives exclude heldout forms."""
+    forbidden = holdout_forms(heldout)
+    vectors = model.concept_targets()
+    eligible = [(i, word) for i, word in enumerate(model.words) if i > 1 and word.isalpha()
+                and word not in forbidden and word not in crossword._STOPWORDS and model.knows(word, 50)]
+    examples = []
+    for word, clue in sorted(definitions.items()):
+        word = word.lower()
+        tokens = english.tokenize(clue)
+        if word in forbidden or set(tokens) & forbidden or not model.knows(word, 50):
+            continue
+        clue_ids = [model.index[t] for t in tokens if t in model.index and len(t) >= 3
+                    and t not in crossword._STOPWORDS and model.knows(t, 50) and model.index[t] > 1]
+        if not clue_ids:
+            continue
+        pool = [i for i, candidate in eligible if len(candidate) == len(word) and candidate not in set(tokens)]
+        if model.index[word] not in pool or len(pool) < 2:
+            continue
+        target_idx = pool.index(model.index[word])
+        features = crossword.clue_bridge_joint_features(
+            model, clue, clue_ids, pool, targets_mat=vectors, shortlist_k=120, extra_cloze_indices=(target_idx,)
+        )
+        examples.append((word, features, target_idx, tuple(pool), tuple(clue_ids)))
+    return examples
+
+
+def fit_clue_bridge(model, heldout, definitions=None, steps=600, regularization=.01, learning_rate=.05):
+    """Fit bridge centering stats and optional joint calibrated MAP weights on TRAIN-family data only.
 
     No clue labels, candidate eligibility bank, or per-word learned table is saved.
-    The fixed equal blend was selected on TRAIN-family development folds.
     """
     if model.clue_ranker_weights is None:
         raise ValueError('Bidirectional bridge requires the shared clue ranker')
+    if not isinstance(steps, int) or steps <= 0 or not np.isfinite(regularization) or regularization < 0:
+        raise ValueError('Invalid clue-bridge optimization settings')
+    if not np.isfinite(learning_rate) or learning_rate <= 0:
+        raise ValueError('Invalid clue-bridge learning rate')
     forbidden = holdout_forms(heldout)
     allowed = [i for i, word in enumerate(model.words) if i > 1 and word.isalpha()
                and word not in forbidden and model.knows(word, 50)]
@@ -363,10 +393,51 @@ def fit_clue_bridge(model, heldout):
     centers = np.stack((model.clue_hidden_vectors(allowed).mean(0), model.W2.T[allowed].mean(0)))
     if not np.isfinite(centers).all():
         raise ValueError('Nonfinite clue-bridge centers')
+    ref_sha = hashlib.sha256('\n'.join(model.words[i] for i in allowed).encode()).hexdigest()
+    if definitions is None:
+        model.clue_bridge_centers = centers
+        model.clue_bridge_weights = None
+        return {'decoder': 'bidirectional-frozen-lm-v1', 'reference_count': len(allowed),
+                'reference_words_sha256': ref_sha, 'blend': 1., 'official_test_clues_used': False}
+
+    prev_centers = getattr(model, 'clue_bridge_centers', None)
+    prev_weights = getattr(model, 'clue_bridge_weights', None)
+    try:
+        model.clue_bridge_centers = centers
+        model.clue_bridge_weights = None
+        examples = clue_bridge_examples(model, definitions, heldout)
+        if len(examples) < 2:
+            raise ValueError('Insufficient clean clue-bridge examples')
+        dim = english.CLUE_BRIDGE_WEIGHT_DIM
+        weights = np.zeros(dim, dtype=np.float64)
+        moment, variance = np.zeros(dim), np.zeros(dim)
+        loss = None
+        for step in range(1, steps + 1):
+            gradient = np.zeros(dim)
+            loss = 0.
+            for _, features, target, _, _ in examples:
+                scores = features @ weights
+                scores -= scores.max()
+                probabilities = np.exp(scores)
+                probabilities /= probabilities.sum()
+                loss -= float(np.log(probabilities[target] + 1e-9)) / len(examples)
+                gradient += (probabilities @ features - features[target]) / len(examples)
+            gradient += regularization * weights
+            moment = .9 * moment + .1 * gradient
+            variance = .999 * variance + .001 * gradient * gradient
+            weights -= learning_rate * (moment / (1 - .9 ** step)) / (np.sqrt(variance / (1 - .999 ** step)) + 1e-8)
+            if not np.isfinite(weights).all() or not np.isfinite(loss):
+                raise ValueError('Nonfinite clue-bridge optimization; no coefficients installed')
+    except BaseException:
+        model.clue_bridge_centers = prev_centers
+        model.clue_bridge_weights = prev_weights
+        raise
     model.clue_bridge_centers = centers
-    return {'decoder': 'bidirectional-frozen-lm-v1', 'reference_count': len(allowed),
-            'reference_words_sha256': hashlib.sha256('\n'.join(model.words[i] for i in allowed).encode()).hexdigest(),
-            'blend': 1., 'official_test_clues_used': False}
+    model.clue_bridge_weights = weights
+    return {'decoder': 'bidirectional-cloze-map-v2', 'reference_count': len(allowed),
+            'reference_words_sha256': ref_sha, 'examples': len(examples), 'steps': steps,
+            'regularization': regularization, 'learning_rate': learning_rate,
+            'training_loss': loss, 'weight_dim': dim, 'official_test_clues_used': False}
 
 
 def finish_training(model, output, definitions, heldout, started, clue_ranker=False, clue_bridge=False):
@@ -375,7 +446,7 @@ def finish_training(model, output, definitions, heldout, started, clue_ranker=Fa
     language_seconds = language_end - started
     ranker_report = fit_clue_ranker(model, definitions, heldout) if clue_ranker or clue_bridge else None
     if clue_bridge:
-        ranker_report['bridge'] = fit_clue_bridge(model, heldout)
+        ranker_report['bridge'] = fit_clue_bridge(model, heldout, definitions=definitions)
     decoder_seconds = time.monotonic() - language_end if clue_ranker or clue_bridge else 0.
     model, digest = save_final_snapshot(model, output)
     timing = {'training_seconds': language_seconds, 'decoder_training_seconds': decoder_seconds,

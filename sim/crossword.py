@@ -459,22 +459,153 @@ def clue_ranker_features(model, clue_ids, pool_ids, targets_mat=None):
                      np.log1p(model.seen[pool]) / 10.), axis=1).astype(np.float64)
 
 
-def clue_bridge_scores(model, clue_ids, pool_ids):
-    """Bidirectional frozen-LM association; no definition/answer list at inference."""
+def clue_bridge_components(model, clue_ids, pool_ids):
+    """Separate (forward, backward) frozen-LM bridge associations; no answer list at inference."""
     model.validate_clue_bridge()
-    if not clue_ids or not pool_ids:
-        return np.zeros(len(pool_ids))
+    if getattr(model, 'clue_bridge_centers', None) is None:
+        raise ValueError("Clue bridge centers are not initialized")
+    if len(clue_ids) == 0 or len(pool_ids) == 0:
+        return np.zeros((len(pool_ids), 2), dtype=np.float64)
+    clue_arr = np.asarray(clue_ids, dtype=np.int64)
+    pool_arr = np.asarray(pool_ids, dtype=np.int64)
     hc, oc = model.clue_bridge_centers
-    ids = list(clue_ids) + list(pool_ids)
+    ids = np.concatenate((clue_arr, pool_arr)).tolist()
     hidden = model.clue_hidden_vectors(ids) - hc
     output = model.W2.T[ids] - oc
     hidden /= np.linalg.norm(hidden, axis=1, keepdims=True) + 1e-9
     output /= np.linalg.norm(output, axis=1, keepdims=True) + 1e-9
-    n = len(clue_ids)
-    idf = np.maximum(np.log((model.seen.max() + 10) / (model.seen[clue_ids] + 10)), .05)
+    n = len(clue_arr)
+    idf = np.maximum(np.log((model.seen.max() + 10) / (model.seen[clue_arr] + 10)), .05)
     idf /= idf.sum()
-    return (hidden[n:] @ (output[:n] * idf[:, None]).sum(0)
-            + output[n:] @ (hidden[:n] * idf[:, None]).sum(0))
+    forward = hidden[n:] @ (output[:n] * idf[:, None]).sum(0)
+    backward = output[n:] @ (hidden[:n] * idf[:, None]).sum(0)
+    return np.column_stack((forward, backward)).astype(np.float64)
+
+
+def clue_bridge_scores(model, clue_ids, pool_ids):
+    """Bidirectional frozen-LM association; no definition/answer list at inference."""
+    model.validate_clue_bridge()
+    if getattr(model, 'clue_bridge_centers', None) is None:
+        raise ValueError("Clue bridge centers are not initialized")
+    if len(clue_ids) == 0 or len(pool_ids) == 0:
+        return np.zeros(len(pool_ids), dtype=np.float64)
+    return clue_bridge_components(model, clue_ids, pool_ids).sum(axis=1)
+
+
+def _clue_blank_tokens(clue):
+    """Tokenize a clue while preserving ``____`` markers, articles, copulas, and word order."""
+    return [
+        token
+        for part in re.split(r"(____)", str(clue))
+        for token in (["____"] if part == "____" else eng_mod.tokenize(part))
+    ]
+
+
+def clue_cloze_prefix_scores(model, clue, cand_ids):
+    """Frozen-LM prefix conditional log-prob log P(w | prefix) in nats when prefix is non-empty."""
+    cids = np.asarray(cand_ids, dtype=np.int64)
+    if len(cids) == 0 or "____" not in str(clue) or getattr(model, "tokens", 0) <= 0:
+        return np.zeros(len(cids), dtype=np.float64)
+    blank_tokens = _clue_blank_tokens(clue)
+    blank_indices = [i for i, t in enumerate(blank_tokens) if t == "____"]
+    if not blank_indices or blank_indices[0] == 0:
+        return np.zeros(len(cids), dtype=np.float64)
+    bos = model.index[eng_mod.BOS]
+    prefix_tokens = blank_tokens[:blank_indices[0]][-eng_mod.CONTEXT:]
+    prefix_ids = [bos] * (eng_mod.CONTEXT - len(prefix_tokens)) + list(model.ids(prefix_tokens))
+    _, _, p_pre = model._forward(np.asarray([prefix_ids], dtype=np.int64))
+    return np.log(p_pre[0, cids] + 1e-9).astype(np.float64)
+
+
+def clue_cloze_scores(model, clue, cand_ids):
+    """Frozen-LM generative cloze (post-blank, prefix) log-likelihoods in nats."""
+    cids = np.asarray(cand_ids, dtype=np.int64)
+    n = len(cids)
+    if n == 0 or "____" not in str(clue) or getattr(model, "tokens", 0) <= 0:
+        return np.zeros((n, 2), dtype=np.float64)
+    blank_tokens = _clue_blank_tokens(clue)
+    blank_indices = [i for i, t in enumerate(blank_tokens) if t == "____"]
+    if not blank_indices:
+        return np.zeros((n, 2), dtype=np.float64)
+    bos = model.index[eng_mod.BOS]
+    unk = model.index[eng_mod.UNK]
+    out = np.zeros((n, 2), dtype=np.float64)
+    post_idx = [
+        i for i, t in enumerate(blank_tokens)
+        if t != "____"
+        and any(0 < i - bidx <= eng_mod.CONTEXT for bidx in blank_indices)
+        and model.index.get(t, unk) > 1
+    ]
+    if post_idx:
+        k_win = len(post_idx)
+        base_ids = np.array(
+            [0 if t == "____" else model.index.get(t, unk) for t in blank_tokens],
+            dtype=np.int64,
+        )
+        tgt_arr = base_ids[post_idx]
+        batch_ctx = np.empty((n * k_win, eng_mod.CONTEXT), dtype=np.int64)
+        bos_pad = np.full(eng_mod.CONTEXT, bos, dtype=np.int64)
+        for idx_c, cid in enumerate(cids):
+            seq = base_ids.copy()
+            seq[blank_indices] = cid
+            padded = np.concatenate((bos_pad, seq))
+            for j, pi in enumerate(post_idx):
+                batch_ctx[idx_c * k_win + j] = padded[pi:pi + eng_mod.CONTEXT]
+        post_lls = np.empty(n, dtype=np.float64)
+        chunk_cands = 64
+        for start in range(0, n, chunk_cands):
+            end = min(n, start + chunk_cands)
+            _, _, probs = model._forward(batch_ctx[start * k_win:end * k_win])
+            probs_3d = probs.reshape(end - start, k_win, -1)
+            picked = probs_3d[:, np.arange(k_win), tgt_arr]
+            post_lls[start:end] = np.log(picked + 1e-9).mean(axis=1)
+        out[:, 0] = post_lls
+    if blank_indices[0] > 0:
+        out[:, 1] = clue_cloze_prefix_scores(model, clue, cids)
+    return out
+
+
+def clue_bridge_joint_features(model, clue, clue_ids, pool_ids, targets_mat=None,
+                               shortlist_k=120, extra_cloze_indices=None):
+    """Joint 11-feature bridge matrix over the full unfiltered slot-length candidate pool.
+
+    Features: 7 shared ranker signals + 2 directional bridge associations (forward, backward)
+    + 2 frozen-LM generative cloze log-likelihoods (post-blank over top-K shortlist, prefix).
+    """
+    pool_arr = np.asarray(pool_ids, dtype=np.int64)
+    n_pool = len(pool_arr)
+    if n_pool == 0:
+        return np.empty((0, eng_mod.CLUE_BRIDGE_WEIGHT_DIM), dtype=np.float64)
+    rank_feats = clue_ranker_features(model, clue_ids, pool_arr, targets_mat)
+    bridge_comp = clue_bridge_components(model, clue_ids, pool_arr)
+    if shortlist_k is not None and n_pool > shortlist_k:
+        cal = np.asarray(model.clue_ranker_weights, dtype=np.float64)
+        r_score = rank_feats @ cal
+        b_score = bridge_comp.sum(axis=1)
+        stage1 = ((r_score - r_score.mean()) / (r_score.std() + 1e-9)
+                  + (b_score - b_score.mean()) / (b_score.std() + 1e-9))
+        shortlist_idx = np.argsort(-stage1, kind="mergesort")[:shortlist_k]
+    else:
+        shortlist_idx = np.arange(n_pool, dtype=np.int64)
+
+    cloze = np.zeros((n_pool, 2), dtype=np.float64)
+    if extra_cloze_indices is not None:
+        eval_idx = np.unique(np.concatenate([shortlist_idx, np.asarray(list(extra_cloze_indices), dtype=np.int64)]))
+    else:
+        eval_idx = shortlist_idx
+    eval_cloze = clue_cloze_scores(model, clue, pool_arr[eval_idx])
+    if len(eval_idx) < n_pool:
+        if extra_cloze_indices is not None:
+            sl_mask = np.isin(eval_idx, shortlist_idx)
+            post_floor = float(eval_cloze[sl_mask, 0].min()) if sl_mask.any() else 0.0
+        else:
+            post_floor = float(eval_cloze[:, 0].min()) if len(eval_cloze) else 0.0
+        cloze[:, 0] = post_floor
+        cloze[:, 1] = clue_cloze_prefix_scores(model, clue, pool_arr)
+        cloze[eval_idx, 0] = eval_cloze[:, 0]
+    else:
+        cloze[eval_idx] = eval_cloze
+    return np.hstack((rank_feats, bridge_comp, cloze)).astype(np.float64)
 
 
 def _rank_candidates(slot, pattern, english_model, world_words, E_norm=None, W2_norm=None, top_n=40, concept_V=None):
@@ -502,13 +633,26 @@ def _rank_candidates(slot, pattern, english_model, world_words, E_norm=None, W2_
                 and (not trained or english_model.knows(w, 50) or w in world_words)]
         if not pool:
             return []
-        features = clue_ranker_features(english_model, clue_ids, [i for i, _ in pool], concept_V)
-        scores = features @ calibration
+        pool_ids = [i for i, _ in pool]
         if bridge:
-            association = clue_bridge_scores(english_model, clue_ids, [i for i, _ in pool])
-            standardize = lambda values: (values - values.mean()) / (values.std() + 1e-9)
-            scores = standardize(scores) + standardize(association)
-        # Normalize over the full slot-length universe before crossing filters.
+            english_model.validate_clue_bridge()
+            b_weights = getattr(english_model, 'clue_bridge_weights', None)
+            if b_weights is not None:
+                joint = clue_bridge_joint_features(
+                    english_model, slot['clue'], clue_ids, pool_ids, targets_mat=concept_V, shortlist_k=120
+                )
+                logits = joint @ np.asarray(b_weights, dtype=np.float64)
+            else:
+                features = clue_ranker_features(english_model, clue_ids, pool_ids, concept_V)
+                association = clue_bridge_scores(english_model, clue_ids, pool_ids)
+                logits = features @ calibration + association
+            # Calibrated log-probabilities over the full unfiltered length-L universe
+            # BEFORE applying pat_re.match(w), preserving cross-slot confidence for A*.
+            shifted = logits - logits.max()
+            scores = shifted - np.log(np.exp(shifted).sum())
+        else:
+            features = clue_ranker_features(english_model, clue_ids, pool_ids, concept_V)
+            scores = features @ calibration
         return sorted(((float(score), w) for score, (_, w) in zip(scores, pool)
                        if pat_re.match(w)), reverse=True)[:top_n]
     query_toks = _clue_query_tokens(slot["clue"], english_model)

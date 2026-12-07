@@ -128,7 +128,7 @@ def main():
     before_retrieval = evaluate_retrieval(model, frozen_bank)
     training = fit_clue_ranker(model, fit, forbidden)
     if args.clue_bridge:
-        training['bridge'] = fit_clue_bridge(model, forbidden)
+        training['bridge'] = fit_clue_bridge(model, forbidden, definitions=fit)
     after = evaluate_development(model, frozen_bank)
     after_retrieval = evaluate_retrieval(model, frozen_bank)
     if (language_digest(model) != language_before or sha(baseline) != baseline_sha

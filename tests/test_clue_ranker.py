@@ -201,3 +201,207 @@ class SharedClueRankerTests(unittest.TestCase):
                 self.assertIs(timing['two_hour_training_complete'], expected)
                 self.assertEqual(len(digest), 64)
                 self.assertEqual(restored.words, model.words)
+
+    def test_bridge_scores_accepts_ndarray_and_raises_value_error_when_uninitialized(self):
+        model = self.model()
+        with self.assertRaisesRegex(ValueError, 'Clue bridge centers are not initialized'):
+            crossword.clue_bridge_scores(model, [model.index['hard']], [model.index['stone']])
+        with self.assertRaisesRegex(ValueError, 'Clue bridge centers are not initialized'):
+            crossword.clue_bridge_scores(model, np.array([], dtype=np.int64), np.array([], dtype=np.int64))
+        fit_clue_ranker(model, self.definitions(), set(), steps=3)
+        fit_clue_bridge(model, {'flame'})
+        clue_list = [model.index['hard'], model.index['solid']]
+        pool_list = [model.index['stone'], model.index['water']]
+        list_scores = crossword.clue_bridge_scores(model, clue_list, pool_list)
+        arr_scores = crossword.clue_bridge_scores(
+            model, np.array(clue_list, dtype=np.int64), np.array(pool_list, dtype=np.int64)
+        )
+        np.testing.assert_allclose(arr_scores, list_scores)
+        empty = crossword.clue_bridge_scores(
+            model, np.array([], dtype=np.int64), np.array(pool_list, dtype=np.int64)
+        )
+        np.testing.assert_array_equal(empty, np.zeros(len(pool_list), dtype=np.float64))
+
+    def test_joint_bridge_cloze_calibrated_log_probs_pattern_invariance_and_roundtrip(self):
+        model = self.model()
+        before = language_digest(model)
+        fit_clue_ranker(model, self.definitions(), {'flame'}, steps=5)
+        report = fit_clue_bridge(model, {'flame'}, definitions=self.definitions(), steps=10)
+        self.assertEqual(language_digest(model), before)
+        self.assertEqual(model.clue_ranker_weights.shape, (7,))
+        self.assertEqual(model.clue_bridge_weights.shape, (english.CLUE_BRIDGE_WEIGHT_DIM,))
+        self.assertTrue(np.isfinite(model.clue_bridge_weights).all())
+        self.assertFalse(report['official_test_clues_used'])
+        with tempfile.TemporaryDirectory() as temp:
+            path = str(Path(temp) / 'joint.npz')
+            model.save(path)
+            restored = english.English.load(path)
+        np.testing.assert_array_equal(restored.clue_bridge_centers, model.clue_bridge_centers)
+        np.testing.assert_array_equal(restored.clue_bridge_weights, model.clue_bridge_weights)
+        for clue in ('____ is a hard solid mineral.', 'a ____ is a hard solid mineral.'):
+            slot = {'length': 5, 'clue': clue}
+            with patch('builtins.open', side_effect=AssertionError('No corpus access')):
+                full = crossword._rank_candidates(slot, '_____', model, set(), top_n=120)
+                filtered = crossword._rank_candidates(slot, 's____', model, set(), top_n=120)
+                replay = crossword._rank_candidates(slot, '_____', restored, set(), top_n=120)
+            self.assertEqual(full, replay)
+            self.assertEqual(filtered, [(score, word) for score, word in full if word.startswith('s')])
+            scores = np.array([score for score, _ in full], dtype=np.float64)
+            self.assertTrue((scores <= 1e-12).all())
+            self.assertAlmostEqual(float(np.exp(scores).sum()), 1.0, places=6)
+
+    def test_bridge_weights_validation_rollback_and_legacy_npz_compatibility(self):
+        model = self.model()
+        # Legacy NPZ with no ranker or bridge state
+        with tempfile.TemporaryDirectory() as temp:
+            legacy_path = str(Path(temp) / 'legacy.npz')
+            model.save(legacy_path)
+            legacy = english.English.load(legacy_path)
+        self.assertIsNone(legacy.clue_ranker_weights)
+        self.assertIsNone(legacy.clue_bridge_centers)
+        self.assertIsNone(legacy.clue_bridge_weights)
+
+        # Ranker-only NPZ keeps clue_ranker_weights (7,) and bridge fields None
+        fit_clue_ranker(model, self.definitions(), set(), steps=3)
+        with tempfile.TemporaryDirectory() as temp:
+            ranker_path = str(Path(temp) / 'ranker.npz')
+            model.save(ranker_path)
+            ranker_only = english.English.load(ranker_path)
+        self.assertEqual(ranker_only.clue_ranker_weights.shape, (7,))
+        self.assertIsNone(ranker_only.clue_bridge_centers)
+        self.assertIsNone(ranker_only.clue_bridge_weights)
+
+        # Weights without centers rejected on save and load
+        model.clue_bridge_weights = np.zeros(english.CLUE_BRIDGE_WEIGHT_DIM)
+        with tempfile.TemporaryDirectory() as temp:
+            with self.assertRaises(ValueError):
+                model.save(str(Path(temp) / 'bad.npz'))
+        model.clue_bridge_weights = None
+
+        # Fit valid bridge then test malformed weights on save and load
+        fit_clue_bridge(model, {'flame'}, definitions=self.definitions(), steps=5)
+        saved_centers = model.clue_bridge_centers.copy()
+        saved_weights = model.clue_bridge_weights.copy()
+        for bad_w in (np.zeros(10), np.full(english.CLUE_BRIDGE_WEIGHT_DIM, np.nan)):
+            model.clue_bridge_weights = bad_w
+            with tempfile.TemporaryDirectory() as temp:
+                with self.assertRaises(ValueError):
+                    model.save(str(Path(temp) / 'bad_w.npz'))
+        model.clue_bridge_weights = saved_weights.copy()
+        with tempfile.TemporaryDirectory() as temp:
+            path = str(Path(temp) / 'corrupt_w.npz')
+            model.save(path)
+            with np.load(path) as archive:
+                payload = dict(archive)
+            payload['clue_bridge_weights'] = np.full(english.CLUE_BRIDGE_WEIGHT_DIM, np.inf)
+            np.savez(path, **payload)
+            with self.assertRaises(ValueError):
+                english.English.load(path)
+
+        # Failed bridge optimization rolls back cleanly
+        with self.assertRaises(ValueError):
+            fit_clue_bridge(model, {'flame'}, definitions={'flame': self.definitions()['flame']}, steps=5)
+        np.testing.assert_array_equal(model.clue_bridge_centers, saved_centers)
+        np.testing.assert_array_equal(model.clue_bridge_weights, saved_weights)
+
+    def test_duration_gate_intact_with_clue_bridge_enabled(self):
+        for language_seconds, expected in ((7190., False), (7200., True)):
+            with self.subTest(language_seconds=language_seconds), tempfile.TemporaryDirectory() as temp:
+                model = self.model()
+                path = Path(temp) / 'bridge_candidate.npz'
+                with patch('tools.roadmap_english.time.monotonic', side_effect=[language_seconds, language_seconds + 25]), \
+                     patch('tools.roadmap_english.fit_clue_ranker', return_value={'decoder': 'ranker'}) as mock_ranker, \
+                     patch('tools.roadmap_english.fit_clue_bridge', return_value={'decoder': 'bridge'}) as mock_bridge:
+                    restored, digest, report, timing = finish_training(
+                        model, path, self.definitions(), {'flame'}, 0., clue_ranker=True, clue_bridge=True
+                    )
+                mock_ranker.assert_called_once()
+                mock_bridge.assert_called_once_with(model, {'flame'}, definitions=self.definitions())
+                self.assertEqual(timing['training_seconds'], language_seconds)
+                self.assertEqual(timing['decoder_training_seconds'], 25.)
+                self.assertIs(timing['two_hour_training_complete'], expected)
+                self.assertEqual(report['bridge'], {'decoder': 'bridge'})
+                self.assertEqual(len(digest), 64)
+                self.assertEqual(restored.words, model.words)
+
+    def test_synthetic_intersecting_crossword_solve_and_reload_reproducibility(self):
+        sentences = [
+            'stone is a hard solid mineral.',
+            'rocks are hard solid mineral.',
+            'flame is a hot bright fire.',
+            'burns are hot bright fire.',
+            'an apple is a sweet red fruit.',
+            'sweet are a sweet red fruit.',
+            'bread is a soft baked food.',
+            'baked are soft baked food.',
+            'a chair is a wooden seat.',
+            'seats are a wooden seat.',
+            'an eagle is a large wild bird.',
+            'hawks are a large wild bird.',
+            'a storm is a strong wind with rain.',
+            'gales are a strong wind with rain.',
+            'a river is a long flowing stream.',
+            'flows are a long flowing stream.',
+            'a train is a fast rail vehicle.',
+            'rails are a fast rail vehicle.',
+            'earth is a round green planet.',
+            'orbit are a round green planet.',
+            'steel is a strong heavy metal.',
+            'melts are a strong heavy metal.',
+            'a cloud is a white mist in sky.',
+            'mists are a white mist in sky.',
+            'a plant is a living green herb.',
+            'herbs are a living green herb.',
+            'a lake is a calm body of water.',
+            'pond are a calm body of water.',
+        ]
+        toks = english.tokenize(' '.join(sentences * 8))
+        model = english.English.from_text(toks, size=200, seed=7)
+        bos = model.index[english.BOS]
+        ctx, tgt = model.windows(model.ids(toks), bos)
+        rng = np.random.default_rng(7)
+        for _ in range(50):
+            perm = rng.permutation(len(tgt))
+            for start in range(0, len(tgt), 64):
+                model.train_batch(ctx[perm[start:start + 64]], tgt[perm[start:start + 64]], lr=8e-3)
+        model.seen[:] = np.maximum(model.seen, 600)
+        model.tokens = 100000
+
+        train_defs = {
+            'stone': '____ is a hard solid mineral.',
+            'flame': '____ is a hot bright fire.',
+            'apple': 'an ____ is a sweet red fruit.',
+            'bread': '____ is a soft baked food.',
+            'chair': 'a ____ is a wooden seat.',
+        }
+        eval_defs = {
+            'eagle': 'an ____ is a large wild bird.',
+            'storm': 'a ____ is a strong wind with rain.',
+            'river': 'a ____ is a long flowing stream.',
+            'train': 'a ____ is a fast rail vehicle.',
+            'earth': '____ is a round green planet.',
+            'steel': '____ is a strong heavy metal.',
+            'cloud': 'a ____ is a white mist in sky.',
+            'plant': 'a ____ is a living green herb.',
+            'lake': 'a ____ is a calm body of water.',
+        }
+        before_digest = language_digest(model)
+        fit_clue_ranker(model, train_defs, set(eval_defs), steps=120)
+        fit_clue_bridge(model, set(eval_defs), definitions=train_defs, steps=120)
+        self.assertEqual(language_digest(model), before_digest)
+
+        with tempfile.TemporaryDirectory() as temp:
+            path = str(Path(temp) / 'synth.npz')
+            model.save(path)
+            restored = english.English.load(path)
+
+        solved = 0
+        for seed in range(1, 13):
+            puzzle = crossword.generate_crossword(eval_defs, tier=2, seed=seed)
+            self.assertGreaterEqual(len(puzzle.slots), 2)
+            res = crossword.solve_crossword(puzzle.view(), model)
+            res_reload = crossword.solve_crossword(puzzle.view(), restored)
+            self.assertEqual(res['board'], res_reload['board'])
+            grade = puzzle.grade(res['board'])
+            solved += int(grade['solved'])
+        self.assertGreaterEqual(solved, 10)

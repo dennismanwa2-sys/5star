@@ -30,6 +30,7 @@ CONTEXT = 6
 HIDDEN = 256
 UNK, BOS = "<unk>", "<s>"
 WORD = re.compile(r"[a-z]+|[.!?]")
+CLUE_BRIDGE_WEIGHT_DIM = 11
 
 
 def tokenize(text):
@@ -58,6 +59,7 @@ class English:
         self.concept_step = 0
         self.clue_ranker_weights = None
         self.clue_bridge_centers = None
+        self.clue_bridge_weights = None
 
     # ---------- vocabulary ----------
     @classmethod
@@ -371,10 +373,20 @@ class English:
 
     def validate_clue_bridge(self):
         centers = getattr(self, 'clue_bridge_centers', None)
-        if centers is not None and (np.asarray(centers).shape != (2, self.W2.shape[0])
-                                    or not np.isfinite(centers).all()
-                                    or self.clue_ranker_weights is None):
+        weights = getattr(self, 'clue_bridge_weights', None)
+        if centers is None:
+            if weights is not None:
+                raise ValueError('Invalid bidirectional clue-bridge state')
+            return
+        centers_arr = np.asarray(centers)
+        if (centers_arr.shape != (2, self.W2.shape[0])
+                or not np.isfinite(centers_arr).all()
+                or self.clue_ranker_weights is None):
             raise ValueError('Invalid bidirectional clue-bridge state')
+        if weights is not None:
+            weights_arr = np.asarray(weights)
+            if weights_arr.shape != (CLUE_BRIDGE_WEIGHT_DIM,) or not np.isfinite(weights_arr).all():
+                raise ValueError('Invalid bidirectional clue-bridge state')
 
     # ---------- saving ----------
     def save(self, path):
@@ -396,6 +408,8 @@ class English:
         self.validate_clue_bridge()
         if getattr(self, 'clue_bridge_centers', None) is not None:
             payload['clue_bridge_centers'] = self.clue_bridge_centers
+        if getattr(self, 'clue_bridge_weights', None) is not None:
+            payload['clue_bridge_weights'] = np.asarray(self.clue_bridge_weights, dtype=np.float64)
         np.savez_compressed(tmp, **payload)
         os.replace(tmp, path)
 
@@ -419,6 +433,7 @@ class English:
                     m.clue_ranker_weights.shape != (7,) or not np.isfinite(m.clue_ranker_weights).all()):
                 raise ValueError('Invalid shared clue-ranker coefficients')
             m.clue_bridge_centers = d['clue_bridge_centers'] if 'clue_bridge_centers' in d else None
+            m.clue_bridge_weights = d['clue_bridge_weights'] if 'clue_bridge_weights' in d else None
             m.validate_clue_bridge()
         return m
 
