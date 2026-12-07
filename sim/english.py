@@ -30,7 +30,7 @@ CONTEXT = 6
 HIDDEN = 256
 UNK, BOS = "<unk>", "<s>"
 WORD = re.compile(r"[a-z]+|[.!?]")
-CLUE_BRIDGE_WEIGHT_DIM = 11
+CLUE_BRIDGE_WEIGHT_DIM = 10
 
 
 def tokenize(text):
@@ -59,6 +59,10 @@ class English:
         self.concept_step = 0
         self.clue_ranker_weights = None
         self.clue_bridge_centers = None
+        self.clue_bridge_e_center = None
+        self.clue_bridge_proj_e = None
+        self.clue_bridge_proj_ho = None
+        self.clue_bridge_proj_oh = None
         self.clue_bridge_weights = None
 
     # ---------- vocabulary ----------
@@ -373,20 +377,37 @@ class English:
 
     def validate_clue_bridge(self):
         centers = getattr(self, 'clue_bridge_centers', None)
+        e_center = getattr(self, 'clue_bridge_e_center', None)
+        proj_e = getattr(self, 'clue_bridge_proj_e', None)
+        proj_ho = getattr(self, 'clue_bridge_proj_ho', None)
+        proj_oh = getattr(self, 'clue_bridge_proj_oh', None)
         weights = getattr(self, 'clue_bridge_weights', None)
+        learned = (e_center, proj_e, proj_ho, proj_oh, weights)
         if centers is None:
-            if weights is not None:
+            if any(x is not None for x in learned):
                 raise ValueError('Invalid bidirectional clue-bridge state')
             return
+        h_dim = self.W2.shape[0]
+        e_dim = self.E.shape[1]
         centers_arr = np.asarray(centers)
-        if (centers_arr.shape != (2, self.W2.shape[0])
+        if (centers_arr.shape != (2, h_dim)
                 or not np.isfinite(centers_arr).all()
                 or self.clue_ranker_weights is None):
             raise ValueError('Invalid bidirectional clue-bridge state')
-        if weights is not None:
-            weights_arr = np.asarray(weights)
-            if weights_arr.shape != (CLUE_BRIDGE_WEIGHT_DIM,) or not np.isfinite(weights_arr).all():
+        if any(x is not None for x in learned):
+            if any(x is None for x in learned):
                 raise ValueError('Invalid bidirectional clue-bridge state')
+            specs = (
+                (e_center, (e_dim,)),
+                (proj_e, (e_dim, e_dim)),
+                (proj_ho, (h_dim, h_dim)),
+                (proj_oh, (h_dim, h_dim)),
+                (weights, (CLUE_BRIDGE_WEIGHT_DIM,)),
+            )
+            for arr, shape in specs:
+                a = np.asarray(arr)
+                if a.shape != shape or not np.isfinite(a).all():
+                    raise ValueError('Invalid bidirectional clue-bridge state')
 
     # ---------- saving ----------
     def save(self, path):
@@ -407,7 +428,15 @@ class English:
             payload['clue_ranker_weights'] = weights
         self.validate_clue_bridge()
         if getattr(self, 'clue_bridge_centers', None) is not None:
-            payload['clue_bridge_centers'] = self.clue_bridge_centers
+            payload['clue_bridge_centers'] = np.asarray(self.clue_bridge_centers, dtype=np.float64)
+        if getattr(self, 'clue_bridge_e_center', None) is not None:
+            payload['clue_bridge_e_center'] = np.asarray(self.clue_bridge_e_center, dtype=np.float64)
+        if getattr(self, 'clue_bridge_proj_e', None) is not None:
+            payload['clue_bridge_proj_e'] = np.asarray(self.clue_bridge_proj_e, dtype=np.float32)
+        if getattr(self, 'clue_bridge_proj_ho', None) is not None:
+            payload['clue_bridge_proj_ho'] = np.asarray(self.clue_bridge_proj_ho, dtype=np.float32)
+        if getattr(self, 'clue_bridge_proj_oh', None) is not None:
+            payload['clue_bridge_proj_oh'] = np.asarray(self.clue_bridge_proj_oh, dtype=np.float32)
         if getattr(self, 'clue_bridge_weights', None) is not None:
             payload['clue_bridge_weights'] = np.asarray(self.clue_bridge_weights, dtype=np.float64)
         np.savez_compressed(tmp, **payload)
@@ -433,6 +462,10 @@ class English:
                     m.clue_ranker_weights.shape != (7,) or not np.isfinite(m.clue_ranker_weights).all()):
                 raise ValueError('Invalid shared clue-ranker coefficients')
             m.clue_bridge_centers = d['clue_bridge_centers'] if 'clue_bridge_centers' in d else None
+            m.clue_bridge_e_center = d['clue_bridge_e_center'] if 'clue_bridge_e_center' in d else None
+            m.clue_bridge_proj_e = d['clue_bridge_proj_e'] if 'clue_bridge_proj_e' in d else None
+            m.clue_bridge_proj_ho = d['clue_bridge_proj_ho'] if 'clue_bridge_proj_ho' in d else None
+            m.clue_bridge_proj_oh = d['clue_bridge_proj_oh'] if 'clue_bridge_proj_oh' in d else None
             m.clue_bridge_weights = d['clue_bridge_weights'] if 'clue_bridge_weights' in d else None
             m.validate_clue_bridge()
         return m

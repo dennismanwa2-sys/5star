@@ -237,6 +237,10 @@ class SharedClueRankerTests(unittest.TestCase):
             model.save(path)
             restored = english.English.load(path)
         np.testing.assert_array_equal(restored.clue_bridge_centers, model.clue_bridge_centers)
+        np.testing.assert_array_equal(restored.clue_bridge_e_center, model.clue_bridge_e_center)
+        np.testing.assert_array_equal(restored.clue_bridge_proj_e, model.clue_bridge_proj_e)
+        np.testing.assert_array_equal(restored.clue_bridge_proj_ho, model.clue_bridge_proj_ho)
+        np.testing.assert_array_equal(restored.clue_bridge_proj_oh, model.clue_bridge_proj_oh)
         np.testing.assert_array_equal(restored.clue_bridge_weights, model.clue_bridge_weights)
         for clue in ('____ is a hard solid mineral.', 'a ____ is a hard solid mineral.'):
             slot = {'length': 5, 'clue': clue}
@@ -282,7 +286,7 @@ class SharedClueRankerTests(unittest.TestCase):
         fit_clue_bridge(model, {'flame'}, definitions=self.definitions(), steps=5)
         saved_centers = model.clue_bridge_centers.copy()
         saved_weights = model.clue_bridge_weights.copy()
-        for bad_w in (np.zeros(10), np.full(english.CLUE_BRIDGE_WEIGHT_DIM, np.nan)):
+        for bad_w in (np.zeros(english.CLUE_BRIDGE_WEIGHT_DIM - 1), np.full(english.CLUE_BRIDGE_WEIGHT_DIM, np.nan)):
             model.clue_bridge_weights = bad_w
             with tempfile.TemporaryDirectory() as temp:
                 with self.assertRaises(ValueError):
@@ -298,10 +302,19 @@ class SharedClueRankerTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 english.English.load(path)
 
+        # Partial projection state (missing proj_e) rejected on save
+        saved_proj_e = model.clue_bridge_proj_e.copy()
+        model.clue_bridge_proj_e = None
+        with tempfile.TemporaryDirectory() as temp:
+            with self.assertRaises(ValueError):
+                model.save(str(Path(temp) / 'partial_proj.npz'))
+        model.clue_bridge_proj_e = saved_proj_e.copy()
+
         # Failed bridge optimization rolls back cleanly
         with self.assertRaises(ValueError):
             fit_clue_bridge(model, {'flame'}, definitions={'flame': self.definitions()['flame']}, steps=5)
         np.testing.assert_array_equal(model.clue_bridge_centers, saved_centers)
+        np.testing.assert_array_equal(model.clue_bridge_proj_e, saved_proj_e)
         np.testing.assert_array_equal(model.clue_bridge_weights, saved_weights)
 
     def test_duration_gate_intact_with_clue_bridge_enabled(self):

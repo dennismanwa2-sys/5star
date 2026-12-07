@@ -565,47 +565,88 @@ def clue_cloze_scores(model, clue, cand_ids):
     return out
 
 
-def clue_bridge_joint_features(model, clue, clue_ids, pool_ids, targets_mat=None,
-                               shortlist_k=120, extra_cloze_indices=None):
-    """Joint 11-feature bridge matrix over the full unfiltered slot-length candidate pool.
+def _zscore_columns(mat):
+    """Standardize each feature column across the full unfiltered slot-length candidate pool."""
+    arr = np.asarray(mat, dtype=np.float64)
+    if arr.shape[0] == 0:
+        return arr
+    mu = arr.mean(axis=0, keepdims=True)
+    sd = arr.std(axis=0, keepdims=True)
+    return np.where(sd > 1e-9, (arr - mu) / (sd + 1e-9), 0.0)
 
-    Features: 7 shared ranker signals + 2 directional bridge associations (forward, backward)
-    + 2 frozen-LM generative cloze log-likelihoods (post-blank over top-K shortlist, prefix).
+
+def clue_bridge_joint_features(model, clue_ids, pool_ids, targets_mat=None, projections=None):
+    """Standardized 10-feature bridge matrix over the full unfiltered slot-length candidate pool.
+
+    Features:
+      - 3 unprojected IDF-mean associations (E@E, H@O, O@H)
+      - 3 max-token associations (max E@E, max H@O, max O@H)
+      - 1 frequency prior (log1p(seen) / 10)
+      - 3 residual-InfoNCE semantic projections (E->E, O->H, H->O)
+    Every column is z-scored over the full unfiltered length-L universe before crossing filters.
     """
+    model.validate_clue_bridge()
+    if getattr(model, 'clue_bridge_centers', None) is None:
+        raise ValueError("Clue bridge centers are not initialized")
     pool_arr = np.asarray(pool_ids, dtype=np.int64)
     n_pool = len(pool_arr)
     if n_pool == 0:
         return np.empty((0, eng_mod.CLUE_BRIDGE_WEIGHT_DIM), dtype=np.float64)
-    rank_feats = clue_ranker_features(model, clue_ids, pool_arr, targets_mat)
-    bridge_comp = clue_bridge_components(model, clue_ids, pool_arr)
-    if shortlist_k is not None and n_pool > shortlist_k:
-        cal = np.asarray(model.clue_ranker_weights, dtype=np.float64)
-        r_score = rank_feats @ cal
-        b_score = bridge_comp.sum(axis=1)
-        stage1 = ((r_score - r_score.mean()) / (r_score.std() + 1e-9)
-                  + (b_score - b_score.mean()) / (b_score.std() + 1e-9))
-        shortlist_idx = np.argsort(-stage1, kind="mergesort")[:shortlist_k]
-    else:
-        shortlist_idx = np.arange(n_pool, dtype=np.int64)
+    clue_arr = np.asarray(clue_ids, dtype=np.int64)
+    log_seen = np.log1p(model.seen[pool_arr].astype(np.float64)) / 10.0
+    if len(clue_arr) == 0:
+        zeros = np.zeros((n_pool, eng_mod.CLUE_BRIDGE_WEIGHT_DIM), dtype=np.float64)
+        zeros[:, 6] = log_seen
+        return _zscore_columns(zeros)
 
-    cloze = np.zeros((n_pool, 2), dtype=np.float64)
-    if extra_cloze_indices is not None:
-        eval_idx = np.unique(np.concatenate([shortlist_idx, np.asarray(list(extra_cloze_indices), dtype=np.int64)]))
+    if projections is not None:
+        e_center, proj_e, proj_ho, proj_oh = projections
     else:
-        eval_idx = shortlist_idx
-    eval_cloze = clue_cloze_scores(model, clue, pool_arr[eval_idx])
-    if len(eval_idx) < n_pool:
-        if extra_cloze_indices is not None:
-            sl_mask = np.isin(eval_idx, shortlist_idx)
-            post_floor = float(eval_cloze[sl_mask, 0].min()) if sl_mask.any() else 0.0
-        else:
-            post_floor = float(eval_cloze[:, 0].min()) if len(eval_cloze) else 0.0
-        cloze[:, 0] = post_floor
-        cloze[:, 1] = clue_cloze_prefix_scores(model, clue, pool_arr)
-        cloze[eval_idx, 0] = eval_cloze[:, 0]
-    else:
-        cloze[eval_idx] = eval_cloze
-    return np.hstack((rank_feats, bridge_comp, cloze)).astype(np.float64)
+        e_center = getattr(model, 'clue_bridge_e_center', None)
+        proj_e = getattr(model, 'clue_bridge_proj_e', None)
+        proj_ho = getattr(model, 'clue_bridge_proj_ho', None)
+        proj_oh = getattr(model, 'clue_bridge_proj_oh', None)
+        if any(x is None for x in (e_center, proj_e, proj_ho, proj_oh)):
+            raise ValueError("Clue bridge projections are not initialized")
+
+    hc, oc = np.asarray(model.clue_bridge_centers, dtype=np.float64)
+    ec = np.asarray(e_center, dtype=np.float64)
+    ids = np.concatenate((clue_arr, pool_arr)).tolist()
+    hidden = model.clue_hidden_vectors(ids).astype(np.float64) - hc
+    output = model.W2.T[ids].astype(np.float64) - oc
+    emb = model.E[ids].astype(np.float64) - ec
+    hidden /= np.linalg.norm(hidden, axis=1, keepdims=True) + 1e-9
+    output /= np.linalg.norm(output, axis=1, keepdims=True) + 1e-9
+    emb /= np.linalg.norm(emb, axis=1, keepdims=True) + 1e-9
+
+    n = len(clue_arr)
+    seen = np.maximum(model.seen.astype(np.float64), 1.0)
+    idf = np.maximum(np.log((seen.max() + 10.0) / (seen[clue_arr] + 10.0)), 0.05)
+    idf /= idf.sum()
+
+    q_o = (output[:n] * idf[:, None]).sum(0)
+    q_h = (hidden[:n] * idf[:, None]).sum(0)
+    q_e = (emb[:n] * idf[:, None]).sum(0)
+    q_o_u = q_o / (np.linalg.norm(q_o) + 1e-9)
+    q_h_u = q_h / (np.linalg.norm(q_h) + 1e-9)
+    q_e_u = q_e / (np.linalg.norm(q_e) + 1e-9)
+
+    h_pool, o_pool, e_pool = hidden[n:], output[n:], emb[n:]
+    u_e = e_pool @ q_e_u
+    u_ho = h_pool @ q_o_u
+    u_oh = o_pool @ q_h_u
+    max_e = (e_pool @ emb[:n].T).max(axis=1)
+    max_ho = (h_pool @ output[:n].T).max(axis=1)
+    max_oh = (o_pool @ hidden[:n].T).max(axis=1)
+
+    m_e = np.asarray(proj_e, dtype=np.float64)
+    m_ho = np.asarray(proj_ho, dtype=np.float64)
+    m_oh = np.asarray(proj_oh, dtype=np.float64)
+    s_e = e_pool @ (q_e_u @ m_e)
+    s_ho = h_pool @ (q_o_u @ m_ho)
+    s_oh = o_pool @ (q_h_u @ m_oh)
+
+    return _zscore_columns(np.column_stack((u_e, u_ho, u_oh, max_e, max_ho, max_oh, log_seen, s_e, s_ho, s_oh)))
 
 
 def _rank_candidates(slot, pattern, english_model, world_words, E_norm=None, W2_norm=None, top_n=40, concept_V=None):
@@ -639,7 +680,7 @@ def _rank_candidates(slot, pattern, english_model, world_words, E_norm=None, W2_
             b_weights = getattr(english_model, 'clue_bridge_weights', None)
             if b_weights is not None:
                 joint = clue_bridge_joint_features(
-                    english_model, slot['clue'], clue_ids, pool_ids, targets_mat=concept_V, shortlist_k=120
+                    english_model, clue_ids, pool_ids, targets_mat=concept_V
                 )
                 logits = joint @ np.asarray(b_weights, dtype=np.float64)
             else:
