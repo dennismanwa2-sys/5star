@@ -133,6 +133,62 @@ class LearnedPlanningTests(unittest.TestCase):
                              restored.choose(a, [['forward'], ['other']]))
         self.assertEqual(model.to_dict(), restored.to_dict())
 
+    def test_reset_episode_clears_last_after_and_avoids_double_reset(self):
+        model = LearnedGameModel(seed=23, depth=4, epsilon=0.2)
+        ep1_a = {'tableau': [[12], [11]], 'face_down_counts': [0, 1], 'stock_count': 10}
+        ep1_b = {'tableau': [[12, 11], []], 'face_down_counts': [0, 1], 'stock_count': 10}
+        ep2_a = {'tableau': [[10], [9]], 'face_down_counts': [0, 1], 'stock_count': 10}
+        ep2_b = {'tableau': [[10, 9], []], 'face_down_counts': [0, 1], 'stock_count': 10}
+        # End episode 1 via truncation (terminal=False) so _last_after is non-None.
+        model.learn(ep1_a, ['move', 1, 1, 0], 0.1, ep1_b, False)
+        self.assertIsNotNone(model._last_after)
+
+        reset_calls = 0
+        orig_reset = model._reset_episode
+        def counting_reset():
+            nonlocal reset_calls
+            reset_calls += 1
+            orig_reset()
+        model._reset_episode = counting_reset
+
+        # Starting episode 2 with choose() + learn() must reset only once and preserve episode state.
+        model.choose(ep2_a, [['move', 1, 1, 0], ['deal']])
+        self.assertEqual(reset_calls, 1)
+        self.assertIsNone(model._last_after)
+        self.assertTrue(model._ep_has_sp)
+        noise_after_choose = dict(model._ep_op_noise)
+
+        model.learn(ep2_a, ['move', 1, 1, 0], 0.1, ep2_b, False)
+        self.assertEqual(reset_calls, 1)
+        self.assertTrue(model._ep_has_sp)
+        self.assertEqual(model._ep_op_noise, noise_after_choose)
+
+    def test_terminal_win_uses_explicit_won_and_obs_flag_with_reward_fallback(self):
+        model = LearnedGameModel(seed=31, depth=4, epsilon=0.0)
+        s0 = {'state': 'start'}
+        # 1. Observation 'won': True counts as a win even when reward < 1.0.
+        model.learn(s0, ['a'], 0.2, {'state': 'end1', 'won': True}, True)
+        self.assertEqual(model.episodes_done, 1)
+        self.assertEqual(model.ep_wins, 1)
+        # 2. Observation 'won': False counts as a loss even when reward >= 1.0.
+        model.learn(s0, ['b'], 2.5, {'state': 'end2', 'won': False}, True)
+        self.assertEqual(model.episodes_done, 2)
+        self.assertEqual(model.ep_wins, 1)
+        # 3. Explicit won parameter takes precedence over both obs['won'] and reward.
+        model.learn(s0, ['c'], 0.0, {'state': 'end3', 'won': False}, True, won=True)
+        self.assertEqual(model.episodes_done, 3)
+        self.assertEqual(model.ep_wins, 2)
+        model.learn(s0, ['d'], 5.0, {'state': 'end4', 'won': True}, True, won=False)
+        self.assertEqual(model.episodes_done, 4)
+        self.assertEqual(model.ep_wins, 2)
+        # 4. Fallback to float(reward) >= 1.0 when both won and obs['won'] are absent.
+        model.learn(s0, ['e'], 1.0, {'state': 'end5'}, True)
+        self.assertEqual(model.episodes_done, 5)
+        self.assertEqual(model.ep_wins, 3)
+        model.learn(s0, ['f'], 0.5, {'state': 'end6'}, True)
+        self.assertEqual(model.episodes_done, 6)
+        self.assertEqual(model.ep_wins, 3)
+
     def test_referee_and_player_process_json_only_smoke(self):
         from tools.game_baseline import referee_worker, player_worker, rpc
         ctx = mp.get_context('spawn')

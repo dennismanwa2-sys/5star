@@ -274,13 +274,14 @@ class LearnedGameModel:
         self._ep_canon_next.clear()
         self._ep_op_noise.clear()
         self._ep_has_sp = False
+        self._last_after = None
 
     def _maybe_new_episode(self, key):
         if self._last_after is not None and key != self._last_after:
             self._flush_episode()
             self._reset_episode()
 
-    def learn(self, before, action, reward, after, terminal):
+    def learn(self, before, action, reward, after, terminal, won=None):
         key, nxt = state_key(before), state_key(after)
         ckey, cnxt = canonical_state_key(before), canonical_state_key(after)
         self._maybe_new_episode(key)
@@ -314,7 +315,13 @@ class LearnedGameModel:
             self.discoveries.append({'note': 'observed positive transition', 'state': key,
                                      'action': action, 'reward': reward})
         if terminal:
-            self._flush_episode(won=(float(reward) >= 1.0))
+            if won is not None:
+                ep_won = bool(won)
+            elif isinstance(after, dict) and after.get('won') is not None:
+                ep_won = bool(after['won'])
+            else:
+                ep_won = float(reward) >= 1.0
+            self._flush_episode(won=ep_won)
             self._reset_episode()
 
     def _value(self, key, depth, seen):
@@ -419,7 +426,6 @@ class LearnedGameModel:
                 'episodes_done': self.episodes_done,
                 'ep_wins': self.ep_wins,
                 'consec_losses': self._consec_losses,
-                'has_sp': self._ep_has_sp,
                 'rng_state': self.rng.getstate()}
 
     @classmethod
@@ -439,7 +445,6 @@ class LearnedGameModel:
         model.episodes_done = int(data.get('episodes_done', 0))
         model.ep_wins = int(data.get('ep_wins', 0))
         model._consec_losses = int(data.get('consec_losses', 0))
-        model._ep_has_sp = bool(data.get('has_sp', False))
         def tuples(value):
             return tuple(tuples(x) for x in value) if isinstance(value, list) else value
         model.rng.setstate(tuples(data['rng_state']))

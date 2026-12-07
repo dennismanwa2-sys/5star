@@ -426,12 +426,19 @@ class SpiderExperienceOnlyMasteryTests(unittest.TestCase):
             if d:
                 break
         model._flush_episode(won=True)
-        restored = LearnedGameModel.from_dict(json.loads(json.dumps(model.to_dict())))
+        payload = json.loads(json.dumps(model.to_dict()))
+        self.assertNotIn('has_sp', payload)
+        restored = LearnedGameModel.from_dict(payload)
         self.assertEqual(restored.episodes_done, model.episodes_done)
         self.assertEqual(restored.ep_wins, model.ep_wins)
-        self.assertEqual(restored._ep_has_sp, model._ep_has_sp)
+        self.assertFalse(restored._ep_has_sp)
         self.assertEqual(restored._consec_losses, model._consec_losses)
         self.assertEqual(restored.feature_returns, model.feature_returns)
+        # Legacy checkpoints containing ephemeral 'has_sp' are tolerated cleanly.
+        legacy_payload = dict(payload, has_sp=True)
+        legacy_restored = LearnedGameModel.from_dict(legacy_payload)
+        self.assertFalse(legacy_restored._ep_has_sp)
+        self.assertEqual(legacy_restored.ep_wins, model.ep_wins)
 
     def test_experience_only_learner_promotes_on_suit1_certified(self):
         from sim.game_learning import GameCurriculum, LearnedGameModel
