@@ -609,27 +609,7 @@ class SurvivalPlanner:
                 nd = _dist(nx, ny, tx, ty)
                 if nd < best_d:
                     best_d, best_i = nd, ci
-        if best_i is not None:
-            return best_i
-        if any(h is None for h in obs["hands"]):
-            reach_stones = [r for r in obs["reach"] if r["type"] == "item" and _is_hard_stone(r["f"])]
-            if len(reach_stones) >= 2:
-                for i in range(n_plain):
-                    c = cands[i]
-                    if c[0][0] != "grab" or not c[3] or c[3][0] != "item" or not _is_hard_stone(c[3][1]):
-                        continue
-                    f_a = c[3][1]
-                    ha = round(f_a[6], 2)
-                    for rb in reach_stones:
-                        hb = round(rb["f"][6], 2)
-                        h1, h2 = sorted((ha, hb))
-                        pk = f"{h1:.2f}:{h2:.2f}"
-                        hits_now, flashes_now = self.stone_pair_hits.get(pk, [0, 0])
-                        if flashes_now > 0 or hits_now >= 16:
-                            continue
-                        if float(model.predict("hit", model_inputs("hit", ("item", rb["f"]), f_a, obs=obs))[fk]) > 0.25:
-                            return i
-        return None
+        return best_i
 
     def _explore_move_idx(self, obs, cands, brain=None):
         """Pick an unblocked non-fire move avoiding recent tiles and bad water (inland bias)."""
@@ -1089,7 +1069,7 @@ class SurvivalPlanner:
 
     def _stone_hypothesis_idx(self, brain, obs, cands, n_plain):
         """Experience-only hypothesis-testing: knock an under-tested hard-stone pair when
-        Adam's own world model still predicts flash > 0.35 and no flash has been observed."""
+        Adam's own world model still predicts flash > 0.25 and no flash has been observed."""
         model = getattr(brain, "model", None)
         if model is None or not hasattr(model, "predict"):
             return None
@@ -1111,7 +1091,27 @@ class SurvivalPlanner:
             pred_f = float(model.predict("hit", model_inputs("hit", target, tool, obs=obs))[fk])
             if pred_f > best_p:
                 best_p, best_i = pred_f, i
-        return best_i
+        if best_i is not None:
+            return best_i
+        if any(h is None for h in obs["hands"]):
+            reach_stones = [r for r in obs["reach"] if r["type"] == "item" and _is_hard_stone(r["f"])]
+            if len(reach_stones) >= 2:
+                for i in range(n_plain):
+                    c = cands[i]
+                    if c[0][0] != "grab" or not c[3] or c[3][0] != "item" or not _is_hard_stone(c[3][1]):
+                        continue
+                    f_a = c[3][1]
+                    ha = round(f_a[6], 2)
+                    for rb in reach_stones:
+                        hb = round(rb["f"][6], 2)
+                        h1, h2 = sorted((ha, hb))
+                        pk = f"{h1:.2f}:{h2:.2f}"
+                        hits_now, flashes_now = self.stone_pair_hits.get(pk, [0, 0])
+                        if flashes_now > 0 or hits_now >= 16:
+                            continue
+                        if float(model.predict("hit", model_inputs("hit", ("item", rb["f"]), f_a, obs=obs))[fk]) > 0.25:
+                            return i
+        return None
 
     def choose_action(self, brain, obs, cands, totals, n_plain, rng):
         """Return index into ``cands`` when survival/fire/chemistry needs guidance, else ``None``."""

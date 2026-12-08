@@ -1304,12 +1304,21 @@ class SurvivalPlannerTests(unittest.TestCase):
             self.assertIsNotNone(idx)
             self.assertEqual(cands[idx][0][0], "hit")
 
-            # Once Adam's own model is calibrated (flash=0.10 <= 0.35), planner yields None cleanly.
+            # Once Adam's own model is calibrated (flash=0.10 <= 0.25), planner yields None cleanly.
             low_pred = [0.0] * len(learning.wm.OUTCOMES)
             low_pred[fk] = 0.10
             with patch.object(adam.brain.model, "predict", return_value=low_pred):
                 idx2 = p.choose_action(adam.brain, obs, cands, [0.0] * len(cands), len(cands), random.Random(79))
             self.assertIsNone(idx2)
+
+            # _bfs_move_idx returns None cleanly (no NameError) when all moves are blocked even with >=2 stones in reach.
+            w.add_item(w.idx(8, 8), items.stone(w, flint=False))
+            w.add_item(w.idx(8, 8), items.stone(w, flint=False))
+            adam.hands = [None, None]
+            obs_blk = bots.observe(w, adam)
+            p._blocked = [(8 + dx, 8 + dy) for dx, dy in survival_planner.DIRS8]
+            cands_blk = adam.brain._candidates(obs_blk, random.Random(80))
+            self.assertIsNone(p._bfs_move_idx(obs_blk, cands_blk, 12, 12, stop_dist=0))
 
 
     def test_winter_hearth_places_ember_item_when_no_lit_item_on_fire(self):
