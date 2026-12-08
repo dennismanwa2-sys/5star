@@ -1,6 +1,5 @@
 """Backup-only two-hour mixed English/concept pass; never promotes automatically."""
 import argparse
-import copy
 import hashlib
 import io
 import json
@@ -237,6 +236,59 @@ def multiview_concept_windows(model, signals):
     )
 
 
+def split_train_calibration(train_definitions, heldout):
+    """Split TRAIN definitions into family-disjoint (train_lm, train_cal) sets.
+
+    `train_cal` is held out from LM definition/concept batches and `concept_U`
+    so decoder MAP calibration sees genuinely out-of-sample LM and `concept_U`
+    features without overfitting or zero-clipping `concept_U`.
+    """
+    base_forbidden = holdout_forms(heldout)
+    clean = {
+        w: c for w, c in train_definitions.items()
+        if w.lower() not in base_forbidden and not (set(english.tokenize(c)) & base_forbidden)
+    }
+    fams = definition_families(clean)
+    train_cal = {
+        w: c for w, c in clean.items()
+        if int(hashlib.sha256(('n4-cal:' + fams[w]).encode()).hexdigest()[:8], 16) % 5 < 2
+    }
+    cal_forbidden = holdout_forms(set(heldout) | set(train_cal))
+    train_lm = {
+        w: c for w, c in clean.items()
+        if w.lower() not in cal_forbidden and not (set(english.tokenize(c)) & cal_forbidden)
+    }
+    if len(train_cal) < 2 or len(train_lm) < 2:
+        return dict(clean), dict(clean)
+    return train_lm, train_cal
+
+
+def wiki_concept_signals(wiki_bytes, model, heldout, max_pairs=8000):
+    """Extract zero-leakage (target, clue) lead pairs from SimpleWikipedia for LM concept batches."""
+    if not wiki_bytes or max_pairs <= 0:
+        return []
+    forbidden = holdout_forms(heldout)
+    signals = []
+    seen_targets = set()
+    for match in re.finditer(rb'(?m)^([A-Za-z]{3,11})\r?\n([^\r\n]+)', wiki_bytes):
+        w = match.group(1).decode('ascii').lower()
+        if w in forbidden or w in seen_targets or not model.knows(w, 50):
+            continue
+        para = re.sub(r'\s*\([^)]*\)', '', match.group(2)[:450].decode('utf-8', errors='ignore'))
+        sent = re.split(r'(?<=[.!?])\s+', para)[0]
+        if len(sent) < 12 or len(sent) > 220:
+            continue
+        toks = english.tokenize(sent)
+        if set(toks) & forbidden:
+            continue
+        masked = re.sub(r'\b' + re.escape(w) + r'\b', '____', sent, flags=re.I)
+        signals.append({'target': w, 'clue': masked})
+        seen_targets.add(w)
+        if len(signals) >= max_pairs:
+            break
+    return signals
+
+
 def build_concept_head_dataset(wiki_bytes, model, heldout, rng, max_len=24, extra_signals=()):
     """Build zero-leakage (ctx_ids, ctx_weights, target_ids, candidate_ids) for model.concept_U."""
     forbidden = holdout_forms(heldout)
@@ -447,8 +499,9 @@ def _fit_nonneg_map_weights(feature_mats, targets, reg=0.1, steps=200, lr=0.08):
     return weights, loss
 
 
-def fit_clue_bridge(model, heldout, definitions=None, steps=60, regularization=.1,
-                    learning_rate=.08, reg_e=.5, reg_ho=1.0, scale=8.0, inner_folds=3):
+def fit_clue_bridge(model, heldout, definitions=None, steps=60, regularization=.5,
+                    learning_rate=.08, reg_e=.5, reg_ho=1.0, scale=8.0, inner_folds=3,
+                    calibration_definitions=None):
     """Fit bridge centering stats and optional OOF-stacked residual-InfoNCE MAP bridge on TRAIN data only.
 
     No clue labels, candidate eligibility bank, or per-word learned table is saved.
@@ -456,7 +509,7 @@ def fit_clue_bridge(model, heldout, definitions=None, steps=60, regularization=.
     if model.clue_ranker_weights is None:
         raise ValueError('Bidirectional bridge requires the shared clue ranker')
     def _is_real(val):
-        return isinstance(val, (int, float, np.number)) and not isinstance(val, bool) and bool(np.isfinite(val))
+        return isinstance(val, (int, float, np.integer, np.floating)) and not isinstance(val, bool) and bool(np.isfinite(val))
     if not isinstance(steps, int) or isinstance(steps, bool) or steps <= 0 or not _is_real(regularization) or regularization < 0:
         raise ValueError('Invalid clue-bridge optimization settings')
     if not _is_real(learning_rate) or learning_rate <= 0:
@@ -596,35 +649,12 @@ def fit_clue_bridge(model, heldout, definitions=None, steps=60, regularization=.
                    for ex in examples]
         active_buckets = sorted({b for b in buckets if any(k != b for k in buckets)})
 
-        v_f32 = v_mat.astype(np.float32)
+        # Always evaluate the actual trained concept_U (or concept_targets fallback);
+        # never discard Wikipedia-trained concept_U with an empty-corpus OOF proxy.
+        u_eval = u_raw.astype(np.float64) if has_concept_u else v_mat
+        u_eval_n = u_eval / (np.linalg.norm(u_eval, axis=1, keepdims=True) + 1e-9)
 
-        def _oof_concept_u(indices, seed_val):
-            if not has_concept_u:
-                return v_mat, v_mat
-            tr_sigs = [{'clue': examples[i][1], 'target': examples[i][0]} for i in indices]
-            rng_b = np.random.default_rng(seed_val)
-            c_ctx, c_wts, c_tgt, c_cands = build_concept_head_dataset(
-                b'', model, heldout, rng_b, extra_signals=tr_sigs
-            )
-            if not len(c_tgt) or not len(c_cands):
-                return v_mat, v_mat
-            m_tmp = copy.copy(model)
-            m_tmp.concept_U = None
-            m_tmp._concept_adam = None
-            m_tmp.concept_step = 0
-            n_steps = min(80, max(20, steps))
-            b_sz = min(256, len(c_tgt))
-            for _ in range(n_steps):
-                bi = rng_b.integers(0, len(c_tgt), size=b_sz)
-                m_tmp.train_concept_batch(
-                    c_ctx[bi], c_wts[bi], c_tgt[bi], c_cands,
-                    lr=4e-3, scale=14.0, reg=0.05, k_neg=512, rng=rng_b, targets_mat=v_f32,
-                )
-            u_b = m_tmp.concept_U.astype(np.float64)
-            u_bn = u_b / (np.linalg.norm(u_b, axis=1, keepdims=True) + 1e-9)
-            return u_b, u_bn
-
-        def _assemble_features(ex_idx, m_e_cur, m_ho_cur, m_oh_cur, u_cur, u_cur_n):
+        def _assemble_features(ex_idx, m_e_cur, m_ho_cur, m_oh_cur):
             _, _, p_pos, c_pos, c_arr, _, _, q_e_u, q_h_u, q_o_u, _, _, _, base_raw = examples[ex_idx]
             s_e = e_a[p_pos] @ (q_e_u @ m_e_cur)
             s_ho = h_a[p_pos] @ (q_o_u @ m_ho_cur)
@@ -633,10 +663,10 @@ def fit_clue_bridge(model, heldout, definitions=None, steps=60, regularization=.
             pm_ho = (h_a[p_pos] @ (o_a[c_pos] @ m_ho_cur).T).max(axis=1)
             pm_oh = (o_a[p_pos] @ (h_a[c_pos] @ m_oh_cur).T).max(axis=1)
             wt = _clue_weights(c_arr)
-            q_u = (u_cur[c_arr] * wt[:, None]).sum(0)
+            q_u = (u_eval[c_arr] * wt[:, None]).sum(0)
             q_u /= np.linalg.norm(q_u) + 1e-9
             s_cu = v_a[p_pos] @ q_u
-            max_cu = (v_a[p_pos] @ u_cur_n[c_arr].T).max(axis=1)
+            max_cu = (v_a[p_pos] @ u_eval_n[c_arr].T).max(axis=1)
             return crossword._zscore_columns(np.column_stack((
                 base_raw, s_e, s_ho, s_oh, pm_e, pm_ho, pm_oh, s_cu, max_cu,
             )))
@@ -653,9 +683,8 @@ def fit_clue_bridge(model, heldout, definitions=None, steps=60, regularization=.
                 m_e_b = _fit_residual_infonce(qe_tr, e_a, tg_tr, reg_e, steps=steps, lr=learning_rate, scale=scale).astype(np.float64)
                 m_ho_b = _fit_residual_infonce(qo_tr, h_a, tg_tr, reg_ho, steps=steps, lr=learning_rate, scale=scale).astype(np.float64)
                 m_oh_b = _fit_residual_infonce(qh_tr, o_a, tg_tr, reg_ho, steps=steps, lr=learning_rate, scale=scale).astype(np.float64)
-                u_b, u_bn = _oof_concept_u(tr, 20261207 + int(b))
                 for i in va:
-                    oof_features[i] = _assemble_features(i, m_e_b, m_ho_b, m_oh_b, u_b, u_bn)
+                    oof_features[i] = _assemble_features(i, m_e_b, m_ho_b, m_oh_b)
         else:
             qe_tr = np.concatenate((q_e_all, qh_e_all), axis=0)
             qo_tr = np.concatenate((q_o_all, qh_o_all), axis=0)
@@ -664,13 +693,19 @@ def fit_clue_bridge(model, heldout, definitions=None, steps=60, regularization=.
             m_e_in = _fit_residual_infonce(qe_tr, e_a, tg_tr, reg_e, steps=steps, lr=learning_rate, scale=scale).astype(np.float64)
             m_ho_in = _fit_residual_infonce(qo_tr, h_a, tg_tr, reg_ho, steps=steps, lr=learning_rate, scale=scale).astype(np.float64)
             m_oh_in = _fit_residual_infonce(qh_tr, o_a, tg_tr, reg_ho, steps=steps, lr=learning_rate, scale=scale).astype(np.float64)
-            u_in = u_raw.astype(np.float64) if has_concept_u else v_mat
-            u_in_n = u_in / (np.linalg.norm(u_in, axis=1, keepdims=True) + 1e-9)
             for i in range(len(examples)):
-                oof_features[i] = _assemble_features(i, m_e_in, m_ho_in, m_oh_in, u_in, u_in_n)
+                oof_features[i] = _assemble_features(i, m_e_in, m_ho_in, m_oh_in)
 
-        targets_pool = [ex[5] for ex in examples]
-        weights, loss = _fit_nonneg_map_weights(oof_features, targets_pool, reg=regularization, steps=max(steps, 160), lr=learning_rate)
+        if calibration_definitions is not None:
+            cal_words = {w.lower() for w in calibration_definitions}
+            cal_idx = [i for i, ex in enumerate(examples) if ex[0] in cal_words]
+            if len(cal_idx) < 2:
+                cal_idx = list(range(len(examples)))
+        else:
+            cal_idx = list(range(len(examples)))
+        cal_features = [oof_features[i] for i in cal_idx]
+        cal_targets = [examples[i][5] for i in cal_idx]
+        weights, loss = _fit_nonneg_map_weights(cal_features, cal_targets, reg=regularization, steps=max(steps, 160), lr=learning_rate)
 
         qe_full = np.concatenate((q_e_all, qh_e_all), axis=0)
         qo_full = np.concatenate((q_o_all, qh_o_all), axis=0)
@@ -698,13 +733,20 @@ def fit_clue_bridge(model, heldout, definitions=None, steps=60, regularization=.
             'weight_dim': english.CLUE_BRIDGE_WEIGHT_DIM, 'official_test_clues_used': False}
 
 
-def finish_training(model, output, definitions, heldout, started, clue_ranker=False, clue_bridge=False):
+def finish_training(model, output, definitions, heldout, started, clue_ranker=False, clue_bridge=False,
+                    calibration_definitions=None):
     """Freeze the language-phase clock before optional decoder fitting or saving."""
     language_end = time.monotonic()
     language_seconds = language_end - started
-    ranker_report = fit_clue_ranker(model, definitions, heldout) if clue_ranker or clue_bridge else None
+    ranker_defs = calibration_definitions if calibration_definitions is not None else definitions
+    ranker_report = fit_clue_ranker(model, ranker_defs, heldout) if clue_ranker or clue_bridge else None
     if clue_bridge:
-        ranker_report['bridge'] = fit_clue_bridge(model, heldout, definitions=definitions)
+        if calibration_definitions is not None:
+            ranker_report['bridge'] = fit_clue_bridge(
+                model, heldout, definitions=definitions, calibration_definitions=calibration_definitions
+            )
+        else:
+            ranker_report['bridge'] = fit_clue_bridge(model, heldout, definitions=definitions)
     decoder_seconds = time.monotonic() - language_end if clue_ranker or clue_bridge else 0.
     model, digest = save_final_snapshot(model, output)
     timing = {'training_seconds': language_seconds, 'decoder_training_seconds': decoder_seconds,
@@ -878,18 +920,21 @@ def run(args):
         report = {'stage': 'before', **evaluate(model, valid, test, full=True, book_tokens=book_tokens)}
         append(directory / 'english-reports.jsonl', report)
         print(json.dumps(report), flush=True)
-        signals = [{"clue": clue, "target": w} for w, clue in train.items()]
+        train_lm, train_cal = split_train_calibration(train, set(test))
+        lm_heldout = set(test) | set(train_cal)
+        signals = [{"clue": clue, "target": w} for w, clue in train_lm.items()]
         for seed in range(101, 125):
-            puzzle = crossword.generate_crossword(train, tier=1, seed=seed)
+            puzzle = crossword.generate_crossword(train_lm, tier=1, seed=seed)
             result = crossword.solve_crossword(puzzle.view(), model)
             signals.extend(crossword.clue_to_concept_signals(puzzle.grade(result['board'])))
-        signals = filter_concept_signals(signals, set(test))
-        cx, cy = multiview_concept_windows(model, signals)
-        text = '\n'.join(definitions[w] for w in train)
-        dx, dy = heldout_text_windows(english.tokenize(text), model, set(test))
+        signals = filter_concept_signals(signals, lm_heldout)
+        wiki_sigs = wiki_concept_signals(wiki_bytes, model, lm_heldout)
+        cx, cy = multiview_concept_windows(model, wiki_sigs + signals)
+        text = '\n'.join(definitions[w] for w in train_lm)
+        dx, dy = heldout_text_windows(english.tokenize(text), model, lm_heldout)
         rng = np.random.default_rng(20261204)
         ch_ctx, ch_wts, ch_tgt, ch_cands = build_concept_head_dataset(
-            wiki_bytes, model, set(test), rng, extra_signals=signals
+            wiki_bytes, model, lm_heldout, rng, extra_signals=signals
         )
         del wiki_bytes
         forbidden = holdout_forms(test)
@@ -924,11 +969,11 @@ def run(args):
                     if not len(y):
                         raise ValueError('Empty corpus window')
                     pools.append((x, y))
-                # ~40.6% Wiki, ~40.6% stories, ~9.4% definitions, ~9.4% multi-view concepts.
+                # ~46.9% Wiki, ~46.9% stories, ~3.1% definitions, ~3.1% broad multi-view concepts.
                 for _ in range(80):
                     bx, by = [], []
-                    for name, x, y, count in [('wiki', *pools[0], 104), ('stories', *pools[1], 104),
-                                             ('definitions', dx, dy, 24), ('concepts', cx, cy, 24)]:
+                    for name, x, y, count in [('wiki', *pools[0], 120), ('stories', *pools[1], 120),
+                                             ('definitions', dx, dy, 8), ('concepts', cx, cy, 8)]:
                         if not len(y):
                             continue
                         ids = rng.integers(0, len(y), size=count)
@@ -937,7 +982,7 @@ def run(args):
                     perm = rng.permutation(len(y))
                     loss = model.train_batch(
                         x[perm], y[perm], lr=args.lr, excluded_output_ids=excluded_outputs,
-                        anchor=anchor, anchor_reg=1e-3,
+                        anchor=anchor, anchor_reg=3e-3,
                     )
                     if not np.isfinite(loss):
                         raise ValueError('Nonfinite training loss; candidate not promoted')
@@ -974,7 +1019,7 @@ def run(args):
                 windows_seen += 1
         model, candidate_hash, ranker_report, timing = finish_training(
             model, out, train, set(test), started, bool(getattr(args, 'clue_ranker', False)),
-            bool(getattr(args, 'clue_bridge', False)))
+            bool(getattr(args, 'clue_bridge', False)), calibration_definitions=train_cal)
         final = {'stage': 'final', 'training_seconds': timing['training_seconds'],
                  'decoder_training_seconds': timing['decoder_training_seconds'],
                  'batches': batches, 'source_examples': counts, **evaluate(model, valid, test, full=True, book_tokens=book_tokens)}

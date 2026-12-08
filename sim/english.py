@@ -150,7 +150,7 @@ class English:
 
     def train_batch(self, ctx, target, lr=1e-3, excluded_output_ids=None, anchor=None, anchor_reg=0.0):
         """Train on allowed outputs only; held-out output rows and Adam state stay frozen."""
-        if (isinstance(anchor_reg, bool) or not isinstance(anchor_reg, (int, float, np.number))
+        if (isinstance(anchor_reg, bool) or not isinstance(anchor_reg, (int, float, np.integer, np.floating))
                 or not np.isfinite(anchor_reg) or anchor_reg < 0
                 or float(anchor_reg) > float(np.finfo(np.float32).max)):
             raise ValueError('Invalid anchor regularization')

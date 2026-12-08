@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 import numpy as np
 from sim import crossword, english
-from tools.roadmap_english import clue_ranker_examples, fit_clue_ranker, fit_clue_bridge, finish_training, holdout_forms, multiview_concept_windows
+from tools.roadmap_english import clue_ranker_examples, fit_clue_ranker, fit_clue_bridge, finish_training, holdout_forms, multiview_concept_windows, split_train_calibration, wiki_concept_signals
 from tools.crossword_decoder_study import development_split, development_tier1_bank, evaluate_retrieval, language_digest
 
 
@@ -475,4 +475,69 @@ class SharedClueRankerTests(unittest.TestCase):
         report = fit_clue_bridge(model, {'flame'}, definitions=defs, steps=5, inner_folds=3)
         self.assertEqual(language_digest(model), before_digest)
         np.testing.assert_array_equal(model.concept_U, before_u)
+        self.assertEqual(report['weight_dim'], english.CLUE_BRIDGE_WEIGHT_DIM)
+
+    def test_split_train_calibration_and_wiki_concept_signals_exclude_heldout(self):
+        defs = {
+            'stone': '____ is a hard solid mineral.',
+            'stones': '____ are hard solid minerals.',
+            'water': '____ is liquid in a river.',
+            'river': '____ is a stream of liquid.',
+            'ember': '____ is hot heat that can burn.',
+            'solid': '____ is hard mineral rock.',
+            'flame': '____ is hot heat from fire.',
+        }
+        train_lm, train_cal = split_train_calibration(defs, {'flame'})
+        held_forb = holdout_forms({'flame'})
+        self.assertFalse(set(train_cal) & held_forb)
+        for clue in train_cal.values():
+            self.assertFalse(set(english.tokenize(clue)) & held_forb)
+        self.assertFalse(set(train_lm) & set(train_cal))
+        cal_forb = holdout_forms({'flame'} | set(train_cal))
+        self.assertFalse(set(train_lm) & cal_forb)
+        for clue in train_lm.values():
+            self.assertFalse(set(english.tokenize(clue)) & cal_forb)
+
+        model = self.model()
+        wiki = (
+            b"Stone\nStone is a hard solid mineral rock.\n"
+            b"Flame\nFlame is hot heat that can burn.\n"
+            b"Water\nWater is liquid in a river near flames.\n"
+            b"River\nRiver is a stream of liquid water.\n"
+        )
+        sigs = wiki_concept_signals(wiki, model, {'flame'})
+        targets = {s['target'] for s in sigs}
+        self.assertIn('stone', targets)
+        self.assertIn('river', targets)
+        self.assertNotIn('flame', targets)
+        self.assertNotIn('water', targets)
+
+    def test_fit_clue_bridge_uses_trained_concept_u_without_zero_clipping(self):
+        model = self.model()
+        defs = {
+            'stone': '____ is a hard solid mineral.',
+            'water': '____ is liquid in a river.',
+            'river': '____ is a stream of liquid water.',
+            'ember': '____ is hot heat that can burn.',
+            'solid': '____ is hard mineral rock.',
+            'flame': '____ is hot heat that can burn.',
+        }
+        v_mat = model.concept_targets().copy()
+        # Construct a clean concept_U aligned with targets to verify non-zero s_cu/max_cu weight.
+        u_mat = v_mat.copy()
+        for w, clue in defs.items():
+            if w == 'flame':
+                continue
+            tid = model.index[w]
+            for t in english.tokenize(clue):
+                if t in model.index and len(t) >= 3 and t not in crossword._STOPWORDS and t != w:
+                    u_mat[model.index[t]] = v_mat[tid]
+        model.concept_U = u_mat
+        before_u = model.concept_U.copy()
+        before_digest = language_digest(model)
+        fit_clue_ranker(model, defs, {'flame'}, steps=3)
+        report = fit_clue_bridge(model, {'flame'}, definitions=defs, calibration_definitions=defs, steps=5, inner_folds=3)
+        self.assertEqual(language_digest(model), before_digest)
+        np.testing.assert_array_equal(model.concept_U, before_u)
+        self.assertGreater(float(model.clue_bridge_weights[13] + model.clue_bridge_weights[14]), 0.0)
         self.assertEqual(report['weight_dim'], english.CLUE_BRIDGE_WEIGHT_DIM)
