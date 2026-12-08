@@ -1231,5 +1231,85 @@ class SurvivalPlannerTests(unittest.TestCase):
         planner.choose_action(brain, obs, cands, [0.0, 0.0], 2, random.Random(0))
         self.assertIn([11, 10], planner._no_fuel_tiles)
 
+
+    def test_soil_lump_guard_winter_heard_block_and_emergency_exhaustion_rest(self):
+        with patch.object(learning, "SURVIVAL_PLANNER", True):
+            w = engine.new_world(77, size=16, brain="neural")
+            adam = next(b for b in w.bots if b.is_main)
+            adam.brain = make_brain(adam)
+            for y in range(2, 14):
+                for x in range(2, 14):
+                    w.ground[w.idx(x, y)] = world_mod.SOIL
+                    w.plant[w.idx(x, y)] = world_mod.NO_PLANT
+            adam.x, adam.y = 8, 8
+            p = adam.brain.planner = survival_planner.SurvivalPlanner()
+
+            # (a) _is_soil_lump matches soil/clay/sand lumps and rejects fruit and snow.
+            for kind in ("soil", "clay", "sand"):
+                self.assertTrue(survival_planner._is_soil_lump(bots.it.visible(items.lump(w, kind))))
+            self.assertFalse(survival_planner._is_soil_lump(bots.it.visible(items.fruit(w, poison=False, hue=0.5))))
+            self.assertFalse(survival_planner._is_soil_lump(bots.it.visible(items.snow_handful(w))))
+
+            # (b) Teacher chatter (obs["heard"]) does NOT yield in freezing winter (< 2.5C) with no fire in reach.
+            adam.warmth = 0.70
+            adam.hunger = 0.80
+            adam.thirst = 0.80
+            adam.energy = 0.80
+            obs_w = bots.observe(w, adam)
+            obs_w["felt_temp"] = -4.0
+            obs_w["heard"] = [["Forza", "cold"]]
+            cands_w = adam.brain._candidates(obs_w, random.Random(77))
+            idx_w = p.choose_action(adam.brain, obs_w, cands_w, [0.0] * len(cands_w), len(cands_w), random.Random(77))
+            self.assertIsNotNone(idx_w)
+
+            # (c) Imminent exhaustion (energy < 0.08) rests even when hunger is 0.08 (< 0.15).
+            adam.hunger = 0.08
+            adam.thirst = 0.30
+            adam.energy = 0.04
+            adam.warmth = 0.50
+            obs_e = bots.observe(w, adam)
+            cands_e = adam.brain._candidates(obs_e, random.Random(78))
+            idx_e = p.choose_action(adam.brain, obs_e, cands_e, [0.0] * len(cands_e), len(cands_e), random.Random(78))
+            self.assertIsNotNone(idx_e)
+            self.assertEqual(cands_e[idx_e][0], ("rest",))
+
+
+    def test_warm_daylight_stone_hypothesis_testing_uses_own_model_only(self):
+        with patch.object(learning, "SURVIVAL_PLANNER", True):
+            w = engine.new_world(79, size=16, brain="neural")
+            adam = next(b for b in w.bots if b.is_main)
+            adam.brain = make_brain(adam)
+            for y in range(2, 14):
+                for x in range(2, 14):
+                    w.ground[w.idx(x, y)] = world_mod.SOIL
+                    w.plant[w.idx(x, y)] = world_mod.NO_PLANT
+            adam.x, adam.y = 8, 8
+            s1 = items.stone(w, flint=False)
+            s2 = items.stone(w, flint=False)
+            adam.hands = [s1, s2]
+            adam.hunger = adam.thirst = adam.warmth = adam.energy = adam.health = 0.90
+            p = adam.brain.planner = survival_planner.SurvivalPlanner()
+            p._pounded_reed = True
+            obs = bots.observe(w, adam)
+            obs["felt_temp"] = 18.0
+            obs["light"] = 0.8
+            cands = adam.brain._candidates(obs, random.Random(79))
+
+            # When Adam's own model overpredicts flash (0.75) on an under-tested pair, planner tests knocking them.
+            fk = learning.wm.OUTCOMES.index("flash")
+            high_pred = [0.0] * len(learning.wm.OUTCOMES)
+            high_pred[fk] = 0.75
+            with patch.object(adam.brain.model, "predict", return_value=high_pred):
+                idx = p.choose_action(adam.brain, obs, cands, [0.0] * len(cands), len(cands), random.Random(79))
+            self.assertIsNotNone(idx)
+            self.assertEqual(cands[idx][0][0], "hit")
+
+            # Once Adam's own model is calibrated (flash=0.10 <= 0.35), planner yields None cleanly.
+            low_pred = [0.0] * len(learning.wm.OUTCOMES)
+            low_pred[fk] = 0.10
+            with patch.object(adam.brain.model, "predict", return_value=low_pred):
+                idx2 = p.choose_action(adam.brain, obs, cands, [0.0] * len(cands), len(cands), random.Random(79))
+            self.assertIsNone(idx2)
+
 if __name__ == "__main__":
     unittest.main()
