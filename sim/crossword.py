@@ -576,13 +576,15 @@ def _zscore_columns(mat):
 
 
 def clue_bridge_joint_features(model, clue_ids, pool_ids, targets_mat=None, projections=None):
-    """Standardized 10-feature bridge matrix over the full unfiltered slot-length candidate pool.
+    """Standardized 15-feature bridge matrix over the full unfiltered slot-length candidate pool.
 
     Features:
-      - 3 unprojected IDF-mean associations (E@E, H@O, O@H)
+      - 3 unprojected position-weighted IDF-mean associations (E@E, H@O, O@H)
       - 3 max-token associations (max E@E, max H@O, max O@H)
       - 1 frequency prior (log1p(seen) / 10)
-      - 3 residual-InfoNCE semantic projections (E->E, O->H, H->O)
+      - 3 residual-InfoNCE projected mean associations (E->E, O->H, H->O)
+      - 3 residual-InfoNCE projected max-token associations (pm E, pm H->O, pm O->H)
+      - 2 concept-head associations (concept_U mean and max-token; falls back to concept_targets)
     Every column is z-scored over the full unfiltered length-L universe before crossing filters.
     """
     model.validate_clue_bridge()
@@ -622,11 +624,13 @@ def clue_bridge_joint_features(model, clue_ids, pool_ids, targets_mat=None, proj
     n = len(clue_arr)
     seen = np.maximum(model.seen.astype(np.float64), 1.0)
     idf = np.maximum(np.log((seen.max() + 10.0) / (seen[clue_arr] + 10.0)), 0.05)
-    idf /= idf.sum()
+    pos = np.array([1.5 / (1.0 + 0.20 * i) for i in range(n)], dtype=np.float64)
+    wt = idf * pos
+    wt /= wt.sum() + 1e-9
 
-    q_o = (output[:n] * idf[:, None]).sum(0)
-    q_h = (hidden[:n] * idf[:, None]).sum(0)
-    q_e = (emb[:n] * idf[:, None]).sum(0)
+    q_o = (output[:n] * wt[:, None]).sum(0)
+    q_h = (hidden[:n] * wt[:, None]).sum(0)
+    q_e = (emb[:n] * wt[:, None]).sum(0)
     q_o_u = q_o / (np.linalg.norm(q_o) + 1e-9)
     q_h_u = q_h / (np.linalg.norm(q_h) + 1e-9)
     q_e_u = q_e / (np.linalg.norm(q_e) + 1e-9)
@@ -645,8 +649,25 @@ def clue_bridge_joint_features(model, clue_ids, pool_ids, targets_mat=None, proj
     s_e = e_pool @ (q_e_u @ m_e)
     s_ho = h_pool @ (q_o_u @ m_ho)
     s_oh = o_pool @ (q_h_u @ m_oh)
+    pm_e = (e_pool @ (emb[:n] @ m_e).T).max(axis=1)
+    pm_ho = (h_pool @ (output[:n] @ m_ho).T).max(axis=1)
+    pm_oh = (o_pool @ (hidden[:n] @ m_oh).T).max(axis=1)
 
-    return _zscore_columns(np.column_stack((u_e, u_ho, u_oh, max_e, max_ho, max_oh, log_seen, s_e, s_ho, s_oh)))
+    v_mat = (model.concept_targets() if targets_mat is None else targets_mat).astype(np.float64, copy=False)
+    u_raw = getattr(model, 'concept_U', None)
+    u_mat = u_raw.astype(np.float64, copy=False) if (u_raw is not None and u_raw.shape == v_mat.shape) else v_mat
+    u_c = u_mat[clue_arr]
+    q_u = (u_c * wt[:, None]).sum(0)
+    q_u /= np.linalg.norm(q_u) + 1e-9
+    u_cn = u_c / (np.linalg.norm(u_c, axis=1, keepdims=True) + 1e-9)
+    v_pool = v_mat[pool_arr]
+    s_cu = v_pool @ q_u
+    max_cu = (v_pool @ u_cn.T).max(axis=1)
+
+    return _zscore_columns(np.column_stack((
+        u_e, u_ho, u_oh, max_e, max_ho, max_oh, log_seen,
+        s_e, s_ho, s_oh, pm_e, pm_ho, pm_oh, s_cu, max_cu,
+    )))
 
 
 def _rank_candidates(slot, pattern, english_model, world_words, E_norm=None, W2_norm=None, top_n=40, concept_V=None):

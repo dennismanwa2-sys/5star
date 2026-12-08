@@ -30,7 +30,7 @@ CONTEXT = 6
 HIDDEN = 256
 UNK, BOS = "<unk>", "<s>"
 WORD = re.compile(r"[a-z]+|[.!?]")
-CLUE_BRIDGE_WEIGHT_DIM = 10
+CLUE_BRIDGE_WEIGHT_DIM = 15
 
 
 def tokenize(text):
@@ -148,8 +148,12 @@ class English:
         p /= p.sum(axis=1, keepdims=True)
         return x, h, p
 
-    def train_batch(self, ctx, target, lr=1e-3, excluded_output_ids=None):
+    def train_batch(self, ctx, target, lr=1e-3, excluded_output_ids=None, anchor=None, anchor_reg=0.0):
         """Train on allowed outputs only; held-out output rows and Adam state stay frozen."""
+        if (isinstance(anchor_reg, bool) or not isinstance(anchor_reg, (int, float, np.number))
+                or not np.isfinite(anchor_reg) or anchor_reg < 0
+                or float(anchor_reg) > float(np.finfo(np.float32).max)):
+            raise ValueError('Invalid anchor regularization')
         frozen = None
         if excluded_output_ids is not None:
             frozen = np.asarray(excluded_output_ids)
@@ -178,6 +182,17 @@ class English:
         u, inv = np.unique(ctx.ravel(), return_inverse=True)
         gE_u = np.zeros((len(u), DIM), np.float32)
         np.add.at(gE_u, inv, dx.reshape(-1, DIM))
+        if anchor is not None and anchor_reg > 0:
+            a_E, a_W1, a_b1, a_W2, a_b2 = anchor
+            reg32 = np.float32(anchor_reg)
+            gE_u += reg32 * (self.E[u] - a_E[u])
+            gW1 += reg32 * (self.W1 - a_W1)
+            gb1 += reg32 * (self.b1 - a_b1)
+            gW2 += reg32 * (self.W2 - a_W2)
+            gb2 += reg32 * (self.b2 - a_b2)
+        if frozen is not None:
+            gW2[:, frozen] = np.float32(0.0)
+            gb2[frozen] = np.float32(0.0)
         saved = None
         if frozen is not None:
             saved = (self.W2[:, frozen].copy(), self.b2[frozen].copy())

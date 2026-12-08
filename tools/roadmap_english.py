@@ -1,5 +1,6 @@
 """Backup-only two-hour mixed English/concept pass; never promotes automatically."""
 import argparse
+import copy
 import hashlib
 import io
 import json
@@ -202,6 +203,40 @@ def filter_concept_signals(signals, heldout):
             and not (set(english.tokenize(s['clue'])) & forbidden)]
 
 
+def multiview_concept_windows(model, signals):
+    """Build head, tail, and genus clue-to-target LM windows without mutating model."""
+    bos = model.index[english.BOS]
+    unk = model.index[english.UNK]
+    rows, targets = [], []
+    for sig in signals:
+        target = str(sig.get('target', '')).lower()
+        tid = model.index.get(target, unk)
+        if tid <= 1:
+            continue
+        raw = english.tokenize(str(sig.get('clue', '')).replace('____', ' '))
+        toks = [t for t in raw if t in model.index and t != '.' and len(t) >= 3 and t not in crossword._STOPWORDS]
+        if not toks:
+            toks = [t for t in raw if t in model.index and t != '.']
+        if not toks:
+            continue
+        ids = list(model.ids(toks))
+        head = ids[:english.CONTEXT]
+        rows.append([bos] * (english.CONTEXT - len(head)) + head)
+        targets.append(tid)
+        if len(ids) > english.CONTEXT:
+            tail = ids[-english.CONTEXT:]
+            rows.append([bos] * (english.CONTEXT - len(tail)) + tail)
+            targets.append(tid)
+        if len(ids) > 3:
+            genus = ids[:3]
+            rows.append([bos] * (english.CONTEXT - len(genus)) + genus)
+            targets.append(tid)
+    return (
+        np.asarray(rows, dtype=np.int64).reshape((-1, english.CONTEXT)),
+        np.asarray(targets, dtype=np.int64),
+    )
+
+
 def build_concept_head_dataset(wiki_bytes, model, heldout, rng, max_len=24, extra_signals=()):
     """Build zero-leakage (ctx_ids, ctx_weights, target_ids, candidate_ids) for model.concept_U."""
     forbidden = holdout_forms(heldout)
@@ -265,8 +300,10 @@ def build_concept_head_dataset(wiki_bytes, model, heldout, rng, max_len=24, extr
             continue
         cids = [model.index[t] for t in toks if t != tw and t in model.index and model.index[t] > 1
                 and t not in crossword._STOPWORDS and t != '.' and len(t) >= 3 and model.knows(t, 50)]
-        if len(cids) >= 2:
+        if len(cids) >= 1:
             pairs.append((model.index[tw], cids[:max_len]))
+            if len(cids) > 3 and max_len >= 3:
+                pairs.append((model.index[tw], cids[:min(3, max_len)]))
     seen = np.maximum(model.seen.astype(np.float32), np.float32(1.0))
     idf = np.maximum(
         np.log((seen.max() + np.float32(10.0)) / (seen + np.float32(10.0))),
@@ -349,25 +386,37 @@ def fit_clue_ranker(model, definitions, heldout, steps=600, regularization=.01, 
 
 def _fit_residual_infonce(queries, candidates, targets, reg, steps=60, lr=0.08, scale=8.0):
     """Fit residual contrastive projection M (d x d) shrinking toward I on allowed TRAIN data."""
-    dim = queries.shape[1]
-    eye = np.eye(dim, dtype=np.float64)
+    q = np.asarray(queries, dtype=np.float32)
+    c = np.asarray(candidates, dtype=np.float32)
+    c_t = np.ascontiguousarray(c.T)
+    dim = q.shape[1]
+    eye = np.eye(dim, dtype=np.float32)
     mat = eye.copy()
     moment = np.zeros_like(mat)
     variance = np.zeros_like(mat)
-    n = queries.shape[0]
-    c_tgt = candidates[targets]
+    n = np.float32(q.shape[0])
+    sc = np.float32(scale)
+    reg32 = np.float32(reg)
+    b1, ob1 = np.float32(0.9), np.float32(0.1)
+    b2, ob2 = np.float32(0.999), np.float32(0.001)
+    c_tgt = c[targets]
     for step in range(1, steps + 1):
-        logits = scale * ((queries @ mat) @ candidates.T)
+        logits = sc * ((q @ mat) @ c_t)
         logits -= logits.max(axis=1, keepdims=True)
-        probs = np.exp(logits)
+        probs = np.exp(logits, out=logits)
         probs /= probs.sum(axis=1, keepdims=True)
-        grad = scale * (queries.T @ (probs @ candidates - c_tgt)) / n + reg * (mat - eye)
-        moment = 0.9 * moment + 0.1 * grad
-        variance = 0.999 * variance + 0.001 * (grad * grad)
-        mat -= lr * (moment / (1.0 - 0.9 ** step)) / (np.sqrt(variance / (1.0 - 0.999 ** step)) + 1e-8)
+        grad = (sc / n) * (q.T @ (probs @ c - c_tgt)) + reg32 * (mat - eye)
+        moment *= b1
+        moment += ob1 * grad
+        variance *= b2
+        variance += ob2 * (grad * grad)
+        b2_pow = (1.0 - 0.999 ** step) ** 0.5
+        lr_t = np.float32(lr * b2_pow / (1.0 - 0.9 ** step))
+        eps_t = np.float32(1e-8 * b2_pow)
+        mat -= lr_t * moment / (np.sqrt(variance) + eps_t)
         if not np.isfinite(mat).all():
             raise ValueError('Nonfinite residual InfoNCE projection')
-    return mat.astype(np.float32)
+    return mat
 
 
 def _fit_nonneg_map_weights(feature_mats, targets, reg=0.1, steps=200, lr=0.08):
@@ -406,12 +455,16 @@ def fit_clue_bridge(model, heldout, definitions=None, steps=60, regularization=.
     """
     if model.clue_ranker_weights is None:
         raise ValueError('Bidirectional bridge requires the shared clue ranker')
-    if not isinstance(steps, int) or steps <= 0 or not np.isfinite(regularization) or regularization < 0:
+    def _is_real(val):
+        return isinstance(val, (int, float, np.number)) and not isinstance(val, bool) and bool(np.isfinite(val))
+    if not isinstance(steps, int) or isinstance(steps, bool) or steps <= 0 or not _is_real(regularization) or regularization < 0:
         raise ValueError('Invalid clue-bridge optimization settings')
-    if not np.isfinite(learning_rate) or learning_rate <= 0:
+    if not _is_real(learning_rate) or learning_rate <= 0:
         raise ValueError('Invalid clue-bridge learning rate')
-    if not np.isfinite(reg_e) or reg_e < 0 or not np.isfinite(reg_ho) or reg_ho < 0 or not np.isfinite(scale) or scale <= 0:
+    if not _is_real(reg_e) or reg_e < 0 or not _is_real(reg_ho) or reg_ho < 0 or not _is_real(scale) or scale <= 0:
         raise ValueError('Invalid clue-bridge projection regularization settings')
+    if not isinstance(inner_folds, int) or isinstance(inner_folds, bool) or inner_folds < 1:
+        raise ValueError('Invalid clue-bridge inner_folds setting')
     forbidden = holdout_forms(heldout)
     allowed = [i for i, word in enumerate(model.words) if i > 1 and word.isalpha()
                and word not in forbidden and model.knows(word, 50)]
@@ -458,6 +511,10 @@ def fit_clue_bridge(model, heldout, definitions=None, steps=60, regularization=.
         h_a /= np.linalg.norm(h_a, axis=1, keepdims=True) + 1e-9
         o_a /= np.linalg.norm(o_a, axis=1, keepdims=True) + 1e-9
         e_a /= np.linalg.norm(e_a, axis=1, keepdims=True) + 1e-9
+        v_mat = model.concept_targets().astype(np.float64)
+        v_a = v_mat[allowed]
+        u_raw = getattr(model, 'concept_U', None)
+        has_concept_u = u_raw is not None and u_raw.shape == v_mat.shape
 
         eligible = [(i, word) for i, word in enumerate(model.words) if i > 1 and word.isalpha()
                     and word not in forbidden and word not in crossword._STOPWORDS and model.knows(word, 50)]
@@ -465,6 +522,12 @@ def fit_clue_bridge(model, heldout, definitions=None, steps=60, regularization=.
         for i, word in eligible:
             by_len.setdefault(len(word), []).append((i, word))
         seen = np.maximum(model.seen.astype(np.float64), 1.0)
+
+        def _clue_weights(c_arr):
+            idf = np.maximum(np.log((seen.max() + 10.0) / (seen[c_arr] + 10.0)), 0.05)
+            pos = np.array([1.5 / (1.0 + 0.20 * i) for i in range(len(c_arr))], dtype=np.float64)
+            w = idf * pos
+            return w / (w.sum() + 1e-9)
 
         examples = []
         for word, clue in sorted(definitions.items()):
@@ -485,15 +548,24 @@ def fit_clue_bridge(model, heldout, definitions=None, steps=60, regularization=.
                 continue
             c_arr = np.asarray(clue_ids, dtype=np.int64)
             p_arr = np.asarray(pool, dtype=np.int64)
-            idf = np.maximum(np.log((seen.max() + 10.0) / (seen[c_arr] + 10.0)), 0.05)
-            idf /= idf.sum()
+            wt = _clue_weights(c_arr)
             c_pos = [a_pos[i] for i in clue_ids]
-            q_o = (o_a[c_pos] * idf[:, None]).sum(0)
-            q_h = (h_a[c_pos] * idf[:, None]).sum(0)
-            q_e = (e_a[c_pos] * idf[:, None]).sum(0)
+            q_o = (o_a[c_pos] * wt[:, None]).sum(0)
+            q_h = (h_a[c_pos] * wt[:, None]).sum(0)
+            q_e = (e_a[c_pos] * wt[:, None]).sum(0)
             q_o_u = q_o / (np.linalg.norm(q_o) + 1e-9)
             q_h_u = q_h / (np.linalg.norm(q_h) + 1e-9)
             q_e_u = q_e / (np.linalg.norm(q_e) + 1e-9)
+
+            h_c_arr = c_arr[:2]
+            h_c_pos = c_pos[:2]
+            h_wt = _clue_weights(h_c_arr)
+            qh_o = (o_a[h_c_pos] * h_wt[:, None]).sum(0)
+            qh_h = (h_a[h_c_pos] * h_wt[:, None]).sum(0)
+            qh_e = (e_a[h_c_pos] * h_wt[:, None]).sum(0)
+            qh_o_u = qh_o / (np.linalg.norm(qh_o) + 1e-9)
+            qh_h_u = qh_h / (np.linalg.norm(qh_h) + 1e-9)
+            qh_e_u = qh_e / (np.linalg.norm(qh_e) + 1e-9)
 
             p_pos = [a_pos[i] for i in pool]
             h_p, o_p, e_p = h_a[p_pos], o_a[p_pos], e_a[p_pos]
@@ -505,51 +577,108 @@ def fit_clue_bridge(model, heldout, definitions=None, steps=60, regularization=.
             max_oh = (o_p @ h_a[c_pos].T).max(axis=1)
             log_seen = np.log1p(model.seen[p_arr].astype(np.float64)) / 10.0
             base_raw = np.column_stack((u_e, u_ho, u_oh, max_e, max_ho, max_oh, log_seen))
-            examples.append((word, p_pos, pool.index(tid), a_pos[tid], q_e_u, q_h_u, q_o_u, base_raw))
+            examples.append((word, clue, p_pos, c_pos, c_arr, pool.index(tid), a_pos[tid],
+                             q_e_u, q_h_u, q_o_u, qh_e_u, qh_h_u, qh_o_u, base_raw))
 
         if len(examples) < 2:
             raise ValueError('Insufficient clean clue-bridge examples')
 
-        q_e_all = np.stack([ex[4] for ex in examples])
-        q_h_all = np.stack([ex[5] for ex in examples])
-        q_o_all = np.stack([ex[6] for ex in examples])
-        tgt_allowed = np.asarray([ex[3] for ex in examples], dtype=np.int64)
+        q_e_all = np.stack([ex[7] for ex in examples])
+        q_h_all = np.stack([ex[8] for ex in examples])
+        q_o_all = np.stack([ex[9] for ex in examples])
+        qh_e_all = np.stack([ex[10] for ex in examples])
+        qh_h_all = np.stack([ex[11] for ex in examples])
+        qh_o_all = np.stack([ex[12] for ex in examples])
+        tgt_allowed = np.asarray([ex[6] for ex in examples], dtype=np.int64)
 
         fams = definition_families({ex[0]: '' for ex in examples})
         buckets = [int(hashlib.sha256(('bridge-inner:' + fams[ex[0]]).encode()).hexdigest()[:8], 16) % inner_folds
                    for ex in examples]
         active_buckets = sorted({b for b in buckets if any(k != b for k in buckets)})
 
+        v_f32 = v_mat.astype(np.float32)
+
+        def _oof_concept_u(indices, seed_val):
+            if not has_concept_u:
+                return v_mat, v_mat
+            tr_sigs = [{'clue': examples[i][1], 'target': examples[i][0]} for i in indices]
+            rng_b = np.random.default_rng(seed_val)
+            c_ctx, c_wts, c_tgt, c_cands = build_concept_head_dataset(
+                b'', model, heldout, rng_b, extra_signals=tr_sigs
+            )
+            if not len(c_tgt) or not len(c_cands):
+                return v_mat, v_mat
+            m_tmp = copy.copy(model)
+            m_tmp.concept_U = None
+            m_tmp._concept_adam = None
+            m_tmp.concept_step = 0
+            n_steps = min(80, max(20, steps))
+            b_sz = min(256, len(c_tgt))
+            for _ in range(n_steps):
+                bi = rng_b.integers(0, len(c_tgt), size=b_sz)
+                m_tmp.train_concept_batch(
+                    c_ctx[bi], c_wts[bi], c_tgt[bi], c_cands,
+                    lr=4e-3, scale=14.0, reg=0.05, k_neg=512, rng=rng_b, targets_mat=v_f32,
+                )
+            u_b = m_tmp.concept_U.astype(np.float64)
+            u_bn = u_b / (np.linalg.norm(u_b, axis=1, keepdims=True) + 1e-9)
+            return u_b, u_bn
+
+        def _assemble_features(ex_idx, m_e_cur, m_ho_cur, m_oh_cur, u_cur, u_cur_n):
+            _, _, p_pos, c_pos, c_arr, _, _, q_e_u, q_h_u, q_o_u, _, _, _, base_raw = examples[ex_idx]
+            s_e = e_a[p_pos] @ (q_e_u @ m_e_cur)
+            s_ho = h_a[p_pos] @ (q_o_u @ m_ho_cur)
+            s_oh = o_a[p_pos] @ (q_h_u @ m_oh_cur)
+            pm_e = (e_a[p_pos] @ (e_a[c_pos] @ m_e_cur).T).max(axis=1)
+            pm_ho = (h_a[p_pos] @ (o_a[c_pos] @ m_ho_cur).T).max(axis=1)
+            pm_oh = (o_a[p_pos] @ (h_a[c_pos] @ m_oh_cur).T).max(axis=1)
+            wt = _clue_weights(c_arr)
+            q_u = (u_cur[c_arr] * wt[:, None]).sum(0)
+            q_u /= np.linalg.norm(q_u) + 1e-9
+            s_cu = v_a[p_pos] @ q_u
+            max_cu = (v_a[p_pos] @ u_cur_n[c_arr].T).max(axis=1)
+            return crossword._zscore_columns(np.column_stack((
+                base_raw, s_e, s_ho, s_oh, pm_e, pm_ho, pm_oh, s_cu, max_cu,
+            )))
+
         oof_features = [None] * len(examples)
         if len(active_buckets) >= 2 and len(examples) >= 3:
             for b in active_buckets:
                 tr = [i for i, k in enumerate(buckets) if k != b]
                 va = [i for i, k in enumerate(buckets) if k == b]
-                m_e_b = _fit_residual_infonce(q_e_all[tr], e_a, tgt_allowed[tr], reg_e, steps=steps, lr=learning_rate, scale=scale).astype(np.float64)
-                m_ho_b = _fit_residual_infonce(q_o_all[tr], h_a, tgt_allowed[tr], reg_ho, steps=steps, lr=learning_rate, scale=scale).astype(np.float64)
-                m_oh_b = _fit_residual_infonce(q_h_all[tr], o_a, tgt_allowed[tr], reg_ho, steps=steps, lr=learning_rate, scale=scale).astype(np.float64)
+                qe_tr = np.concatenate((q_e_all[tr], qh_e_all[tr]), axis=0)
+                qo_tr = np.concatenate((q_o_all[tr], qh_o_all[tr]), axis=0)
+                qh_tr = np.concatenate((q_h_all[tr], qh_h_all[tr]), axis=0)
+                tg_tr = np.concatenate((tgt_allowed[tr], tgt_allowed[tr]), axis=0)
+                m_e_b = _fit_residual_infonce(qe_tr, e_a, tg_tr, reg_e, steps=steps, lr=learning_rate, scale=scale).astype(np.float64)
+                m_ho_b = _fit_residual_infonce(qo_tr, h_a, tg_tr, reg_ho, steps=steps, lr=learning_rate, scale=scale).astype(np.float64)
+                m_oh_b = _fit_residual_infonce(qh_tr, o_a, tg_tr, reg_ho, steps=steps, lr=learning_rate, scale=scale).astype(np.float64)
+                u_b, u_bn = _oof_concept_u(tr, 20261207 + int(b))
                 for i in va:
-                    _, p_pos, _, _, q_e_u, q_h_u, q_o_u, base_raw = examples[i]
-                    s_e = e_a[p_pos] @ (q_e_u @ m_e_b)
-                    s_ho = h_a[p_pos] @ (q_o_u @ m_ho_b)
-                    s_oh = o_a[p_pos] @ (q_h_u @ m_oh_b)
-                    oof_features[i] = crossword._zscore_columns(np.column_stack((base_raw, s_e, s_ho, s_oh)))
+                    oof_features[i] = _assemble_features(i, m_e_b, m_ho_b, m_oh_b, u_b, u_bn)
         else:
-            m_e_in = _fit_residual_infonce(q_e_all, e_a, tgt_allowed, reg_e, steps=steps, lr=learning_rate, scale=scale).astype(np.float64)
-            m_ho_in = _fit_residual_infonce(q_o_all, h_a, tgt_allowed, reg_ho, steps=steps, lr=learning_rate, scale=scale).astype(np.float64)
-            m_oh_in = _fit_residual_infonce(q_h_all, o_a, tgt_allowed, reg_ho, steps=steps, lr=learning_rate, scale=scale).astype(np.float64)
-            for i, (_, p_pos, _, _, q_e_u, q_h_u, q_o_u, base_raw) in enumerate(examples):
-                s_e = e_a[p_pos] @ (q_e_u @ m_e_in)
-                s_ho = h_a[p_pos] @ (q_o_u @ m_ho_in)
-                s_oh = o_a[p_pos] @ (q_h_u @ m_oh_in)
-                oof_features[i] = crossword._zscore_columns(np.column_stack((base_raw, s_e, s_ho, s_oh)))
+            qe_tr = np.concatenate((q_e_all, qh_e_all), axis=0)
+            qo_tr = np.concatenate((q_o_all, qh_o_all), axis=0)
+            qh_tr = np.concatenate((q_h_all, qh_h_all), axis=0)
+            tg_tr = np.concatenate((tgt_allowed, tgt_allowed), axis=0)
+            m_e_in = _fit_residual_infonce(qe_tr, e_a, tg_tr, reg_e, steps=steps, lr=learning_rate, scale=scale).astype(np.float64)
+            m_ho_in = _fit_residual_infonce(qo_tr, h_a, tg_tr, reg_ho, steps=steps, lr=learning_rate, scale=scale).astype(np.float64)
+            m_oh_in = _fit_residual_infonce(qh_tr, o_a, tg_tr, reg_ho, steps=steps, lr=learning_rate, scale=scale).astype(np.float64)
+            u_in = u_raw.astype(np.float64) if has_concept_u else v_mat
+            u_in_n = u_in / (np.linalg.norm(u_in, axis=1, keepdims=True) + 1e-9)
+            for i in range(len(examples)):
+                oof_features[i] = _assemble_features(i, m_e_in, m_ho_in, m_oh_in, u_in, u_in_n)
 
-        targets_pool = [ex[2] for ex in examples]
+        targets_pool = [ex[5] for ex in examples]
         weights, loss = _fit_nonneg_map_weights(oof_features, targets_pool, reg=regularization, steps=max(steps, 160), lr=learning_rate)
 
-        proj_e = _fit_residual_infonce(q_e_all, e_a, tgt_allowed, reg_e, steps=steps, lr=learning_rate, scale=scale)
-        proj_ho = _fit_residual_infonce(q_o_all, h_a, tgt_allowed, reg_ho, steps=steps, lr=learning_rate, scale=scale)
-        proj_oh = _fit_residual_infonce(q_h_all, o_a, tgt_allowed, reg_ho, steps=steps, lr=learning_rate, scale=scale)
+        qe_full = np.concatenate((q_e_all, qh_e_all), axis=0)
+        qo_full = np.concatenate((q_o_all, qh_o_all), axis=0)
+        qh_full = np.concatenate((q_h_all, qh_h_all), axis=0)
+        tg_full = np.concatenate((tgt_allowed, tgt_allowed), axis=0)
+        proj_e = _fit_residual_infonce(qe_full, e_a, tg_full, reg_e, steps=steps, lr=learning_rate, scale=scale)
+        proj_ho = _fit_residual_infonce(qo_full, h_a, tg_full, reg_ho, steps=steps, lr=learning_rate, scale=scale)
+        proj_oh = _fit_residual_infonce(qh_full, o_a, tg_full, reg_ho, steps=steps, lr=learning_rate, scale=scale)
     except BaseException:
         (model.clue_bridge_centers, model.clue_bridge_e_center, model.clue_bridge_proj_e,
          model.clue_bridge_proj_ho, model.clue_bridge_proj_oh, model.clue_bridge_weights) = prev_state
@@ -562,7 +691,7 @@ def fit_clue_bridge(model, heldout, definitions=None, steps=60, regularization=.
     model.clue_bridge_proj_oh = proj_oh
     model.clue_bridge_weights = weights
     model.validate_clue_bridge()
-    return {'decoder': 'bidirectional-residual-infonce-map-v3', 'reference_count': len(allowed),
+    return {'decoder': 'bidirectional-residual-infonce-map-v4', 'reference_count': len(allowed),
             'reference_words_sha256': ref_sha, 'examples': len(examples), 'steps': steps,
             'regularization': regularization, 'reg_e': reg_e, 'reg_ho': reg_ho, 'scale': scale,
             'learning_rate': learning_rate, 'training_loss': loss,
@@ -755,7 +884,7 @@ def run(args):
             result = crossword.solve_crossword(puzzle.view(), model)
             signals.extend(crossword.clue_to_concept_signals(puzzle.grade(result['board'])))
         signals = filter_concept_signals(signals, set(test))
-        cx, cy = crossword.concept_training_batch(model, signals)
+        cx, cy = multiview_concept_windows(model, signals)
         text = '\n'.join(definitions[w] for w in train)
         dx, dy = heldout_text_windows(english.tokenize(text), model, set(test))
         rng = np.random.default_rng(20261204)
@@ -775,6 +904,7 @@ def run(args):
             next_report = started + args.every * 60
             batches = 0
             windows_seen = 0
+            anchor = (model.E.copy(), model.W1.copy(), model.b1.copy(), model.W2.copy(), model.b2.copy())
             concept_v = model.concept_targets()
             counts = {'wiki': 0, 'stories': 0, 'definitions': 0, 'concepts': 0, 'concept_head': 0}
             while time.monotonic() < end:
@@ -794,18 +924,21 @@ def run(args):
                     if not len(y):
                         raise ValueError('Empty corpus window')
                     pools.append((x, y))
-                # 45% Wiki, 45% stories, 5% definitions, 5% post-grade concepts.
+                # ~40.6% Wiki, ~40.6% stories, ~9.4% definitions, ~9.4% multi-view concepts.
                 for _ in range(80):
                     bx, by = [], []
-                    for name, x, y, count in [('wiki', *pools[0], 115), ('stories', *pools[1], 115),
-                                             ('definitions', dx, dy, 13), ('concepts', cx, cy, 13)]:
+                    for name, x, y, count in [('wiki', *pools[0], 104), ('stories', *pools[1], 104),
+                                             ('definitions', dx, dy, 24), ('concepts', cx, cy, 24)]:
                         if not len(y):
                             continue
                         ids = rng.integers(0, len(y), size=count)
                         bx.append(x[ids]); by.append(y[ids]); counts[name] += count
                     x, y = np.concatenate(bx), np.concatenate(by)
                     perm = rng.permutation(len(y))
-                    loss = model.train_batch(x[perm], y[perm], lr=args.lr, excluded_output_ids=excluded_outputs)
+                    loss = model.train_batch(
+                        x[perm], y[perm], lr=args.lr, excluded_output_ids=excluded_outputs,
+                        anchor=anchor, anchor_reg=1e-3,
+                    )
                     if not np.isfinite(loss):
                         raise ValueError('Nonfinite training loss; candidate not promoted')
                     batches += 1
@@ -820,21 +953,24 @@ def run(args):
                             next_report += args.every * 60
                     if time.monotonic() >= end:
                         break
-                # One regularized zero-leakage concept-head InfoNCE step per outer corpus window.
+                # Dense regularized zero-leakage concept-head InfoNCE steps per outer corpus window.
                 if len(ch_tgt) and len(ch_cands) and time.monotonic() < end:
-                    if windows_seen % 20 == 0:
+                    if windows_seen % 4 == 0:
                         concept_v = model.concept_targets()
                     frac = min(1.0, max(0.0, (time.monotonic() - started) / max(1.0, end - started)))
-                    c_lr = float(4e-4 + 0.5 * (2.5e-3 - 4e-4) * (1.0 + np.cos(np.pi * frac)))
+                    c_lr = float(6e-4 + 0.5 * (4.0e-3 - 6e-4) * (1.0 + np.cos(np.pi * frac)))
                     b_size = min(256, len(ch_tgt))
-                    b_idx = rng.integers(0, len(ch_tgt), size=b_size)
-                    c_loss = model.train_concept_batch(
-                        ch_ctx[b_idx], ch_wts[b_idx], ch_tgt[b_idx], ch_cands,
-                        lr=c_lr, scale=14.0, reg=0.015, k_neg=512, rng=rng, targets_mat=concept_v,
-                    )
-                    if not np.isfinite(c_loss):
-                        raise ValueError('Nonfinite concept head loss; candidate not promoted')
-                    counts['concept_head'] += b_size
+                    for _ in range(8):
+                        if time.monotonic() >= end:
+                            break
+                        b_idx = rng.integers(0, len(ch_tgt), size=b_size)
+                        c_loss = model.train_concept_batch(
+                            ch_ctx[b_idx], ch_wts[b_idx], ch_tgt[b_idx], ch_cands,
+                            lr=c_lr, scale=14.0, reg=0.05, k_neg=512, rng=rng, targets_mat=concept_v,
+                        )
+                        if not np.isfinite(c_loss):
+                            raise ValueError('Nonfinite concept head loss; candidate not promoted')
+                        counts['concept_head'] += b_size
                 windows_seen += 1
         model, candidate_hash, ranker_report, timing = finish_training(
             model, out, train, set(test), started, bool(getattr(args, 'clue_ranker', False)),

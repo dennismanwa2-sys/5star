@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 import numpy as np
 from sim import crossword, english
-from tools.roadmap_english import clue_ranker_examples, fit_clue_ranker, fit_clue_bridge, finish_training, holdout_forms
+from tools.roadmap_english import clue_ranker_examples, fit_clue_ranker, fit_clue_bridge, finish_training, holdout_forms, multiview_concept_windows
 from tools.crossword_decoder_study import development_split, development_tier1_bank, evaluate_retrieval, language_digest
 
 
@@ -418,3 +418,61 @@ class SharedClueRankerTests(unittest.TestCase):
             grade = puzzle.grade(res['board'])
             solved += int(grade['solved'])
         self.assertGreaterEqual(solved, 10)
+
+    def test_fit_clue_bridge_validates_inner_folds_and_preserves_state(self):
+        model = self.model()
+        fit_clue_ranker(model, self.definitions(), {'flame'}, steps=3)
+        fit_clue_bridge(model, {'flame'}, definitions=self.definitions(), steps=3, inner_folds=1)
+        saved_weights = model.clue_bridge_weights.copy()
+        for bad_folds in (0, -1, True, False, 1.5, '3'):
+            with self.subTest(inner_folds=bad_folds):
+                with self.assertRaises(ValueError):
+                    fit_clue_bridge(model, {'flame'}, definitions=self.definitions(), steps=3, inner_folds=bad_folds)
+        np.testing.assert_array_equal(model.clue_bridge_weights, saved_weights)
+
+    def test_anchor_reg_preserves_excluded_outputs_and_multiview_windows(self):
+        model = self.model()
+        w2_before = model.W2.copy()
+        b2_before = model.b2.copy()
+        # Deliberately perturb anchor on frozen column to confirm frozen Adam state stays zero.
+        a_w2 = model.W2.copy()
+        a_b2 = model.b2.copy()
+        frozen = np.asarray([model.index['flame']], dtype=np.int64)
+        a_w2[:, frozen] += np.float32(1.0)
+        a_b2[frozen] += np.float32(1.0)
+        anchor = (model.E.copy(), model.W1.copy(), model.b1.copy(), a_w2, a_b2)
+        signals = [{'target': 'stone', 'clue': '____ is a hard solid mineral rock in river stream.'}]
+        cx, cy = multiview_concept_windows(model, signals)
+        self.assertGreaterEqual(len(cy), 2)
+        self.assertTrue((cy == model.index['stone']).all())
+        for bad_reg in (-0.1, float('nan'), float('inf'), 1e40, True, False):
+            with self.subTest(anchor_reg=bad_reg):
+                with self.assertRaises(ValueError):
+                    model.train_batch(cx, cy, lr=1e-3, excluded_output_ids=frozen, anchor=anchor, anchor_reg=bad_reg)
+        loss = model.train_batch(cx, cy, lr=1e-3, excluded_output_ids=frozen, anchor=anchor, anchor_reg=1e-2)
+        self.assertTrue(np.isfinite(loss))
+        np.testing.assert_array_equal(model.W2[:, frozen], w2_before[:, frozen])
+        np.testing.assert_array_equal(model.b2[frozen], b2_before[frozen])
+        for arr in model._adam[3]:
+            np.testing.assert_array_equal(arr[:, frozen], np.zeros_like(arr[:, frozen]))
+        for arr in model._adam[4]:
+            np.testing.assert_array_equal(arr[frozen], np.zeros_like(arr[frozen]))
+
+    def test_fit_clue_bridge_with_trained_concept_u_preserves_concept_u_and_language(self):
+        model = self.model()
+        model.concept_U = model.concept_targets().copy()
+        before_u = model.concept_U.copy()
+        before_digest = language_digest(model)
+        defs = {
+            'stone': '____ is a hard solid mineral.',
+            'water': '____ is liquid in a river.',
+            'river': '____ is a stream of liquid water.',
+            'ember': '____ is hot heat that can burn.',
+            'solid': '____ is hard mineral rock.',
+            'flame': '____ is hot heat that can burn.',
+        }
+        fit_clue_ranker(model, defs, {'flame'}, steps=3)
+        report = fit_clue_bridge(model, {'flame'}, definitions=defs, steps=5, inner_folds=3)
+        self.assertEqual(language_digest(model), before_digest)
+        np.testing.assert_array_equal(model.concept_U, before_u)
+        self.assertEqual(report['weight_dim'], english.CLUE_BRIDGE_WEIGHT_DIM)
