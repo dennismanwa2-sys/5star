@@ -124,6 +124,20 @@ def _has_dry_fuel_in_reach(obs):
     return False
 
 
+def _has_lit_on_fire(obs, fire_in_reach):
+    """True when a burning (f[7] > 0) or burnable fuel item already sits on a fire tile in reach."""
+    if not fire_in_reach:
+        return False
+    fire_offsets = {(r["dx"], r["dy"]) for r in fire_in_reach}
+    return any(
+        r["type"] == "item"
+        and (r["dx"], r["dy"]) in fire_offsets
+        and r["f"]
+        and ((len(r["f"]) > 7 and r["f"][7] > 0.0) or _is_burnable_fuel(r["f"]))
+        for r in obs["reach"]
+    )
+
+
 class SurvivalPlanner:
     """Multi-step survival, fire, and chemistry controller built purely on public ``obs``."""
 
@@ -611,9 +625,9 @@ class SurvivalPlanner:
                         h1, h2 = sorted((ha, hb))
                         pk = f"{h1:.2f}:{h2:.2f}"
                         hits_now, flashes_now = self.stone_pair_hits.get(pk, [0, 0])
-                        if flashes_now > 0 or hits_now >= 12:
+                        if flashes_now > 0 or hits_now >= 16:
                             continue
-                        if float(model.predict("hit", model_inputs("hit", ("item", rb["f"]), f_a, obs=obs))[fk]) > 0.35:
+                        if float(model.predict("hit", model_inputs("hit", ("item", rb["f"]), f_a, obs=obs))[fk]) > 0.25:
                             return i
         return None
 
@@ -1081,7 +1095,7 @@ class SurvivalPlanner:
             return None
         from .learning import model_inputs
         fk = wm.OUTCOMES.index("flash")
-        best_i, best_p = None, 0.35
+        best_i, best_p = None, 0.25
         for i in range(n_plain):
             c = cands[i]
             act, target, tool = c[0], c[3], c[4]
@@ -1092,7 +1106,7 @@ class SurvivalPlanner:
             h1, h2 = sorted((round(tool[6], 2), round(target[1][6], 2)))
             pk = f"{h1:.2f}:{h2:.2f}"
             hits_now, flashes_now = self.stone_pair_hits.get(pk, [0, 0])
-            if flashes_now > 0 or hits_now >= 12:
+            if flashes_now > 0 or hits_now >= 16:
                 continue
             pred_f = float(model.predict("hit", model_inputs("hit", target, tool, obs=obs))[fk])
             if pred_f > best_p:
@@ -1122,6 +1136,7 @@ class SurvivalPlanner:
         ortho_fire = any(abs(r["dx"]) + abs(r["dy"]) == 1 for r in fire_in_reach)
         est_ambient = obs["felt_temp"] - (25.0 if ortho_fire else 16.7)
         winter_hearth = bool(fire_in_reach) and (est_ambient < 2.5)
+        has_lit_on_fire = _has_lit_on_fire(obs, fire_in_reach)
         if fire_in_reach and (obs["felt_temp"] > 44.0 or (obs["felt_temp"] > 38.0 and obs["needs"][2] < 0.55)):
             cool_i = self._step_away_from_fire(obs, cands)
             if cool_i is not None:
@@ -1196,8 +1211,8 @@ class SurvivalPlanner:
         # 1b. Feed a dying winter hearth before resting so rest hysteresis never lets the fire go out.
         if fire_in_reach and (cold_active or winter_hearth) and energy >= 0.14 and min(thirst, hunger) >= 0.20:
             max_fire_now = max(r["f"][0] for r in fire_in_reach)
-            if max_fire_now < (0.80 if winter_hearth else 0.50):
-                feed_now = self._feed_fire_in_reach(obs, cands, brain.fire_looks, allow_drop=(winter_hearth or max_fire_now < 0.55))
+            if max_fire_now < (0.80 if winter_hearth else 0.50) or (winter_hearth and not has_lit_on_fire):
+                feed_now = self._feed_fire_in_reach(obs, cands, brain.fire_looks, allow_drop=(max_fire_now < (0.80 if winter_hearth else 0.55)))
                 if feed_now is not None:
                     return feed_now
 
@@ -1227,8 +1242,8 @@ class SurvivalPlanner:
             and min(thirst, hunger) >= 0.15
         ):
             max_fire_dep = max(r["f"][0] for r in fire_in_reach)
-            if max_fire_dep < 0.95:
-                feed_i = self._feed_fire_in_reach(obs, cands, brain.fire_looks, allow_drop=(winter_hearth or max_fire_dep < 0.55))
+            if max_fire_dep < 0.95 or (winter_hearth and not has_lit_on_fire):
+                feed_i = self._feed_fire_in_reach(obs, cands, brain.fire_looks, allow_drop=(max_fire_dep < (0.80 if winter_hearth else 0.55)))
                 if feed_i is not None:
                     return feed_i
 
@@ -1376,8 +1391,8 @@ class SurvivalPlanner:
                 if chem_i is not None:
                     return chem_i
             # Keep fire strong (< 0.96) using dry fuel first, then damp burnable sticks/grass/reeds (rain-safe).
-            if max_fire < 0.96:
-                feed_i = self._feed_fire_in_reach(obs, cands, brain.fire_looks, allow_drop=True)
+            if max_fire < 0.96 or (winter_hearth and not has_lit_on_fire):
+                feed_i = self._feed_fire_in_reach(obs, cands, brain.fire_looks, allow_drop=(max_fire < 0.96))
                 if feed_i is not None:
                     return feed_i
                 if (0.45 if winter_hearth else 0.30) <= max_fire < (0.86 if winter_hearth else 0.84) and warmth >= 0.50 and energy >= 0.40 and min(hunger, thirst) >= 0.30:
@@ -1676,6 +1691,23 @@ class SurvivalPlanner:
                     ei = self._explore_move_idx(obs, cands, brain=brain)
                     if ei is not None:
                         return ei
+
+        # Proactive rain-safe dry-tinder carry in late autumn/winter (< 8C) when a hand is free.
+        if (
+            not fire_in_reach
+            and ambient < 8.0
+            and min(hunger, thirst, energy) >= 0.45
+            and warmth >= 0.50
+            and any(h is None for h in obs["hands"])
+            and not any(_is_dry_fuel_item(h) for h in obs["hands"])
+        ):
+            grab_dry_bk = self._find_cand(
+                cands,
+                lambda c: c[0][0] == "grab" and c[3] and c[3][0] == "item"
+                and _is_dry_fuel_item(c[3][1]) and _not_hot_item(c[3][1]),
+            )
+            if grab_dry_bk is not None:
+                return grab_dry_bk
 
         # 3. Safe Personal Chemistry beside live fire, plus fire-free reed->fibre craft in safe states.
         if fire_in_reach:

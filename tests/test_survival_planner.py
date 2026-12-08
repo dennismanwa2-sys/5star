@@ -1311,5 +1311,31 @@ class SurvivalPlannerTests(unittest.TestCase):
                 idx2 = p.choose_action(adam.brain, obs, cands, [0.0] * len(cands), len(cands), random.Random(79))
             self.assertIsNone(idx2)
 
+
+    def test_winter_hearth_places_ember_item_when_no_lit_item_on_fire(self):
+        with patch.object(learning, "SURVIVAL_PLANNER", True):
+            w = engine.new_world(83, size=16, brain="neural")
+            adam = next(b for b in w.bots if b.is_main)
+            adam.brain = make_brain(adam)
+            for y in range(2, 14):
+                for x in range(2, 14):
+                    w.ground[w.idx(x, y)] = world_mod.SOIL
+                    w.plant[w.idx(x, y)] = world_mod.NO_PLANT
+            adam.x, adam.y = 8, 9
+            w.fires[w.idx(8, 8)] = 1.0
+            st = items.stick(w, 0.9)
+            adam.hands = [st, None]
+            adam.warmth = 0.85
+            adam.hunger = 0.85
+            adam.thirst = 0.85
+            adam.energy = 0.85
+            p = adam.brain.planner = survival_planner.SurvivalPlanner()
+            obs = bots.observe(w, adam)
+            obs["felt_temp"] = 20.0  # ortho fire -> est_ambient = -5.0 < 2.5 (winter_hearth)
+            cands = adam.brain._candidates(obs, random.Random(83))
+            idx = p.choose_action(adam.brain, obs, cands, [0.0] * len(cands), len(cands), random.Random(83))
+            self.assertIsNotNone(idx)
+            self.assertEqual(survival_planner._act_name(cands[idx][0]), "put")
+
 if __name__ == "__main__":
     unittest.main()
