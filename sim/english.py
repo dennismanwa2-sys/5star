@@ -30,7 +30,7 @@ CONTEXT = 6
 HIDDEN = 256
 UNK, BOS = "<unk>", "<s>"
 WORD = re.compile(r"[a-z]+|[.!?]")
-CLUE_BRIDGE_WEIGHT_DIM = 15
+CLUE_BRIDGE_WEIGHT_DIM = 23
 
 
 def tokenize(text):
@@ -64,6 +64,12 @@ class English:
         self.clue_bridge_proj_ho = None
         self.clue_bridge_proj_oh = None
         self.clue_bridge_weights = None
+        self.dist_cooc_idx = None
+        self.dist_cooc_val = None
+        self.dist_row_sum = None
+        self.dist_U = None
+        self.dist_hub = None
+        self._pos_prior_cache = None
 
     # ---------- vocabulary ----------
     @classmethod
@@ -73,6 +79,7 @@ class English:
 
     def expand_vocab(self, new_words, seed=0):
         """Append new words without disturbing existing weights, counts, or Adam state."""
+        self.validate_distributional()
         added = []
         seen_new = set(self.index)
         for w in new_words:
@@ -120,6 +127,18 @@ class English:
                     np.vstack([mc, np.zeros((k, self.concept_U.shape[1]), np.float32)]),
                     np.vstack([vc, np.zeros((k, self.concept_U.shape[1]), np.float32)]),
                 )
+        if getattr(self, "dist_cooc_idx", None) is not None:
+            new_v = old_v + k
+            idx_dtype = np.uint16 if new_v < 65535 else np.uint32
+            old_idx = self.dist_cooc_idx.astype(idx_dtype, copy=True)
+            old_idx[old_idx >= old_v] = new_v
+            pad_idx = np.full((k, old_idx.shape[1]), new_v, dtype=idx_dtype)
+            self.dist_cooc_idx = np.vstack([old_idx, pad_idx])
+            self.dist_cooc_val = np.vstack([self.dist_cooc_val, np.zeros((k, self.dist_cooc_val.shape[1]), np.float16)])
+            self.dist_row_sum = np.concatenate([self.dist_row_sum, np.zeros(k, np.float32)])
+            self.dist_U = np.vstack([self.dist_U, np.zeros((k, self.dist_U.shape[1]), np.float16)])
+            self.dist_hub = np.concatenate([self.dist_hub, np.zeros(k, np.float32)])
+        self._pos_prior_cache = None
         return added
 
     def expand_from_text(self, tokens, add=2000, min_count=5, seed=0):
@@ -424,6 +443,36 @@ class English:
                 if a.shape != shape or not np.isfinite(a).all():
                     raise ValueError('Invalid bidirectional clue-bridge state')
 
+    def validate_distributional(self):
+        fields = (
+            getattr(self, 'dist_cooc_idx', None),
+            getattr(self, 'dist_cooc_val', None),
+            getattr(self, 'dist_row_sum', None),
+            getattr(self, 'dist_U', None),
+            getattr(self, 'dist_hub', None),
+        )
+        if all(x is None for x in fields):
+            return
+        if any(x is None for x in fields):
+            raise ValueError('Invalid distributional semantic state')
+        v = len(self.words)
+        c_idx, c_val, r_sum, u_mat, hub = (np.asarray(x) for x in fields)
+        if (c_idx.ndim != 2 or c_val.ndim != 2 or c_idx.shape != c_val.shape
+                or c_idx.shape[0] != v or c_idx.shape[1] < 1):
+            raise ValueError('Invalid distributional co-occurrence shape')
+        if not np.issubdtype(c_idx.dtype, np.integer):
+            raise ValueError('Invalid distributional index dtype')
+        if (c_idx < 0).any() or (c_idx > v).any():
+            raise ValueError('Invalid distributional co-occurrence index')
+        if not np.isfinite(c_val).all() or (c_val < 0).any():
+            raise ValueError('Invalid distributional co-occurrence values')
+        if r_sum.shape != (v,) or not np.isfinite(r_sum).all() or (r_sum < 0).any():
+            raise ValueError('Invalid distributional row sums')
+        if u_mat.ndim != 2 or u_mat.shape[0] != v or u_mat.shape[1] < 1 or not np.isfinite(u_mat).all():
+            raise ValueError('Invalid distributional SVD matrix')
+        if hub.shape != (v,) or not np.isfinite(hub).all():
+            raise ValueError('Invalid distributional hubness vector')
+
     # ---------- saving ----------
     def save(self, path):
         tmp = path + ".tmp.npz"
@@ -454,6 +503,22 @@ class English:
             payload['clue_bridge_proj_oh'] = np.asarray(self.clue_bridge_proj_oh, dtype=np.float32)
         if getattr(self, 'clue_bridge_weights', None) is not None:
             payload['clue_bridge_weights'] = np.asarray(self.clue_bridge_weights, dtype=np.float64)
+        self.validate_distributional()
+        if getattr(self, 'dist_cooc_idx', None) is not None:
+            idx_dtype = np.uint16 if len(self.words) < 65535 else np.uint32
+            with np.errstate(over='ignore'):
+                c_val16 = np.asarray(self.dist_cooc_val, dtype=np.float16)
+                u16 = np.asarray(self.dist_U, dtype=np.float16)
+                r_sum32 = np.asarray(self.dist_row_sum, dtype=np.float32)
+                hub32 = np.asarray(self.dist_hub, dtype=np.float32)
+            if not (np.isfinite(c_val16).all() and np.isfinite(u16).all()
+                    and np.isfinite(r_sum32).all() and np.isfinite(hub32).all()):
+                raise ValueError('Distributional arrays overflow persisted float precision')
+            payload['dist_cooc_idx'] = np.asarray(self.dist_cooc_idx, dtype=idx_dtype)
+            payload['dist_cooc_val'] = c_val16
+            payload['dist_row_sum'] = r_sum32
+            payload['dist_U'] = u16
+            payload['dist_hub'] = hub32
         np.savez_compressed(tmp, **payload)
         os.replace(tmp, path)
 
@@ -482,7 +547,14 @@ class English:
             m.clue_bridge_proj_ho = d['clue_bridge_proj_ho'] if 'clue_bridge_proj_ho' in d else None
             m.clue_bridge_proj_oh = d['clue_bridge_proj_oh'] if 'clue_bridge_proj_oh' in d else None
             m.clue_bridge_weights = d['clue_bridge_weights'] if 'clue_bridge_weights' in d else None
+            m.dist_cooc_idx = d['dist_cooc_idx'] if 'dist_cooc_idx' in d else None
+            m.dist_cooc_val = d['dist_cooc_val'] if 'dist_cooc_val' in d else None
+            m.dist_row_sum = d['dist_row_sum'] if 'dist_row_sum' in d else None
+            m.dist_U = d['dist_U'] if 'dist_U' in d else None
+            m.dist_hub = d['dist_hub'] if 'dist_hub' in d else None
+            m._pos_prior_cache = None
             m.validate_clue_bridge()
+            m.validate_distributional()
         return m
 
 

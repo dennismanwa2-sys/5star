@@ -575,8 +575,112 @@ def _zscore_columns(mat):
     return np.where(sd > 1e-9, (arr - mu) / (sd + 1e-9), 0.0)
 
 
-def clue_bridge_joint_features(model, clue_ids, pool_ids, targets_mat=None, projections=None):
-    """Standardized 15-feature bridge matrix over the full unfiltered slot-length candidate pool.
+def _lm_syntactic_priors(model):
+    """Cached LM syntactic priors (P(is/are|w) and P(w|a/an/the)), pure in-memory forward pass."""
+    v = len(model.words)
+    if v == 0:
+        z = np.zeros(0, dtype=np.float64)
+        return z, z, z, z
+    key = (
+        v,
+        int(getattr(model, "tokens", 0)),
+        int(getattr(model, "step", 0)),
+        float(model.E[0, 0]) if model.E.size else 0.0,
+        float(model.W2[0, 0]) if model.W2.size else 0.0,
+    )
+    cached = getattr(model, "_pos_prior_cache", None)
+    if cached is not None and cached[0] == key:
+        return cached[1]
+    bos = model.index.get(eng_mod.BOS, 0)
+    is_id = model.index.get("is")
+    are_id = model.index.get("are")
+    logp_is = np.zeros(v, dtype=np.float64)
+    logp_are = np.zeros(v, dtype=np.float64)
+    if is_id is not None or are_id is not None:
+        for s in range(0, v, 512):
+            e = min(v, s + 512)
+            ctx = np.full((e - s, eng_mod.CONTEXT), bos, dtype=np.int64)
+            ctx[:, -1] = np.arange(s, e, dtype=np.int64)
+            _, _, probs = model._forward(ctx)
+            if is_id is not None:
+                logp_is[s:e] = np.log(probs[:, is_id] + 1e-9)
+            if are_id is not None:
+                logp_are[s:e] = np.log(probs[:, are_id] + 1e-9)
+
+    def _after(tok):
+        tid = model.index.get(tok)
+        if tid is None:
+            return np.zeros(v, dtype=np.float64)
+        ctx = np.full((1, eng_mod.CONTEXT), bos, dtype=np.int64)
+        ctx[0, -1] = tid
+        _, _, p_next = model._forward(ctx)
+        return np.log(p_next[0] + 1e-9)
+
+    logp_a = _after("a")
+    logp_an = _after("an")
+    logp_the = _after("the")
+    if "a" in model.index and "an" in model.index:
+        logp_sing = np.maximum(logp_a, logp_an) + 0.5 * logp_the
+    elif "a" in model.index:
+        logp_sing = logp_a + 0.5 * logp_the
+    elif "an" in model.index:
+        logp_sing = logp_an + 0.5 * logp_the
+    else:
+        logp_sing = logp_the.copy()
+    val = (logp_is, logp_are, logp_sing, logp_the)
+    model._pos_prior_cache = (key, val)
+    return val
+
+
+def _distributional_clue_features(model, clue_arr, pool_arr):
+    """6 compact distributional features (Dirichlet QL fwd/rev + SVD-CSLS) from persisted NPZ arrays."""
+    n_pool = len(pool_arr)
+    zeros = np.zeros((n_pool, 6), dtype=np.float64)
+    if n_pool == 0 or len(clue_arr) == 0 or getattr(model, "dist_cooc_idx", None) is None:
+        return zeros
+    row_sum = np.asarray(model.dist_row_sum, dtype=np.float64)
+    tot_w = float(row_sum.sum())
+    if tot_w <= 0.0:
+        return zeros
+    bg_prob = np.maximum(row_sum / tot_w, 1e-12)
+    rows_idx = model.dist_cooc_idx[pool_arr]
+    rows_val = model.dist_cooc_val[pool_arr].astype(np.float64, copy=False)
+    n_clue = len(clue_arr)
+    counts = np.zeros((n_pool, n_clue), dtype=np.float64)
+    for j, cid in enumerate(clue_arr):
+        hit = rows_idx == int(cid)
+        if hit.any():
+            counts[:, j] = (rows_val * hit).sum(axis=1)
+
+    idf = np.maximum(np.log((tot_w + 10.0) / (row_sum[clue_arr] + 10.0)), 0.1)
+    pos = np.array([1.5 / (1.0 + 0.20 * i) for i in range(n_clue)], dtype=np.float64)
+    wt = idf * pos
+    wt /= wt.sum() + 1e-9
+
+    p_bg_c = bg_prob[None, clue_arr]
+    r_pool = row_sum[pool_arr, None]
+    ll_fwd_2k = np.log((counts + 2000.0 * p_bg_c) / (r_pool + 2000.0)) - np.log(p_bg_c)
+    ll_fwd_200 = np.log((counts + 200.0 * p_bg_c) / (r_pool + 200.0)) - np.log(p_bg_c)
+    ql_fwd_2k = ll_fwd_2k @ wt
+    ql_fwd_200 = ll_fwd_200 @ wt
+    ql_fwd_max = (ll_fwd_2k * idf[None, :]).max(axis=1)
+
+    p_bg_p = bg_prob[pool_arr, None]
+    r_clue = row_sum[None, clue_arr]
+    ll_rev_2k = np.log((counts + 2000.0 * p_bg_p) / (r_clue + 2000.0)) - np.log(p_bg_p)
+    ql_rev_2k = ll_rev_2k @ wt
+    ql_rev_max = (ll_rev_2k * idf[None, :]).max(axis=1)
+
+    u_mat = np.asarray(model.dist_U, dtype=np.float64)
+    hub = np.asarray(model.dist_hub, dtype=np.float64)
+    q_u = (u_mat[clue_arr] * wt[:, None]).sum(0)
+    q_u /= np.linalg.norm(q_u) + 1e-9
+    svd_csls = 2.0 * (u_mat[pool_arr] @ q_u) - hub[pool_arr]
+    return np.column_stack((ql_fwd_2k, ql_fwd_200, ql_fwd_max, ql_rev_2k, ql_rev_max, svd_csls))
+
+
+def clue_bridge_joint_features(model, clue_ids, pool_ids, targets_mat=None, projections=None, clue_text=""):
+    """Standardized 23-feature bridge matrix over the full unfiltered slot-length candidate pool.
 
     Features:
       - 3 unprojected position-weighted IDF-mean associations (E@E, H@O, O@H)
@@ -585,9 +689,12 @@ def clue_bridge_joint_features(model, clue_ids, pool_ids, targets_mat=None, proj
       - 3 residual-InfoNCE projected mean associations (E->E, O->H, H->O)
       - 3 residual-InfoNCE projected max-token associations (pm E, pm H->O, pm O->H)
       - 2 concept-head associations (concept_U mean and max-token; falls back to concept_targets)
+      - 2 LM syntactic frame priors (verb agreement is/are, determiner agreement a/an/the)
+      - 6 compact distributional features (Dirichlet QL fwd/rev + 256-dim PPMI-SVD CSLS)
     Every column is z-scored over the full unfiltered length-L universe before crossing filters.
     """
     model.validate_clue_bridge()
+    model.validate_distributional()
     if getattr(model, 'clue_bridge_centers', None) is None:
         raise ValueError("Clue bridge centers are not initialized")
     pool_arr = np.asarray(pool_ids, dtype=np.int64)
@@ -596,9 +703,15 @@ def clue_bridge_joint_features(model, clue_ids, pool_ids, targets_mat=None, proj
         return np.empty((0, eng_mod.CLUE_BRIDGE_WEIGHT_DIM), dtype=np.float64)
     clue_arr = np.asarray(clue_ids, dtype=np.int64)
     log_seen = np.log1p(model.seen[pool_arr].astype(np.float64)) / 10.0
+    logp_is, logp_are, logp_sing, logp_the = _lm_syntactic_priors(model)
+    is_plural = bool(re.search(r"____\s+are\b", clue_text or "", re.I))
+    pos_verb = logp_are[pool_arr] if is_plural else logp_is[pool_arr]
+    pos_det = logp_the[pool_arr] if is_plural else logp_sing[pool_arr]
     if len(clue_arr) == 0:
         zeros = np.zeros((n_pool, eng_mod.CLUE_BRIDGE_WEIGHT_DIM), dtype=np.float64)
         zeros[:, 6] = log_seen
+        zeros[:, 15] = pos_verb
+        zeros[:, 16] = pos_det
         return _zscore_columns(zeros)
 
     if projections is not None:
@@ -664,11 +777,13 @@ def clue_bridge_joint_features(model, clue_ids, pool_ids, targets_mat=None, proj
     s_cu = v_pool @ q_u
     max_cu = (v_pool @ u_cn.T).max(axis=1)
 
+    dist_feats = _distributional_clue_features(model, clue_arr, pool_arr)
+
     return _zscore_columns(np.column_stack((
         u_e, u_ho, u_oh, max_e, max_ho, max_oh, log_seen,
         s_e, s_ho, s_oh, pm_e, pm_ho, pm_oh, s_cu, max_cu,
+        pos_verb, pos_det, dist_feats,
     )))
-
 
 def _rank_candidates(slot, pattern, english_model, world_words, E_norm=None, W2_norm=None, top_n=40, concept_V=None):
     """Score vocab words matching `pattern` using clue-concept + semantic + generative window scoring."""
@@ -680,7 +795,7 @@ def _rank_candidates(slot, pattern, english_model, world_words, E_norm=None, W2_
     clue_toks = [
         t for t in raw_clue
         if t in english_model.index and len(t) >= 3 and t not in _STOPWORDS and t != "."
-        and (not trained or english_model.knows(t, 50))
+        and (not trained or english_model.knows(t, 5))
     ]
     clue_ids = [english_model.index[t] for t in clue_toks if english_model.index[t] > 1]
     calibration = getattr(english_model, 'clue_ranker_weights', None)
@@ -701,7 +816,7 @@ def _rank_candidates(slot, pattern, english_model, world_words, E_norm=None, W2_
             b_weights = getattr(english_model, 'clue_bridge_weights', None)
             if b_weights is not None:
                 joint = clue_bridge_joint_features(
-                    english_model, clue_ids, pool_ids, targets_mat=concept_V
+                    english_model, clue_ids, pool_ids, targets_mat=concept_V, clue_text=slot["clue"]
                 )
                 logits = joint @ np.asarray(b_weights, dtype=np.float64)
             else:

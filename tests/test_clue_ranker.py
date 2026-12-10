@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 import numpy as np
 from sim import crossword, english
-from tools.roadmap_english import clue_ranker_examples, fit_clue_ranker, fit_clue_bridge, finish_training, holdout_forms, multiview_concept_windows, split_train_calibration, wiki_concept_signals
+from tools.roadmap_english import (clue_ranker_examples, fit_clue_ranker, fit_clue_bridge, fit_distributional_space, finish_training, holdout_forms, multiview_concept_windows, scrub_non_definitional_paragraphs, split_train_calibration, wiki_concept_signals)
 from tools.crossword_decoder_study import development_split, development_tier1_bank, evaluate_retrieval, language_digest
 
 
@@ -541,3 +541,210 @@ class SharedClueRankerTests(unittest.TestCase):
         np.testing.assert_array_equal(model.concept_U, before_u)
         self.assertGreater(float(model.clue_bridge_weights[13] + model.clue_bridge_weights[14]), 0.0)
         self.assertEqual(report['weight_dim'], english.CLUE_BRIDGE_WEIGHT_DIM)
+
+    def test_scrub_non_definitional_paragraphs_and_distributional_zero_leakage(self):
+        toks = english.tokenize(
+            'stone water flame ember river stream liquid mineral rock heat hot burn hard solid '
+            'canarylead canarydef canaryclue campfires night winter.'
+        )
+        model = english.English.from_text(toks)
+        model.seen[:] = 1000
+        model.tokens = 100000
+        wiki = (
+            "Stone\n"
+            "Stone is a hard solid mineral rock.\n"
+            "Rivers carry smooth stone down the stream.\n\n"
+            "Flame\n"
+            "Flame is canarylead hot heat that burns.\n"
+            "Campfires glow with flame during cold winter night.\n\n"
+            "Flame (chemistry)\n"
+            "Flame is canarylead plasma in air.\n\n"
+            "Notes\n"
+            "A flame is canarydef bright fire. "
+            "An ember near canaryclue is a glowing coal. "
+            "Water flows in a river stream near stone.\n"
+        )
+        kept, scrubbed_leads, scrubbed_defs = scrub_non_definitional_paragraphs(
+            wiki, {'flame'}, scrub_clues=('an ____ near canaryclue is a glowing coal.',)
+        )
+        joined = " ".join(kept).lower()
+        self.assertGreaterEqual(scrubbed_leads, 2)
+        self.assertGreaterEqual(scrubbed_defs, 2)
+        self.assertNotIn('canarylead', joined)
+        self.assertNotIn('canarydef', joined)
+        self.assertNotIn('canaryclue', joined)
+        self.assertIn('campfires', joined)
+        self.assertIn('mineral', joined)
+
+        before_digest = language_digest(model)
+        report = fit_distributional_space(
+            model, {'flame'}, wiki_bytes=wiki.encode('utf-8'),
+            scrub_clues=('an ____ near canaryclue is a glowing coal.',),
+            window=15, k_cooc=32, k_svd=8,
+        )
+        self.assertEqual(language_digest(model), before_digest)
+        self.assertFalse(report['official_test_clues_used'])
+        self.assertGreaterEqual(report['scrubbed_leads'], 2)
+        self.assertGreaterEqual(report['scrubbed_defs'], 2)
+        flame_id = model.index['flame']
+        flame_nbrs = set(int(x) for x in model.dist_cooc_idx[flame_id])
+        for canary in ('canarylead', 'canarydef', 'canaryclue'):
+            self.assertNotIn(model.index[canary], flame_nbrs)
+        self.assertIn(model.index['campfires'], flame_nbrs)
+
+    def test_distributional_roundtrip_no_corpus_access_pattern_invariance_and_expand_vocab(self):
+        model = self.model()
+        wiki = (
+            b"Stone\nStone is a hard solid mineral rock.\n"
+            b"Rivers carry smooth stone and solid rock down the liquid stream.\n\n"
+            b"Water\nWater is liquid in a river stream.\n"
+            b"Heat and burn warm ember near stone and rock.\n"
+        )
+        before_digest = language_digest(model)
+        fit_clue_ranker(model, self.definitions(), {'flame'}, steps=3)
+        fit_distributional_space(model, {'flame'}, wiki_bytes=wiki, window=15, k_cooc=16, k_svd=6)
+        fit_clue_bridge(model, {'flame'}, definitions=self.definitions(), steps=8)
+        self.assertEqual(language_digest(model), before_digest)
+
+        with tempfile.TemporaryDirectory() as temp:
+            path = str(Path(temp) / 'dist_roundtrip.npz')
+            model.save(path)
+            restored = english.English.load(path)
+        np.testing.assert_array_equal(restored.dist_cooc_idx, model.dist_cooc_idx)
+        np.testing.assert_array_equal(restored.dist_cooc_val, model.dist_cooc_val)
+        np.testing.assert_array_equal(restored.dist_row_sum, model.dist_row_sum)
+        np.testing.assert_array_equal(restored.dist_U, model.dist_U)
+        np.testing.assert_array_equal(restored.dist_hub, model.dist_hub)
+        np.testing.assert_array_equal(restored.clue_bridge_weights, model.clue_bridge_weights)
+
+        slot = {'length': 5, 'clue': '____ is a hard solid mineral.'}
+        with patch('builtins.open', side_effect=AssertionError('No corpus access')):
+            full = crossword._rank_candidates(slot, '_____', model, set(), top_n=120)
+            filtered = crossword._rank_candidates(slot, 's____', model, set(), top_n=120)
+            replay = crossword._rank_candidates(slot, '_____', restored, set(), top_n=120)
+        self.assertEqual(full, replay)
+        self.assertEqual(filtered, [(score, word) for score, word in full if word.startswith('s')])
+
+        added = restored.expand_vocab(['basalt', 'quartz'])
+        self.assertEqual(added, ['basalt', 'quartz'])
+        restored.validate_distributional()
+        with patch('builtins.open', side_effect=AssertionError('No corpus access')):
+            after_expand = crossword._rank_candidates(slot, '_____', restored, set(), top_n=120)
+        self.assertTrue(after_expand)
+
+    def test_distributional_rejects_malformed_state_on_save_load_and_rolls_back(self):
+        model = self.model()
+        wiki = b"Stone\nStone is a hard solid mineral rock in a river stream.\n"
+        fit_distributional_space(model, {'flame'}, wiki_bytes=wiki, window=15, k_cooc=8, k_svd=4)
+        saved = (
+            model.dist_cooc_idx.copy(),
+            model.dist_cooc_val.copy(),
+            model.dist_row_sum.copy(),
+            model.dist_U.copy(),
+            model.dist_hub.copy(),
+        )
+
+        # Partial state rejected on save, expand_vocab (without mutation), and fit_clue_bridge
+        fit_clue_ranker(model, self.definitions(), {'flame'}, steps=2)
+        words_before = len(model.words)
+        model.dist_hub = None
+        with tempfile.TemporaryDirectory() as temp:
+            with self.assertRaises(ValueError):
+                model.save(str(Path(temp) / 'partial.npz'))
+        with self.assertRaises(ValueError):
+            model.expand_vocab(['newword'])
+        self.assertEqual(len(model.words), words_before)
+        with self.assertRaises(ValueError):
+            fit_clue_bridge(model, {'flame'}, definitions=self.definitions(), steps=2)
+        model.dist_hub = saved[4].copy()
+
+        # float16 overflow rejected on save
+        model.dist_cooc_val = saved[1].astype(np.float32).copy()
+        model.dist_cooc_val[0, 0] = 100000.0
+        with tempfile.TemporaryDirectory() as temp:
+            with self.assertRaises(ValueError):
+                model.save(str(Path(temp) / 'overflow.npz'))
+        model.dist_cooc_val = saved[1].copy()
+
+        # Out-of-range index and NaN rejected on save
+        bad_idx = saved[0].copy()
+        bad_idx[0, 0] = len(model.words) + 1
+        model.dist_cooc_idx = bad_idx
+        with tempfile.TemporaryDirectory() as temp:
+            with self.assertRaises(ValueError):
+                model.save(str(Path(temp) / 'bad_idx.npz'))
+        model.dist_cooc_idx = saved[0].copy()
+
+        bad_u = saved[3].astype(np.float32).copy()
+        bad_u[0, 0] = np.nan
+        model.dist_U = bad_u
+        with tempfile.TemporaryDirectory() as temp:
+            with self.assertRaises(ValueError):
+                model.save(str(Path(temp) / 'bad_u.npz'))
+        model.dist_U = saved[3].copy()
+
+        # Corrupt NPZ rejected on load
+        with tempfile.TemporaryDirectory() as temp:
+            path = str(Path(temp) / 'corrupt_dist.npz')
+            model.save(path)
+            with np.load(path) as archive:
+                payload = dict(archive)
+            payload['dist_row_sum'] = np.full(len(model.words), -1.0, dtype=np.float32)
+            np.savez(path, **payload)
+            with self.assertRaises(ValueError):
+                english.English.load(path)
+
+        # Failed fit rolls back cleanly
+        for bad_kwargs in (dict(wiki_bytes=b""), dict(wiki_bytes=wiki, window=0), dict(wiki_bytes=wiki, k_svd=False)):
+            with self.assertRaises(ValueError):
+                fit_distributional_space(model, {'flame'}, **bad_kwargs)
+        np.testing.assert_array_equal(model.dist_cooc_idx, saved[0])
+        np.testing.assert_array_equal(model.dist_cooc_val, saved[1])
+        np.testing.assert_array_equal(model.dist_row_sum, saved[2])
+        np.testing.assert_array_equal(model.dist_U, saved[3])
+        np.testing.assert_array_equal(model.dist_hub, saved[4])
+
+    def test_clue_token_seen_threshold_five_while_candidate_pool_enforces_fifty(self):
+        model = self.model()
+        # Rare clue token (seen=10 >= 5) must be kept for clue context,
+        # while rare candidate word (seen=10 < 50) must stay excluded from candidate pool.
+        model.seen[model.index['mineral']] = 10
+        model.seen[model.index['ember']] = 10
+        defs = {'stone': '____ is mineral.', 'water': '____ is liquid.'}
+        examples = clue_ranker_examples(model, defs, {'flame'})
+        by_word = {w: (pool, clue) for w, _, _, pool, clue in examples}
+        self.assertIn('stone', by_word)
+        stone_pool, stone_clue = by_word['stone']
+        self.assertIn(model.index['mineral'], stone_clue)
+        self.assertNotIn(model.index['ember'], stone_pool)
+
+        fit_clue_ranker(model, defs, {'flame'}, steps=3)
+        fit_clue_bridge(model, {'flame'}, definitions=defs, steps=5)
+        ranked = crossword._rank_candidates({'length': 5, 'clue': '____ is mineral.'}, '_____', model, set(), top_n=120)
+        words = [w for _, w in ranked]
+        self.assertIn('stone', words)
+        self.assertNotIn('ember', words)
+
+    def test_duration_gate_intact_with_distributional_space_enabled(self):
+        for language_seconds, expected in ((7190., False), (7200., True)):
+            with self.subTest(language_seconds=language_seconds), tempfile.TemporaryDirectory() as temp:
+                model = self.model()
+                path = Path(temp) / 'dist_gate.npz'
+                wiki_stream = io.BytesIO(b"Stone\nStone is a hard solid mineral rock in a river.\n")
+                with patch('tools.roadmap_english.time.monotonic', side_effect=[language_seconds, language_seconds + 30]),                      patch('tools.roadmap_english.fit_clue_ranker', return_value={'decoder': 'ranker'}),                      patch('tools.roadmap_english.fit_distributional_space', return_value={'tokens': 9}) as mock_dist,                      patch('tools.roadmap_english.fit_clue_bridge', return_value={'decoder': 'bridge'}):
+                    restored, digest, report, timing = finish_training(
+                        model, path, self.definitions(), {'flame'}, 0.,
+                        clue_ranker=True, clue_bridge=True,
+                        calibration_definitions={'water': self.definitions()['water']},
+                        dist_wiki_stream=wiki_stream,
+                    )
+                mock_dist.assert_called_once()
+                _, kwargs = mock_dist.call_args
+                self.assertEqual(mock_dist.call_args.args[1], {'flame', 'water'})
+                self.assertEqual(kwargs['scrub_clues'], (self.definitions()['water'],))
+                self.assertEqual(timing['training_seconds'], language_seconds)
+                self.assertEqual(timing['decoder_training_seconds'], 30.)
+                self.assertIs(timing['two_hour_training_complete'], expected)
+                self.assertEqual(report['distributional'], {'tokens': 9})
+                self.assertEqual(len(digest), 64)
+                self.assertEqual(restored.words, model.words)

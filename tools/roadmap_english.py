@@ -316,13 +316,13 @@ def build_concept_head_dataset(wiki_bytes, model, heldout, rng, max_len=24, extr
             if set(toks) & forbidden:
                 continue
             cids = [model.index[t] for t in toks if t != w and t in model.index and model.index[t] > 1
-                    and t not in crossword._STOPWORDS and t != '.' and len(t) >= 3 and model.knows(t, 50)]
+                    and t not in crossword._STOPWORDS and t != '.' and len(t) >= 3 and model.knows(t, 5)]
             if len(cids) >= 2:
                 pairs.append((model.index[w], cids[:max_len]))
                 if si == 0:
                     pairs.append((model.index[w], cids[:max_len]))
     for off in range(0, len(wiki_bytes), 10_000_000):
-        chunk_end = min(len(wiki_bytes), off + 400_000)
+        chunk_end = min(len(wiki_bytes), off + 2_000_000)
         chunk = wiki_bytes[off:chunk_end].decode('utf-8', errors='ignore')
         sents = re.split(r'(?<=[.!?])\s+|\n+', chunk)
         if off > 0:
@@ -351,7 +351,7 @@ def build_concept_head_dataset(wiki_bytes, model, heldout, rng, max_len=24, extr
         if set(toks) & forbidden:
             continue
         cids = [model.index[t] for t in toks if t != tw and t in model.index and model.index[t] > 1
-                and t not in crossword._STOPWORDS and t != '.' and len(t) >= 3 and model.knows(t, 50)]
+                and t not in crossword._STOPWORDS and t != '.' and len(t) >= 3 and model.knows(t, 5)]
         if len(cids) >= 1:
             pairs.append((model.index[tw], cids[:max_len]))
             if len(cids) > 3 and max_len >= 3:
@@ -387,7 +387,7 @@ def clue_ranker_examples(model, definitions, heldout):
         if word in forbidden or set(tokens) & forbidden or not model.knows(word, 50):
             continue
         clue_ids = [model.index[t] for t in tokens if t in model.index and len(t) >= 3
-                    and t not in crossword._STOPWORDS and model.knows(t, 50) and model.index[t] > 1]
+                    and t not in crossword._STOPWORDS and model.knows(t, 5) and model.index[t] > 1]
         if not clue_ids:
             continue
         pool = [i for i, candidate in eligible if len(candidate) == len(word) and candidate not in set(tokens)]
@@ -499,6 +499,234 @@ def _fit_nonneg_map_weights(feature_mats, targets, reg=0.1, steps=200, lr=0.08):
     return weights, loss
 
 
+_SUBJ_DEF_RE = re.compile(r"^\s*(?:(?:a|an|the)\s+)?([a-z]{3,11})\s+(?:is|are|was|were)\b", re.I)
+_TITLE_PAREN_RE = re.compile(r"^([a-z]{3,11})\s*\([^)]{1,40}\)$", re.I)
+
+
+def scrub_non_definitional_paragraphs(text, heldout, scrub_clues=()):
+    """Remove held-out article lead paragraphs, definitional sentences, and explicit clues."""
+    if not text:
+        return [], 0, 0
+    forbidden = holdout_forms(heldout)
+    clue_res = []
+    for clue in scrub_clues or ():
+        if not isinstance(clue, str):
+            continue
+        norm_clue = re.sub(r"\s+", " ", clue).strip().lower()
+        parts = norm_clue.split("____")
+        if sum(len(p.strip()) for p in parts) < 10:
+            continue
+        pat = r"\S+".join(re.escape(p) for p in parts)
+        clue_res.append(re.compile(pat))
+    kept = []
+    scrubbed_leads = 0
+    scrubbed_defs = 0
+    skip_next = False
+    for line in text.replace("\r\n", "\n").split("\n"):
+        s = line.strip()
+        if not s:
+            skip_next = False
+            continue
+        if forbidden:
+            m_title = _TITLE_PAREN_RE.match(s) if len(s) <= 64 else None
+            if (len(s) <= 24 and s.isalpha() and s.lower() in forbidden) or (m_title and m_title.group(1).lower() in forbidden):
+                skip_next = True
+                scrubbed_leads += 1
+                continue
+        if skip_next:
+            skip_next = False
+            continue
+        out_sents = []
+        for sent in re.split(r"(?<=[.!?])\s+", s):
+            if not sent:
+                continue
+            if forbidden:
+                m1 = _SUBJ_DEF_RE.match(sent)
+                if m1 and m1.group(1).lower() in forbidden:
+                    scrubbed_defs += 1
+                    continue
+                m2 = crossword._DEF_RE.search(sent)
+                if m2 and m2.group(1).lower() in forbidden:
+                    scrubbed_defs += 1
+                    continue
+            if clue_res:
+                norm_s = re.sub(r"\s+", " ", sent).strip().lower()
+                if any(cre.search(norm_s) for cre in clue_res):
+                    scrubbed_defs += 1
+                    continue
+            out_sents.append(sent)
+        if out_sents:
+            kept.append(" ".join(out_sents))
+    return kept, scrubbed_leads, scrubbed_defs
+
+
+def fit_distributional_space(model, heldout, wiki_bytes=b"", extra_texts=(), scrub_clues=(),
+                             window=15, k_cooc=384, k_svd=256):
+    """Build compact zero-leakage ±window distributional stats + PPMI-SVD CSLS persisted on model."""
+    for name, val in (("window", window), ("k_cooc", k_cooc), ("k_svd", k_svd)):
+        if isinstance(val, bool) or not isinstance(val, (int, np.integer)) or int(val) < 1:
+            raise ValueError(f"Invalid {name} parameter")
+    window, k_cooc, k_svd = int(window), int(k_cooc), int(k_svd)
+    v = len(model.words)
+    if v < 4:
+        raise ValueError("Vocabulary too small for distributional space")
+
+    prev_dist = (
+        getattr(model, "dist_cooc_idx", None),
+        getattr(model, "dist_cooc_val", None),
+        getattr(model, "dist_row_sum", None),
+        getattr(model, "dist_U", None),
+        getattr(model, "dist_hub", None),
+    )
+    try:
+        idx_map = model.index
+        dot_id = idx_map.get(".", -1)
+        paras = []
+        scrubbed_leads = scrubbed_defs = 0
+        if wiki_bytes:
+            w_text = wiki_bytes.decode("utf-8", errors="ignore") if isinstance(wiki_bytes, (bytes, bytearray)) else str(wiki_bytes)
+            p_w, sl, sd = scrub_non_definitional_paragraphs(w_text, heldout, scrub_clues=scrub_clues)
+            paras.extend(p_w)
+            scrubbed_leads += sl
+            scrubbed_defs += sd
+        for extra in extra_texts or ():
+            if not extra:
+                continue
+            p_e, sl, sd = scrub_non_definitional_paragraphs(str(extra), heldout, scrub_clues=scrub_clues)
+            paras.extend(p_e)
+            scrubbed_leads += sl
+            scrubbed_defs += sd
+
+        cooc = np.zeros((v, v), dtype=np.float32)
+        buf = []
+        total_toks = 0
+
+        def _flush(b):
+            if len(b) < 2:
+                return
+            arr = np.asarray(b, dtype=np.int32)
+            run_ok = None
+            for d in range(1, min(window + 1, len(arr))):
+                a, c = arr[:-d], arr[d:]
+                ok = (a >= 0) & (c >= 0)
+                run_ok = ok if d == 1 else (run_ok[:-1] & ok)
+                aa, cc = a[run_ok], c[run_ok]
+                if len(aa):
+                    w = np.float32(1.0 / (d ** 0.5))
+                    np.add.at(cooc, (aa, cc), w)
+                    np.add.at(cooc, (cc, aa), w)
+
+        for para in paras:
+            ids = [idx_map[t] for t in english.tokenize(para)
+                   if t in idx_map and idx_map[t] > 1 and idx_map[t] != dot_id]
+            if len(ids) >= 2:
+                buf.extend(ids)
+                buf.append(-1)
+                total_toks += len(ids)
+                if len(buf) >= 600_000:
+                    _flush(buf)
+                    buf.clear()
+        _flush(buf)
+        del paras, buf
+
+        row_sum = cooc.sum(axis=1).astype(np.float32)
+        tot_w = float(row_sum.sum())
+        if tot_w <= 0.0:
+            raise ValueError("No distributional co-occurrences extracted")
+
+        # Keep top-k_cooc non-stopword context columns per row ranked by C[w, c] / sqrt(row_sum[c]).
+        content_mask = np.array([
+            i > 1 and i != dot_id and w.isalpha() and len(w) >= 3 and w not in crossword._STOPWORDS
+            for i, w in enumerate(model.words)
+        ], dtype=bool)
+        content_ids = np.flatnonzero(content_mask)
+        k_eff = min(k_cooc, max(1, len(content_ids)))
+        idx_dtype = np.uint16 if v < 65535 else np.uint32
+        dist_cooc_idx = np.full((v, k_eff), v, dtype=idx_dtype)
+        dist_cooc_val = np.zeros((v, k_eff), dtype=np.float16)
+        if len(content_ids):
+            col_scale = np.float32(1.0) / np.sqrt(np.maximum(row_sum[content_ids], np.float32(1.0)))
+            for s in range(0, v, 1024):
+                e = min(v, s + 1024)
+                sub = cooc[s:e][:, content_ids]
+                scored = sub * col_scale[None, :]
+                if scored.shape[1] > k_eff:
+                    top_local = np.argpartition(scored, -k_eff, axis=1)[:, -k_eff:]
+                else:
+                    top_local = np.broadcast_to(np.arange(scored.shape[1], dtype=np.int64), (e - s, scored.shape[1]))
+                rows_ar = np.arange(e - s)[:, None]
+                vals = sub[rows_ar, top_local]
+                g_ids = content_ids[top_local]
+                pos_mask = vals > 0.0
+                dist_cooc_idx[s:e] = np.where(pos_mask, g_ids, v).astype(idx_dtype)
+                dist_cooc_val[s:e] = np.where(pos_mask, np.minimum(vals, np.float32(65504.0)), np.float32(0.0)).astype(np.float16)
+
+        # In-place Shifted-PPMI (alpha=0.75, shift=log(2)) + randomized SVD (p=0.5).
+        col_alpha = np.power(np.maximum(row_sum, np.float32(1e-9)), np.float32(0.75))
+        col_prob = (col_alpha / col_alpha.sum()).astype(np.float32)
+        row_prob = (np.maximum(row_sum, np.float32(1e-9)) / np.float32(tot_w)).astype(np.float32)
+        np.divide(cooc, np.float32(tot_w), out=cooc)
+        np.divide(cooc, row_prob[:, None], out=cooc)
+        np.divide(cooc, col_prob[None, :], out=cooc)
+        np.maximum(cooc, np.float32(1e-12), out=cooc)
+        np.log(cooc, out=cooc)
+        cooc -= np.float32(np.log(2.0))
+        np.maximum(cooc, np.float32(0.0), out=cooc)
+
+        k_svd_eff = min(k_svd, max(2, v - 2))
+        ov = min(32, max(0, v - k_svd_eff))
+        rng = np.random.default_rng(20261209)
+        omega = rng.standard_normal((v, k_svd_eff + ov)).astype(np.float32)
+        q_mat, _ = np.linalg.qr(cooc @ omega, mode="reduced")
+        for _ in range(2):
+            q_mat, _ = np.linalg.qr(cooc.T @ q_mat, mode="reduced")
+            q_mat, _ = np.linalg.qr(cooc @ q_mat, mode="reduced")
+        u_b, s_vals, _ = np.linalg.svd(q_mat.T @ cooc, full_matrices=False)
+        u_svd = (q_mat @ u_b[:, :k_svd_eff]) * np.sqrt(np.maximum(s_vals[:k_svd_eff], np.float32(1e-9)))[None, :]
+        u_svd = u_svd.astype(np.float32)
+        u_svd /= np.linalg.norm(u_svd, axis=1, keepdims=True) + np.float32(1e-9)
+        del cooc, q_mat, omega
+
+        # CSLS hubness penalty over non-heldout reference words.
+        forbidden = holdout_forms(heldout)
+        ref_ids = np.array([
+            i for i, w in enumerate(model.words)
+            if i > 1 and w.isalpha() and w not in forbidden and row_sum[i] > 0
+        ], dtype=np.int64)
+        if len(ref_ids) == 0:
+            ref_ids = np.arange(v, dtype=np.int64)
+        sub_ref = rng.choice(ref_ids, size=min(4000, len(ref_ids)), replace=False) if len(ref_ids) > 4000 else ref_ids
+        k_hub = min(20, len(sub_ref))
+        dist_hub = np.zeros(v, dtype=np.float32)
+        u_ref = u_svd[sub_ref]
+        for s in range(0, v, 2000):
+            e = min(v, s + 2000)
+            sims = u_svd[s:e] @ u_ref.T
+            if sims.shape[1] > k_hub:
+                topk = np.partition(sims, -k_hub, axis=1)[:, -k_hub:]
+            else:
+                topk = sims
+            dist_hub[s:e] = topk.mean(axis=1)
+
+        model.dist_cooc_idx = dist_cooc_idx
+        model.dist_cooc_val = dist_cooc_val
+        model.dist_row_sum = row_sum
+        model.dist_U = u_svd.astype(np.float16)
+        model.dist_hub = dist_hub
+        model.validate_distributional()
+    except BaseException:
+        (model.dist_cooc_idx, model.dist_cooc_val, model.dist_row_sum,
+         model.dist_U, model.dist_hub) = prev_dist
+        raise
+
+    return {
+        "window": window, "k_cooc": k_eff, "k_svd": k_svd_eff,
+        "tokens": total_toks, "nnz_rows": int((row_sum > 0).sum()),
+        "scrubbed_leads": scrubbed_leads, "scrubbed_defs": scrubbed_defs,
+        "official_test_clues_used": False,
+    }
+
+
 def fit_clue_bridge(model, heldout, definitions=None, steps=60, regularization=.5,
                     learning_rate=.08, reg_e=.5, reg_ho=1.0, scale=8.0, inner_folds=3,
                     calibration_definitions=None):
@@ -508,6 +736,7 @@ def fit_clue_bridge(model, heldout, definitions=None, steps=60, regularization=.
     """
     if model.clue_ranker_weights is None:
         raise ValueError('Bidirectional bridge requires the shared clue ranker')
+    model.validate_distributional()
     def _is_real(val):
         return isinstance(val, (int, float, np.integer, np.floating)) and not isinstance(val, bool) and bool(np.isfinite(val))
     if not isinstance(steps, int) or isinstance(steps, bool) or steps <= 0 or not _is_real(regularization) or regularization < 0:
@@ -582,7 +811,9 @@ def fit_clue_bridge(model, heldout, definitions=None, steps=60, regularization=.
             w = idf * pos
             return w / (w.sum() + 1e-9)
 
-        examples = []
+        raw_items = []
+        extra_ids = []
+        extra_seen = set()
         for word, clue in sorted(definitions.items()):
             word = word.lower()
             tokens = english.tokenize(clue)
@@ -592,13 +823,36 @@ def fit_clue_bridge(model, heldout, definitions=None, steps=60, regularization=.
             if tid not in a_pos:
                 continue
             clue_ids = [model.index[t] for t in tokens if t in model.index and len(t) >= 3
-                        and t not in crossword._STOPWORDS and model.knows(t, 50) and model.index[t] > 1]
+                        and t not in crossword._STOPWORDS and model.knows(t, 5) and model.index[t] > 1]
             if not clue_ids:
                 continue
             tok_set = set(tokens)
             pool = [i for i, cand in by_len.get(len(word), ()) if cand not in tok_set]
             if tid not in pool or len(pool) < 2:
                 continue
+            for cid in clue_ids:
+                if cid not in a_pos and cid not in extra_seen:
+                    extra_seen.add(cid)
+                    extra_ids.append(cid)
+            raw_items.append((word, clue, tid, clue_ids, pool))
+
+        if extra_ids:
+            base_n = len(a_pos)
+            for off, cid in enumerate(extra_ids):
+                a_pos[cid] = base_n + off
+            h_ex = model.clue_hidden_vectors(extra_ids).astype(np.float64) - centers[0]
+            o_ex = model.W2.T[extra_ids].astype(np.float64) - centers[1]
+            e_ex = model.E[extra_ids].astype(np.float64) - e_center
+            h_ex /= np.linalg.norm(h_ex, axis=1, keepdims=True) + 1e-9
+            o_ex /= np.linalg.norm(o_ex, axis=1, keepdims=True) + 1e-9
+            e_ex /= np.linalg.norm(e_ex, axis=1, keepdims=True) + 1e-9
+            h_a = np.vstack((h_a, h_ex))
+            o_a = np.vstack((o_a, o_ex))
+            e_a = np.vstack((e_a, e_ex))
+            v_a = np.vstack((v_a, v_mat[extra_ids]))
+
+        examples = []
+        for word, clue, tid, clue_ids, pool in raw_items:
             c_arr = np.asarray(clue_ids, dtype=np.int64)
             p_arr = np.asarray(pool, dtype=np.int64)
             wt = _clue_weights(c_arr)
@@ -631,7 +885,7 @@ def fit_clue_bridge(model, heldout, definitions=None, steps=60, regularization=.
             log_seen = np.log1p(model.seen[p_arr].astype(np.float64)) / 10.0
             base_raw = np.column_stack((u_e, u_ho, u_oh, max_e, max_ho, max_oh, log_seen))
             examples.append((word, clue, p_pos, c_pos, c_arr, pool.index(tid), a_pos[tid],
-                             q_e_u, q_h_u, q_o_u, qh_e_u, qh_h_u, qh_o_u, base_raw))
+                             q_e_u, q_h_u, q_o_u, qh_e_u, qh_h_u, qh_o_u, base_raw, p_arr))
 
         if len(examples) < 2:
             raise ValueError('Insufficient clean clue-bridge examples')
@@ -654,8 +908,10 @@ def fit_clue_bridge(model, heldout, definitions=None, steps=60, regularization=.
         u_eval = u_raw.astype(np.float64) if has_concept_u else v_mat
         u_eval_n = u_eval / (np.linalg.norm(u_eval, axis=1, keepdims=True) + 1e-9)
 
+        logp_is, logp_are, logp_sing, logp_the = crossword._lm_syntactic_priors(model)
+
         def _assemble_features(ex_idx, m_e_cur, m_ho_cur, m_oh_cur):
-            _, _, p_pos, c_pos, c_arr, _, _, q_e_u, q_h_u, q_o_u, _, _, _, base_raw = examples[ex_idx]
+            _, clue_txt, p_pos, c_pos, c_arr, _, _, q_e_u, q_h_u, q_o_u, _, _, _, base_raw, p_arr = examples[ex_idx]
             s_e = e_a[p_pos] @ (q_e_u @ m_e_cur)
             s_ho = h_a[p_pos] @ (q_o_u @ m_ho_cur)
             s_oh = o_a[p_pos] @ (q_h_u @ m_oh_cur)
@@ -667,8 +923,13 @@ def fit_clue_bridge(model, heldout, definitions=None, steps=60, regularization=.
             q_u /= np.linalg.norm(q_u) + 1e-9
             s_cu = v_a[p_pos] @ q_u
             max_cu = (v_a[p_pos] @ u_eval_n[c_arr].T).max(axis=1)
+            is_plural = bool(re.search(r"____\s+are\b", clue_txt or "", re.I))
+            pos_verb = logp_are[p_arr] if is_plural else logp_is[p_arr]
+            pos_det = logp_the[p_arr] if is_plural else logp_sing[p_arr]
+            dist_feats = crossword._distributional_clue_features(model, c_arr, p_arr)
             return crossword._zscore_columns(np.column_stack((
                 base_raw, s_e, s_ho, s_oh, pm_e, pm_ho, pm_oh, s_cu, max_cu,
+                pos_verb, pos_det, dist_feats,
             )))
 
         oof_features = [None] * len(examples)
@@ -734,13 +995,24 @@ def fit_clue_bridge(model, heldout, definitions=None, steps=60, regularization=.
 
 
 def finish_training(model, output, definitions, heldout, started, clue_ranker=False, clue_bridge=False,
-                    calibration_definitions=None):
+                    calibration_definitions=None, dist_wiki_stream=None, dist_extra_texts=(),
+                    dist_heldout=None):
     """Freeze the language-phase clock before optional decoder fitting or saving."""
     language_end = time.monotonic()
     language_seconds = language_end - started
     ranker_defs = calibration_definitions if calibration_definitions is not None else definitions
     ranker_report = fit_clue_ranker(model, ranker_defs, heldout) if clue_ranker or clue_bridge else None
     if clue_bridge:
+        if dist_wiki_stream is not None:
+            dist_wiki_stream.seek(0)
+            dist_wiki_bytes = dist_wiki_stream.read()
+            d_held = set(dist_heldout) if dist_heldout is not None else (set(heldout) | (set(calibration_definitions) if calibration_definitions else set()))
+            cal_clues = tuple(calibration_definitions.values()) if calibration_definitions else ()
+            ranker_report['distributional'] = fit_distributional_space(
+                model, d_held, wiki_bytes=dist_wiki_bytes, extra_texts=dist_extra_texts,
+                scrub_clues=cal_clues,
+            )
+            del dist_wiki_bytes
         if calibration_definitions is not None:
             ranker_report['bridge'] = fit_clue_bridge(
                 model, heldout, definitions=definitions, calibration_definitions=calibration_definitions
@@ -1017,9 +1289,15 @@ def run(args):
                             raise ValueError('Nonfinite concept head loss; candidate not promoted')
                         counts['concept_head'] += b_size
                 windows_seen += 1
+        dist_books = tuple(
+            (ROOT / f'books/{name}.txt').read_text(encoding='utf-8', errors='ignore')
+            for name in ('candle', 'forces') if (ROOT / f'books/{name}.txt').exists()
+        )
         model, candidate_hash, ranker_report, timing = finish_training(
             model, out, train, set(test), started, bool(getattr(args, 'clue_ranker', False)),
-            bool(getattr(args, 'clue_bridge', False)), calibration_definitions=train_cal)
+            bool(getattr(args, 'clue_bridge', False)), calibration_definitions=train_cal,
+            dist_wiki_stream=wiki_stream, dist_extra_texts=dist_books,
+            dist_heldout=set(test) | set(train_cal))
         final = {'stage': 'final', 'training_seconds': timing['training_seconds'],
                  'decoder_training_seconds': timing['decoder_training_seconds'],
                  'batches': batches, 'source_examples': counts, **evaluate(model, valid, test, full=True, book_tokens=book_tokens)}
